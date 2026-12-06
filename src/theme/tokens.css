@@ -1,0 +1,231 @@
+/* 디자인 토큰: 옵시디언 벤토 관제 시스템 (다크 기본 + 라이트 모드)
+   - 다크: 바탕 #0A0A0B, 큰 카드 #141416, 안쪽 칸 #1C1C1F, 테두리 rgba(255,255,255,.06), 강조 #3fbf93
+   - 라이트: 바탕 #F4F5F7, 카드 #FFFFFF, 테두리 rgba(0,0,0,.06), 강조 #0f7a5c
+   - 물질 고정색: NOx #4C9AFF, SOx #B48CFF (단계 색과 분리) */
+
+:root {
+  /* ── 면·테두리·글자 (다크 기본) ── */
+  --bg: #0a0a0b;
+  --bg-elevated: #101013;
+  --panel: rgba(20, 20, 22, 0.92);
+  --panel-solid: #141416;
+  --panel-elevated: #1c1c1f;
+  --panel-hover: rgba(255, 255, 255, 0.05);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --border-pill: rgba(255, 255, 255, 0.08);
+
+  --text: #f5f5f7;
+  --text-2: #8e8e93;
+  --text-3: #636369;
+
+  /* 대표 초록 & 변화 배지 */
+  --accent: #3fbf93;
+  --accent-deep: #248a66;
+  --accent-weak: rgba(63, 191, 147, 0.15);
+  --accent-hover: #5ad4aa;
+  --accent-ink: #071711;
+  --delta-up-bg: #3ddc84;
+  --delta-up-ink: #07170e;
+  --delta-down-bg: #ffffff;
+  --delta-down-ink: #0a0a0b;
+
+  /* 내비게이션 활성 알약 */
+  --nav-active-bg: #ffffff;
+  --nav-active-ink: #0a0a0b;
+
+  /* 고정 물질 색 (NOx / SOx) */
+  --nox: #4c9aff;
+  --sox: #b48cff;
+
+  /* ── 지도 색 (다크) ── */
+  --map-land: #191a1f;
+  --map-sea: #0d0e11;
+  --map-line: #2a2c34;
+  --map-label: #8e8e93;
+  --map-ink: #f5f5f7;
+  --map-select: #3fbf93;
+
+  /* ── 상태 단계 색 (색 + 글자 함께 사용) ── */
+  --lv-ok: #3ddc84;
+  --lv-caution: #f5c842;
+  --lv-warn: #e08a2c;
+  --lv-risk: #e04b35;
+  --lv-exceed: #e11d74;
+  --lv-exceed-ring: rgba(225, 29, 116, 0.34);
+  --lv-none: #6e6e73;
+
+  /* ── 기존 컴포넌트 호환 별칭 ── */
+  --ink: var(--text);
+  --muted: var(--text-2);
+  --line: var(--border);
+  --series-2: var(--sox);
+  --chart-bg: #111215;
+  --chart-grid: #222328;
+  --stage-bg: #0f1013;
+  --stage-grid: #222328;
+  --siren-blue: #4c9aff;
+  --edge-light: #3fbf93;
+  --gap-from: #52525b;
+  --gap-to: #18181b;
+  --gap-fill-a: 0.36;
+  --gap-fill-b: 0.12;
+  color-scheme: dark;
+
+  /* ── 모서리·그림자 ── */
+  --blur-panel: blur(14px);
+  --r-bento: 28px;
+  --r-panel: 24px;
+  --r-card: 16px;
+  --r-btn: 12px;
+  --r-inner: 16px;
+  --r-pill: 999px;
+  --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.52);
+  --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.32);
+
+  /* ── 타이포그래피 (Pretendard 우선 + tabular-nums) ── */
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --fs-xs: 13px;
+  --fs-sm: 14px;
+  --fs-base: 15px;
+  --fs-md: 17px;
+  --fs-lg: 20px;
+  --fs-brand: 18px;
+  --fs-stat: 28px;
+  --fs-xl: 44px;
+  --fs-count: 34px;
+  --lh-body: 1.5;
+  --lh-num: 1.1;
+
+  /* ── 움직임 체계 ── */
+  --dur-fast: 150ms;
+  --dur: 250ms;
+  --dur-slow: 500ms;
+  --dur-draw: 800ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --fs-base: 14px;
+    --fs-lg: 18px;
+    --fs-brand: 17px;
+    --fs-count: 28px;
+    --fs-xl: 34px;
+  }
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f5f7;
+  --bg-elevated: #eceef2;
+  --panel: rgba(255, 255, 255, 0.94);
+  --panel-solid: #ffffff;
+  --panel-elevated: #f5f6f8;
+  --panel-hover: rgba(15, 23, 42, 0.04);
+  --border: rgba(0, 0, 0, 0.06);
+  --border-strong: rgba(0, 0, 0, 0.12);
+  --border-pill: rgba(0, 0, 0, 0.08);
+
+  --text: #111114;
+  --text-2: #636369;
+  --text-3: #8e8e93;
+
+  --accent: #0f7a5c;
+  --accent-deep: #0b5d46;
+  --accent-weak: rgba(15, 122, 92, 0.12);
+  --accent-hover: #14936f;
+  --accent-ink: #ffffff;
+  --delta-up-bg: #3ddc84;
+  --delta-up-ink: #07170e;
+  --delta-down-bg: #111114;
+  --delta-down-ink: #ffffff;
+
+  --nav-active-bg: #111114;
+  --nav-active-ink: #ffffff;
+
+  --nox: #4c9aff;
+  --sox: #b48cff;
+
+  --map-land: #ffffff;
+  --map-sea: #e9edf3;
+  --map-line: #cfd6e0;
+  --map-label: #525866;
+  --map-ink: #111114;
+  --map-select: #0f7a5c;
+
+  --lv-ok: #16a34a;
+  --lv-caution: #ca8a04;
+  --lv-warn: #d97706;
+  --lv-risk: #dc2626;
+  --lv-exceed: #be123c;
+  --lv-exceed-ring: rgba(190, 18, 60, 0.24);
+  --lv-none: #71717a;
+
+  --ink: var(--text);
+  --muted: var(--text-2);
+  --line: var(--border);
+  --series-2: var(--sox);
+  --chart-bg: #0f1a17;
+  --chart-grid: #d4d8e1;
+  --stage-bg: #eef1f5;
+  --stage-grid: #d4d8e1;
+  --siren-blue: #4c9aff;
+  --edge-light: #0f7a5c;
+  --gap-from: #94a3b8;
+  --gap-to: #e2e8f0;
+  --gap-fill-a: 0.24;
+  --gap-fill-b: 0.08;
+  color-scheme: light;
+
+  --shadow-panel: 0 14px 36px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+/* 화면 효과 끄기 · 탭 숨김 · OS 움직임 줄이기 */
+:root[data-effects="off"],
+:root[data-doc-hidden="true"] {
+  --dur-fast: 0ms;
+  --dur: 0ms;
+  --dur-slow: 0ms;
+  --dur-draw: 0ms;
+}
+
+:root[data-effects="off"] *,
+:root[data-effects="off"] *::before,
+:root[data-effects="off"] *::after,
+:root[data-doc-hidden="true"] *,
+:root[data-doc-hidden="true"] *::before,
+:root[data-doc-hidden="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  animation-play-state: paused !important;
+  transition-duration: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+    --dur-draw: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+}

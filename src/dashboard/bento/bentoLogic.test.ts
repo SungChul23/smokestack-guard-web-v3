@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import type { DayData, Site, SiteState } from "../../data/model";
+import {
+  buildFavoriteStackEntries,
+  buildPollutantPoints,
+  computeFreshnessMetrics,
+  computeRiskExceedDelta,
+  nextCarouselIndex,
+  paginateItems,
+  resolveNonOverlappingLabels,
+  stepIndexByKey,
+} from "./bentoLogic";
+
+describe("bentoLogic 순수 함수", () => {
+  it("신선도 점수와 15개 눈금 막대를 지연 시간에 맞게 계산한다", () => {
+    const now = Date.UTC(2026, 11, 3, 7, 33);
+    const live = computeFreshnessMetrics(now - 3 * 60000, now);
+    expect(live.status).toBe("live");
+    expect(live.syncLabel).toBe("3분 전 동기화");
+    expect(live.filledTicks).toBeGreaterThanOrEqual(12);
+    expect(live.totalTicks).toBe(15);
+
+    const delayed = computeFreshnessMetrics(now - 50 * 60000, now);
+    expect(delayed.status).toBe("delayed");
+    expect(delayed.filledTicks).toBeLessThan(live.filledTicks);
+
+    const empty = computeFreshnessMetrics(null, now);
+    expect(empty.filledTicks).toBe(0);
+    expect(empty.syncLabel).toBe("동기화 대기");
+  });
+
+  it("위험·초과 사업장 수와 직전 시점 대비 변화를 계산한다", () => {
+    const sites: Site[] = [
+      { id: "S1", name: "가", sido: "서울", sigungu: "중구", address: "", lon: 127, lat: 37, stacks: [{ key: "S1:1", code: "1" }] },
+      { id: "S2", name: "나", sido: "부산", sigungu: "남구", address: "", lon: 129, lat: 35, stacks: [{ key: "S2:1", code: "1" }] },
+    ];
+    const day: DayData = {
+      times: [1000, 2000],
+      stacks: {
+        "S1:1": { nox: ["85", "95"], sox: [null, null], noxLimit: "100", soxLimit: null },
+        "S2:1": { nox: ["105", "105"], sox: [null, null], noxLimit: "100", soxLimit: null },
+      },
+    };
+    const res = computeRiskExceedDelta(sites, day, 1);
+    expect(res.current).toBe(2);
+    expect(res.previous).toBe(1);
+    expect(res.delta).toBe(1);
+    expect(res.direction).toBe("up");
+  });
+
+  it("NOx·SOx 끝점 라벨이 가까우면 최소 간격 이상으로 위아래 분리한다", () => {
+    const out = resolveNonOverlappingLabels(
+      [
+        { id: "nox", text: "NOx 86%", color: "#4C9AFF", rawY: 50 },
+        { id: "sox", text: "SOx 85%", color: "#B48CFF", rawY: 53 },
+      ],
+      20,
+      10,
+      180,
+    );
+    expect(out).toHaveLength(2);
+    expect(Math.abs(out[1].y - out[0].y)).toBeGreaterThanOrEqual(20);
+  });
+
+  it("기간별(6시간/12시간/24시간) NOx·SOx 비율 점 목록을 자른다", () => {
+    const times = Array.from({ length: 48 }, (_, i) => Date.UTC(2026, 11, 3, 0, 0) + i * 1800000);
+    const day: DayData = {
+      times,
+      stacks: {
+        "S1:1": {
+          nox: times.map((_, i) => String(40 + i)),
+          sox: times.map((_, i) => String(30 + i)),
+          noxLimit: "100",
+          soxLimit: "100",
+        },
+      },
+    };
+    expect(buildPollutantPoints(day, "S1:1", 47, "6h")).toHaveLength(12);
+    expect(buildPollutantPoints(day, "S1:1", 47, "12h")).toHaveLength(24);
+    expect(buildPollutantPoints(day, "S1:1", 47, "24h")).toHaveLength(48);
+  });
+
+  it("즐겨찾기한 사업장 목록만 순서대로 즐겨찾기 바로 변환한다", () => {
+    const siteA: Site = { id: "A", name: "온산에너지", sido: "울산", sigungu: "울주군", address: "", lon: 129, lat: 35, stacks: [{ key: "A:1", code: "1" }] };
+    const siteB: Site = { id: "B", name: "한빛제철", sido: "경북", sigungu: "포항시", address: "", lon: 129, lat: 36, stacks: [{ key: "B:1", code: "1" }] };
+    const states: SiteState[] = [
+      { site: siteA, ratio: 88, level: "warn", worstStack: "1" },
+      { site: siteB, ratio: 95, level: "risk", worstStack: "1" },
+    ];
+    const day: DayData = {
+      times: [1000, 2000, 3000],
+      stacks: {
+        "A:1": { nox: ["70", "80", "88"], sox: [null, null, null], noxLimit: "100", soxLimit: null },
+        "B:1": { nox: ["90", "92", "95"], sox: [null, null, null], noxLimit: "100", soxLimit: null },
+      },
+    };
+    expect(buildFavoriteStackEntries(states, day, 2, [], new Map())).toHaveLength(0);
+    const favs = buildFavoriteStackEntries(states, day, 2, ["B", "A"], new Map());
+    expect(favs.map((f) => f.siteId)).toEqual(["B", "A"]);
+    expect(favs[0].ratio).toBe(95);
+    expect(favs[1].deltaPp).toBe(18);
+  });
+
+  it("즐겨찾기 5개 이상을 4개씩 페이지네이션하고 범위를 안전하게 보정한다", () => {
+    const items = ["S1", "S2", "S3", "S4", "S5"];
+    const p0 = paginateItems(items, 0, 4);
+    expect(p0.page).toBe(0);
+    expect(p0.totalPages).toBe(2);
+    expect(p0.slice).toEqual(["S1", "S2", "S3", "S4"]);
+
+    const p1 = paginateItems(items, 1, 4);
+    expect(p1.page).toBe(1);
+    expect(p1.slice).toEqual(["S5"]);
+
+    const clamped = paginateItems(items, 9, 4);
+    expect(clamped.page).toBe(1);
+    expect(clamped.slice).toEqual(["S5"]);
+
+    const empty = paginateItems([], 2, 4);
+    expect(empty.page).toBe(0);
+    expect(empty.totalPages).toBe(1);
+    expect(empty.slice).toEqual([]);
+  });
+
+  it("5초 캐러셀 인덱스를 앞뒤로 순환 이동한다", () => {
+    expect(nextCarouselIndex(0, 5, 1)).toBe(1);
+    expect(nextCarouselIndex(4, 5, 1)).toBe(0);
+    expect(nextCarouselIndex(0, 5, -1)).toBe(4);
+    expect(nextCarouselIndex(2, 5, -1)).toBe(1);
+    expect(nextCarouselIndex(0, 0, 1)).toBe(0);
+  });
+
+  it("추세 분석 사업장 목록에서 방향키(위/아래/Home/End) 이동 인덱스를 계산한다", () => {
+    expect(stepIndexByKey(0, 5, "ArrowDown")).toBe(1);
+    expect(stepIndexByKey(4, 5, "ArrowDown")).toBe(4);
+    expect(stepIndexByKey(2, 5, "ArrowUp")).toBe(1);
+    expect(stepIndexByKey(0, 5, "ArrowUp")).toBe(0);
+    expect(stepIndexByKey(3, 5, "Home")).toBe(0);
+    expect(stepIndexByKey(1, 5, "End")).toBe(4);
+    expect(stepIndexByKey(1, 5, "Enter")).toBeNull();
+    expect(stepIndexByKey(0, 0, "ArrowDown")).toBeNull();
+  });
+});
+
+// 타입 참조 확인용
+export type _Check = SiteState;

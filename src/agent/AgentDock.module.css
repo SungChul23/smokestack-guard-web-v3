@@ -1,0 +1,99 @@
+/* 우하단 "AI에게 묻기" 버튼([E-9]: 크게 눈에 띄는 마스코트 + 라벨, 서랍 열리면 서랍 왼쪽 바깥으로 이동) */
+.launcher {
+  position: fixed;
+  right: 20px;
+  bottom: 14px;
+  z-index: 80;
+  height: 46px;
+  padding: 0 18px 0 10px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 68%, var(--border-strong));
+  border-radius: var(--r-pill);
+  background: var(--panel-solid);
+  color: var(--ink);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition: transform var(--dur-fast) var(--ease-spring), right var(--dur) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  animation: launcherHaloPulse 3.6s ease-in-out infinite;
+}
+@keyframes launcherHaloPulse {
+  0%, 100% {
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38), 0 0 0 0 color-mix(in srgb, var(--accent) 34%, transparent);
+  }
+  50% {
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42), 0 0 0 8px color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+.launcher:hover {
+  transform: translateY(-3px) scale(1.02);
+  border-color: var(--accent);
+  background: var(--panel-hover);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.46), 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.launcher:active {
+  transform: translateY(0) scale(0.96);
+}
+.launcher:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.launcherIcon {
+  flex-shrink: 0;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.36));
+  transition: transform 220ms var(--ease-spring);
+  animation: mascotBob 3.2s ease-in-out infinite;
+}
+@keyframes mascotBob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-2deg); }
+}
+.launcher:hover .launcherIcon {
+  animation-play-state: paused;
+  transform: translateY(-2px) rotate(-8deg) scale(1.1);
+}
+.launcherText {
+  white-space: nowrap;
+}
+
+/* 상세 패널이 열렸을 때도 지도 타임라인을 가리지 않도록 우하단에 간결하게 유지 */
+.drawerOffset {
+  right: 28px;
+  bottom: 42px;
+  height: 50px;
+  padding: 0 18px 0 12px;
+  font-size: 17px;
+}
+
+:global(:root[data-effects="off"]) .launcher,
+:global(:root[data-effects="off"]) .launcherIcon,
+:global(:root[data-doc-hidden="true"]) .launcher,
+:global(:root[data-doc-hidden="true"]) .launcherIcon {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launcher { transition: none; animation: none !important; }
+  .launcherIcon { transition: none; animation: none !important; }
+  .launcher:hover, .launcher:hover .launcherIcon { transform: none; }
+}
+@media (max-width: 760px) {
+  .hideMobile { display: none !important; }
+  .launcher {
+    right: 12px;
+    bottom: 12px;
+    height: 40px;
+    padding: 0 12px 0 8px;
+    font-size: 13px;
+    gap: 6px;
+  }
+}

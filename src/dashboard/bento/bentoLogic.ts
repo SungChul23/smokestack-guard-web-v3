@@ -1,0 +1,366 @@
+// 옵시디언 벤토 관제 화면용 순수 계산 로직 (UI 독립 · 단위 테스트 가능)
+import {
+  allSiteStates,
+  countByLevel,
+  formatSlot,
+  ratioOf,
+  stackRatioAt,
+  type DayData,
+  type Site,
+  type SiteState,
+} from "../../data/model";
+import type { RiskGrade, StackForecast } from "../../forecast/types";
+import { isImminentRiskHighlight, riskGradeOf } from "../../forecast/forecastLogic";
+import type { LevelKey } from "../../logic/status";
+import type { Notice } from "../notices";
+
+export interface FreshnessMetrics {
+  score: number; // 0..100
+  filledTicks: number; // 0..15
+  totalTicks: number; // 15
+  syncLabel: string; // e.g. "3분 전 동기화"
+  status: "live" | "delayed" | "stale";
+}
+
+/** 데이터 신선도 15눈금 막대 및 동기화 라벨 계산 */
+export function computeFreshnessMetrics(
+  latestMs: number | null,
+  nowMs: number,
+  totalTicks = 15,
+): FreshnessMetrics {
+  if (latestMs === null || !Number.isFinite(latestMs)) {
+    return { score: 0, filledTicks: 0, totalTicks, syncLabel: "동기화 대기", status: "stale" };
+  }
+  const diffMin = Math.max(0, Math.round((nowMs - latestMs) / 60000));
+  const syncLabel = diffMin <= 0 ? "방금 동기화" : `${diffMin}분 전 동기화`;
+  if (diffMin <= 5) {
+    const score = Math.max(88, 100 - diffMin * 2);
+    return { score, filledTicks: Math.round((score / 100) * totalTicks), totalTicks, syncLabel, status: "live" };
+  }
+  if (diffMin <= 35) {
+    const score = Math.max(52, Math.round(90 - (diffMin - 5) * 1.25));
+    return { score, filledTicks: Math.max(5, Math.round((score / 100) * totalTicks)), totalTicks, syncLabel, status: "live" };
+  }
+  if (diffMin <= 90) {
+    const score = Math.max(24, Math.round(52 - (diffMin - 35) * 0.5));
+    return { score, filledTicks: Math.max(3, Math.round((score / 100) * totalTicks)), totalTicks, syncLabel, status: "delayed" };
+  }
+  return { score: 12, filledTicks: 2, totalTicks, syncLabel, status: "stale" };
+}
+
+export interface RiskExceedDelta {
+  current: number;
+  previous: number;
+  delta: number;
+  direction: "up" | "down" | "flat";
+  badgeText: string;
+}
+
+/** 위험+초과 사업장 수 및 직전 시점(30분 전) 대비 변화 */
+export function computeRiskExceedDelta(
+  sites: readonly Site[],
+  day: DayData,
+  slot: number,
+): RiskExceedDelta {
+  const curCounts = countByLevel(allSiteStates([...sites], day, slot));
+  const current = curCounts.risk + curCounts.exceed;
+  const prevSlot = Math.max(0, slot - 1);
+  const prevCounts = countByLevel(allSiteStates([...sites], day, prevSlot));
+  const previous = prevCounts.risk + prevCounts.exceed;
+  const delta = current - previous;
+  const direction: "up" | "down" | "flat" = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
+  const badgeText =
+    delta === 0 ? "변동 없음" : `${Math.abs(delta)}곳`;
+  return { current, previous, delta, direction, badgeText };
+}
+
+export interface WatchlistEntry {
+  siteId: string;
+  name: string;
+  shortCode: string;
+  region: string;
+  stackCode: string;
+  ratio: number;
+  deltaPp: number;
+  level: LevelKey;
+  spark: number[];
+  grade: RiskGrade | null;
+}
+
+/** Watchlist 가로 줄 항목 (즐겨찾기 + 고위험/상승 상위 최대 4개) */
+export function buildWatchlistEntries(
+  states: readonly SiteState[],
+  day: DayData,
+  slot: number,
+  favorites: readonly string[],
+  forecastBySiteId: ReadonlyMap<string, StackForecast>,
+  limit = 4,
+): WatchlistEntry[] {
+  const favSet = new Set(favorites);
+  const scored = states
+    .filter((st) => st.ratio !== null && st.level !== null)
+    .map((st) => {
+      const stackCode = st.worstStack ?? st.site.stacks[0]?.code ?? "1";
+      const series = day.stacks[`${st.site.id}:${stackCode}`];
+      const spark: number[] = [];
+      const start = Math.max(0, slot - 11);
+      for (let i = start; i <= slot; i++) {
+        const v = stackRatioAt(series, i);
+        if (v !== null) spark.push(v);
+      }
+      const prevRatio = stackRatioAt(series, Math.max(0, slot - 2)) ?? st.ratio!;
+      const deltaPp = Math.round((st.ratio! - prevRatio) * 10) / 10;
+      const fc = forecastBySiteId.get(st.site.id);
+      const grade = fc ? riskGradeOf(fc) : null;
+      const priority =
+        (favSet.has(st.site.id) ? 500 : 0) +
+        (fc && isImminentRiskHighlight(fc) ? 350 : 0) +
+        (st.ratio ?? 0) +
+        Math.max(0, deltaPp) * 2;
+      return {
+        priority,
+        entry: {
+          siteId: st.site.id,
+          name: st.site.name,
+          shortCode: st.site.name.slice(0, 2),
+          region: `${st.site.sido} ${st.site.sigungu}`.trim(),
+          stackCode,
+          ratio: st.ratio!,
+          deltaPp,
+          level: st.level!,
+          spark: spark.length >= 2 ? spark : [prevRatio, st.ratio!],
+          grade,
+        },
+      };
+    })
+    .sort((a, b) => b.priority - a.priority);
+
+  return scored.slice(0, limit).map((x) => x.entry);
+}
+
+/** 사용자가 즐겨찾기한 사업장 전체를 즐겨찾기 바 항목으로 변환한다 */
+export function buildFavoriteStackEntries(
+  states: readonly SiteState[],
+  day: DayData,
+  slot: number,
+  favorites: readonly string[],
+  forecastBySiteId: ReadonlyMap<string, StackForecast>,
+  limit = 100,
+): WatchlistEntry[] {
+  if (favorites.length === 0) return [];
+  const stateById = new Map<string, SiteState>();
+  for (const st of states) stateById.set(st.site.id, st);
+
+  const out: WatchlistEntry[] = [];
+  for (const siteId of favorites) {
+    if (out.length >= limit) break;
+    const st = stateById.get(siteId);
+    if (!st) continue;
+    const stackCode = st.worstStack ?? st.site.stacks[0]?.code ?? "1";
+    const series = day.stacks[`${st.site.id}:${stackCode}`];
+    const spark: number[] = [];
+    const start = Math.max(0, slot - 11);
+    for (let i = start; i <= slot; i++) {
+      const v = stackRatioAt(series, i);
+      if (v !== null) spark.push(v);
+    }
+    const curRatio = st.ratio ?? spark[spark.length - 1] ?? 0;
+    const prevRatio = stackRatioAt(series, Math.max(0, slot - 2)) ?? curRatio;
+    const deltaPp = Math.round((curRatio - prevRatio) * 10) / 10;
+    const fc = forecastBySiteId.get(st.site.id);
+    const grade = fc ? riskGradeOf(fc) : null;
+    out.push({
+      siteId: st.site.id,
+      name: st.site.name,
+      shortCode: st.site.name.slice(0, 2),
+      region: `${st.site.sido} ${st.site.sigungu}`.trim(),
+      stackCode,
+      ratio: curRatio,
+      deltaPp,
+      level: st.level ?? "ok",
+      spark: spark.length >= 2 ? spark : [prevRatio, curRatio],
+      grade,
+    });
+  }
+  return out;
+}
+
+/** 4개 단위 페이지네이션 계산 (즐겨찾기 5개 이상일 때 다음 묶음 탐색) */
+export function paginateItems<T>(
+  items: readonly T[],
+  page: number,
+  pageSize = 4,
+): { page: number; totalPages: number; slice: T[] } {
+  const safeSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(items.length / safeSize));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = safePage * safeSize;
+  return {
+    page: safePage,
+    totalPages,
+    slice: items.slice(start, start + safeSize),
+  };
+}
+
+/** 5초 자동 순환 캐러셀의 다음/이전 인덱스 순환 계산 */
+export function nextCarouselIndex(current: number, length: number, step = 1): number {
+  if (length <= 0) return 0;
+  return ((current + step) % length + length) % length;
+}
+
+/** 방향키(ArrowUp/ArrowDown/Home/End)로 사업장 목록의 다음 인덱스를 계산한다 */
+export function stepIndexByKey(current: number, length: number, key: string): number | null {
+  if (length <= 0) return null;
+  const safe = Math.max(0, Math.min(current, length - 1));
+  if (key === "ArrowDown" || key === "ArrowRight") return Math.min(length - 1, safe + 1);
+  if (key === "ArrowUp" || key === "ArrowLeft") return Math.max(0, safe - 1);
+  if (key === "Home") return 0;
+  if (key === "End") return length - 1;
+  return null;
+}
+
+export interface DirectEndLabel {
+  id: "nox" | "sox";
+  text: string;
+  color: string;
+  rawY: number;
+  y: number;
+}
+
+/** 그래프 끝점 직접 라벨(NOx / SOx)이 겹치지 않도록 위아래로 최소 간격(minGapPx)만큼 밀어낸다 */
+export function resolveNonOverlappingLabels(
+  items: readonly Omit<DirectEndLabel, "y">[],
+  minGapPx = 18,
+  minY = 12,
+  maxY = 200,
+): DirectEndLabel[] {
+  if (items.length === 0) return [];
+  const sorted = items
+    .map((it) => ({ ...it, y: Math.min(maxY, Math.max(minY, it.rawY)) }))
+    .sort((a, b) => a.y - b.y);
+
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1];
+    const curr = sorted[i];
+    if (curr.y - prev.y < minGapPx) {
+      const mid = (prev.y + curr.y) / 2;
+      prev.y = Math.max(minY, mid - minGapPx / 2);
+      curr.y = Math.min(maxY, prev.y + minGapPx);
+    }
+  }
+  // 역방향 보정 (하한선 넘었을 때)
+  for (let i = sorted.length - 2; i >= 0; i--) {
+    const next = sorted[i + 1];
+    const curr = sorted[i];
+    if (next.y - curr.y < minGapPx) {
+      curr.y = Math.max(minY, next.y - minGapPx);
+    }
+  }
+  return sorted;
+}
+
+export interface SeriesPoint {
+  slot: number;
+  label: string;
+  nox: number | null;
+  sox: number | null;
+}
+
+export type PeriodWindow = "6h" | "12h" | "24h" | "all";
+
+/** 선택 굴뚝의 기간별 NOx·SOx 비율 시계열 생성 */
+export function buildPollutantPoints(
+  day: DayData,
+  stackKey: string,
+  slot: number,
+  period: PeriodWindow,
+): SeriesPoint[] {
+  const s = day.stacks[stackKey];
+  if (!s || day.times.length === 0) return [];
+  const count =
+    period === "6h" ? 12 : period === "12h" ? 24 : period === "24h" ? 48 : day.times.length;
+  const end = Math.min(slot, day.times.length - 1);
+  const start = Math.max(0, end - count + 1);
+  const out: SeriesPoint[] = [];
+  for (let i = start; i <= end; i++) {
+    const full = formatSlot(day.times[i]);
+    const hhmm = full.split(" ")[1] ?? full;
+    out.push({
+      slot: i,
+      label: hhmm,
+      nox: ratioOf(s.nox[i] ?? null, s.noxLimit),
+      sox: ratioOf(s.sox[i] ?? null, s.soxLimit),
+    });
+  }
+  return out;
+}
+
+export interface BriefingCitation {
+  id: string;
+  short: string;
+  title: string;
+  question: string;
+}
+
+export interface BriefingData {
+  lead: string;
+  highlight: string;
+  tail: string;
+  citations: BriefingCitation[];
+}
+
+/** AI 브리핑 요약 카드 문구 및 근거 칩(법령·핸드북) 생성 */
+export function buildBriefingData(
+  states: readonly SiteState[],
+  forecasts: readonly StackForecast[],
+  risingNotices: readonly Notice[],
+): BriefingData {
+  const counts = countByLevel([...states]);
+  const imminent = forecasts.filter(isImminentRiskHighlight);
+  const topExceed = states.find((s) => s.level === "exceed");
+  const topRising = risingNotices[0];
+
+  let lead = "현재 전국 관제 기준 ";
+  let highlight = "";
+  let tail = "";
+
+  if (counts.exceed > 0 && topExceed) {
+    highlight = `초과 ${counts.exceed}곳 · 위험 ${counts.risk}곳`;
+    tail = `이 감지됐습니다. ${topExceed.site.name} (${Math.round(topExceed.ratio ?? 0)}%) 우선 확인과 60분 내 진입 예상 ${imminent.length}곳의 선제 점검을 권고합니다.`;
+  } else if (imminent.length > 0) {
+    highlight = `60분 내 위험 진입 예상 ${imminent.length}곳`;
+    tail = `이 포착됐습니다. ${imminent[0].facility_name} 등 급상승 굴뚝의 방지시설 운전 상태를 먼저 점검하세요.`;
+  } else if (topRising) {
+    highlight = `${topRising.name} 상승 추세`;
+    tail = `가 관측되었습니다. 현재 기준 초과 사업장은 없으며 주요 굴뚝 추세를 안정적으로 감시 중입니다.`;
+  } else {
+    highlight = "전 구역 안정 운전";
+    tail = " 상태입니다. 30분 주기 TMS 측정값과 1시간 예측을 계속 추적하고 있습니다.";
+  }
+
+  return {
+    lead,
+    highlight,
+    tail,
+    citations: [
+      {
+        id: "law-32",
+        short: "법령",
+        title: "대기환경보전법 제32조",
+        question: "배출허용기준 초과 시 대기환경보전법상 조치 절차를 알려줘",
+      },
+      {
+        id: "tms-hb",
+        short: "핸드북",
+        title: "TMS 운영관리 핸드북",
+        question: "TMS 30분 평균치 상승 시 현장 점검 체크리스트를 알려줘",
+      },
+      {
+        id: "pred-guide",
+        short: "예측",
+        title: "60분 진입 대응 가이드",
+        question: "지금 60분 내 위험 진입 예상 굴뚝은 무엇부터 봐야 해?",
+      },
+    ],
+  };
+}

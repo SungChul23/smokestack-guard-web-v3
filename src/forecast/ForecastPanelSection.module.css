@@ -1,0 +1,1104 @@
+/* 실시간 관제 통합 AI 예측 UI: 상단 1줄 요약 + 개요 1줄 스트립 + 임팩트 있는 AI 스포트라이트 분석 카드 */
+
+/* ── 1. 상단 1줄 요약 바 ── */
+.summaryBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: var(--r-inner);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 1.35;
+  flex-wrap: wrap;
+}
+
+.summaryLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.summaryDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--series-2);
+  box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.22);
+  flex-shrink: 0;
+}
+
+.summaryStrong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.summarySep {
+  color: var(--text-3);
+}
+
+.summaryTime {
+  color: var(--text-3);
+  font-size: 15px;
+}
+
+.imminentBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 1.5px dashed color-mix(in srgb, var(--lv-warn) 80%, var(--lv-risk));
+  background: color-mix(in srgb, var(--lv-warn) 12%, var(--bg));
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.imminentBtn:hover {
+  background: color-mix(in srgb, var(--lv-warn) 22%, var(--bg));
+  border-color: var(--lv-warn);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.22);
+}
+
+.imminentBtn:active {
+  transform: scale(0.97);
+}
+
+.imminentBtn[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--lv-warn);
+  background: color-mix(in srgb, var(--lv-warn) 26%, var(--bg));
+  color: #fff;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--lv-warn) 36%, transparent),
+    0 6px 18px rgba(249, 115, 22, 0.28);
+}
+
+.imminentBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.imminentWarnIcon {
+  color: var(--lv-warn);
+  font-size: 17px;
+  line-height: 1;
+}
+
+.imminentCount {
+  color: var(--lv-warn);
+  font-weight: 800;
+}
+
+.imminentBtn[aria-pressed="true"] .imminentCount,
+.imminentBtn[aria-pressed="true"] .imminentWarnIcon {
+  color: #fde047;
+}
+
+.imminentResetTag {
+  margin-left: 2px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(11, 15, 20, 0.45);
+  font-size: 14px;
+  font-weight: 600;
+  color: #fef3c7;
+}
+
+/* ── 2. 개요 탭용 1줄 위험 진입 예측 스트립 ── */
+.basicStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--r-inner);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 16px;
+  line-height: 1.3;
+  flex-wrap: nowrap;
+}
+
+.basicStrip[data-highlight="true"] {
+  border: 1.5px dashed color-mix(in srgb, var(--lv-warn) 82%, var(--lv-risk));
+  background: color-mix(in srgb, var(--lv-warn) 10%, var(--bg));
+}
+
+.basicStrip[data-state="already"] {
+  border-color: color-mix(in srgb, var(--lv-risk) 42%, var(--border));
+  background: color-mix(in srgb, var(--lv-risk) 8%, var(--bg));
+}
+
+.basicStrip[data-state="hold"] {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--lv-none) 8%, var(--bg));
+}
+
+.basicLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.basicTag {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--series-2) 18%, transparent);
+  color: var(--series-2);
+  white-space: nowrap;
+}
+
+.basicLabel {
+  color: var(--text-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gradeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  font-size: 15.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.gradeBadge[data-grade="높음"] {
+  background: color-mix(in srgb, var(--lv-risk) 18%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--lv-risk) 60%, transparent);
+  color: var(--lv-risk);
+}
+
+.gradeBadge[data-grade="보통"] {
+  background: color-mix(in srgb, var(--lv-caution) 18%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--lv-caution) 55%, transparent);
+  color: var(--lv-caution);
+}
+
+.gradeBadge[data-grade="낮음"] {
+  background: color-mix(in srgb, var(--lv-ok) 16%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--lv-ok) 48%, transparent);
+  color: var(--lv-ok);
+}
+
+.probSub {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.alreadyText {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--lv-risk);
+}
+
+.holdText {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.pendingText {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.expandHintBtn {
+  margin-left: auto;
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+.expandHintBtn:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  transform: translateX(2px);
+}
+
+.expandHintBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── 3. 핵심 임팩트 AI 스포트라이트 카드 ── */
+.spotlightCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background:
+    radial-gradient(420px 200px at 92% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--panel-elevated) 0%, var(--panel-solid) 100%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  animation: forecastExpandIn 220ms var(--ease-out) both;
+}
+
+.spotlightCard[data-tone="high"] {
+  border-color: color-mix(in srgb, var(--lv-risk) 58%, var(--lv-warn));
+  background:
+    radial-gradient(460px 220px at 90% -15%, color-mix(in srgb, var(--lv-risk) 24%, transparent), transparent 72%),
+    radial-gradient(320px 180px at 10% 0%, color-mix(in srgb, var(--lv-warn) 12%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--panel-elevated) 0%, var(--panel-solid) 100%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lv-risk) 22%, transparent),
+    0 14px 36px rgba(239, 68, 68, 0.16);
+}
+
+.spotlightCard[data-tone="already"] {
+  border-color: color-mix(in srgb, var(--lv-exceed) 58%, var(--border));
+  background:
+    radial-gradient(440px 210px at 90% -15%, color-mix(in srgb, var(--lv-exceed) 20%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--panel-elevated) 0%, var(--panel-solid) 100%);
+}
+
+.spotlightCard[data-tone="medium"] {
+  border-color: color-mix(in srgb, var(--lv-caution) 52%, var(--border));
+  background:
+    radial-gradient(420px 200px at 90% -15%, color-mix(in srgb, var(--lv-caution) 18%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--panel-elevated) 0%, var(--panel-solid) 100%);
+}
+
+.spotlightCard[data-tone="low"] {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+  background:
+    radial-gradient(420px 200px at 90% -15%, color-mix(in srgb, var(--lv-ok) 15%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--panel-elevated) 0%, var(--panel-solid) 100%);
+}
+
+@keyframes forecastExpandIn {
+  from {
+    opacity: 0.9;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── 상단 바: AI 배지 + 시각 + NOx/SOx 스위처 ── */
+.spotlightTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.spotlightTitleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aiChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.windowBadge {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* NOx · SOx 스위처 */
+.itemSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.itemSwitchBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+
+.itemSwitchBtn:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--panel-hover);
+}
+
+.itemSwitchBtn[data-active="true"] {
+  background: var(--panel-elevated);
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border-strong));
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.itemSwitchBtn[data-highlight="true"][data-active="true"] {
+  border-color: color-mix(in srgb, var(--lv-risk) 65%, var(--lv-warn));
+  background: color-mix(in srgb, var(--lv-risk) 14%, var(--panel-solid));
+}
+
+.itemSwitchBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.itemSwitchBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.itemDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.itemDot[data-item="nox"] {
+  background: var(--accent);
+}
+
+.itemDot[data-item="sox"] {
+  background: var(--series-2);
+  border-radius: 2px;
+}
+
+.switchName {
+  font-weight: 800;
+}
+
+.switchVal {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.itemSwitchBtn[data-active="true"] .switchVal {
+  color: var(--ink);
+}
+
+.switchWarn {
+  color: var(--lv-warn);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.switchPending {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+/* ── 히어로 영역: 좌측 판정·변화폭 + 우측 반원 아크 게이지 ── */
+.heroBox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.heroBox[data-has-gauge="true"] {
+  grid-template-columns: minmax(0, 1.35fr) minmax(192px, 0.85fr);
+}
+
+.heroLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.verdictRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.verdictPulseDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lv-risk);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--lv-risk) 25%, transparent);
+  animation: verdictPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes verdictPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.22); opacity: 0.72; }
+}
+
+.verdictItemTag {
+  font-size: 14.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.verdictItemTag[data-item="nox"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.verdictItemTag[data-item="sox"] {
+  background: color-mix(in srgb, var(--series-2) 18%, transparent);
+  color: var(--series-2);
+}
+
+.stageTag {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+}
+
+.stageTag[data-stage="정상"] {
+  color: var(--lv-ok);
+  border-color: color-mix(in srgb, var(--lv-ok) 42%, transparent);
+}
+.stageTag[data-stage="주의"] {
+  color: var(--lv-caution);
+  border-color: color-mix(in srgb, var(--lv-caution) 48%, transparent);
+}
+.stageTag[data-stage="경고"] {
+  color: var(--lv-warn);
+  border-color: color-mix(in srgb, var(--lv-warn) 48%, transparent);
+}
+.stageTag[data-stage="위험"] {
+  color: var(--lv-risk);
+  border-color: color-mix(in srgb, var(--lv-risk) 52%, transparent);
+}
+.stageTag[data-stage="초과"] {
+  color: var(--lv-exceed);
+  border-color: color-mix(in srgb, var(--lv-exceed) 52%, transparent);
+}
+
+.verdictHeadline {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.verdictHeadline[data-tone="high"] {
+  color: #fda4af;
+}
+.verdictHeadline[data-tone="already"] {
+  color: #f9a8d4;
+}
+.verdictHeadline[data-tone="medium"] {
+  color: #fde047;
+}
+
+:global(:root[data-theme="light"]) .verdictHeadline[data-tone="high"] {
+  color: #dc2626;
+}
+:global(:root[data-theme="light"]) .verdictHeadline[data-tone="already"] {
+  color: #be123c;
+}
+:global(:root[data-theme="light"]) .verdictHeadline[data-tone="medium"] {
+  color: #b45309;
+}
+
+/* 대형 현재 → 예상 비율 비교 */
+.trajectoryRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border: 1px solid var(--border);
+}
+
+.trajBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trajLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.trajCurrent {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.trajArrow {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-3);
+  padding-bottom: 3px;
+}
+
+.trajPred {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--series-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.trajPred[data-danger="true"] {
+  color: var(--lv-risk);
+}
+
+.deltaPill {
+  margin-left: auto;
+  align-self: center;
+  padding: 5px 10px;
+  border-radius: var(--r-pill);
+  font-size: 15.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.deltaPill[data-dir="up"] {
+  background: color-mix(in srgb, var(--lv-risk) 18%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--lv-risk) 50%, transparent);
+  color: var(--lv-risk);
+}
+
+.deltaPill[data-dir="down"] {
+  background: color-mix(in srgb, var(--lv-ok) 16%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--lv-ok) 45%, transparent);
+  color: var(--lv-ok);
+}
+
+.deltaPill[data-dir="flat"] {
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.verdictDesc {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.partialNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lv-caution) 10%, var(--bg));
+  border: 1px dashed color-mix(in srgb, var(--lv-caution) 48%, transparent);
+  color: var(--lv-caution);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+/* ── 우측 반원 아크 게이지 ── */
+.heroRight {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border: 1px solid var(--border);
+}
+
+.arcWrap {
+  width: 100%;
+  max-width: 210px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.arcSvg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.arcTrack {
+  stroke: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.arcFill {
+  transition: stroke-dashoffset 450ms var(--ease-out);
+}
+
+.arcGradeText {
+  font-size: 28px;
+  font-weight: 900;
+  fill: var(--ink);
+}
+
+.arcGradeText[data-grade="높음"] {
+  fill: var(--lv-risk);
+}
+.arcGradeText[data-grade="보통"] {
+  fill: var(--lv-caution);
+}
+.arcGradeText[data-grade="낮음"] {
+  fill: var(--lv-ok);
+}
+
+.arcProbText {
+  font-size: 15.5px;
+  font-weight: 700;
+  fill: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.arcEndTick {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.arcMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.arcMeta strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.arcThrDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #facc15;
+  flex-shrink: 0;
+}
+
+/* ── 왜 이렇게 예측했나 (SHAP 상위 3개 요인) ── */
+.shapSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border: 1px solid var(--border);
+}
+
+.shapSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shapTitleWrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.blockTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.blockMeta {
+  font-size: 14.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.shapLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.shapLegendSep {
+  color: var(--border-strong);
+}
+
+.shapDirSafe {
+  color: var(--lv-ok);
+}
+
+.shapDirRisk {
+  color: var(--lv-risk);
+}
+
+.shapCards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shapItem {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+}
+
+.shapTopRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.shapRank {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--panel-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.shapName {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.shapMetric {
+  margin-left: auto;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shapDirChip {
+  font-size: 14px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+
+.shapDirChip[data-dir="risk"] {
+  background: color-mix(in srgb, var(--lv-risk) 16%, transparent);
+  color: var(--lv-risk);
+}
+
+.shapDirChip[data-dir="safe"] {
+  background: color-mix(in srgb, var(--lv-ok) 15%, transparent);
+  color: var(--lv-ok);
+}
+
+.shapBarTrack {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  overflow: hidden;
+}
+
+.shapZero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--border-strong);
+  z-index: 2;
+}
+
+.shapBar {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 999px;
+  transition: width 320ms var(--ease-out);
+}
+
+.shapBar[data-dir="risk"] {
+  left: 50%;
+  background: linear-gradient(90deg, #fb923c, #ef4444);
+}
+
+.shapBar[data-dir="safe"] {
+  right: 50%;
+  background: linear-gradient(270deg, #22c55e, #38bdf8);
+}
+
+/* ── 하단: 지난 예측 검증 한 줄 ── */
+.outcomeFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 15.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+
+.outcomeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.outcomeDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.outcomeDot[data-result="맞춤"] {
+  background: var(--lv-ok);
+}
+.outcomeDot[data-result="헛경보"] {
+  background: var(--lv-caution);
+}
+.outcomeDot[data-result="놓침"] {
+  background: var(--lv-risk);
+}
+
+.outcomeBadge {
+  font-size: 14.5px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+
+.outcomeBadge[data-result="맞춤"] {
+  background: color-mix(in srgb, var(--lv-ok) 16%, transparent);
+  color: var(--lv-ok);
+  border: 1px solid color-mix(in srgb, var(--lv-ok) 45%, transparent);
+}
+
+.outcomeBadge[data-result="헛경보"] {
+  background: color-mix(in srgb, var(--lv-caution) 16%, transparent);
+  color: var(--lv-caution);
+  border: 1px solid color-mix(in srgb, var(--lv-caution) 48%, transparent);
+}
+
+.outcomeBadge[data-result="놓침"] {
+  background: color-mix(in srgb, var(--lv-risk) 16%, transparent);
+  color: var(--lv-risk);
+  border: 1px solid color-mix(in srgb, var(--lv-risk) 48%, transparent);
+}
+
+/* ── 단독 사용 시 공용 안내·미니 차트 ── */
+.noticeBanner {
+  padding: 12px 14px;
+  border-radius: var(--r-inner);
+  font-size: 16px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.noticeBanner[data-tone="hold"] {
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--lv-none) 10%, var(--bg));
+  color: var(--text);
+}
+
+.noticeBanner strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.noticeBanner span {
+  font-size: 15px;
+  color: var(--text-2);
+}
+
+.analysisBlock {
+  padding: 14px 16px;
+  border-radius: var(--r-inner);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.blockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chartWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chartLegend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendSolid {
+  width: 16px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.legendDashed {
+  width: 16px;
+  height: 0;
+  border-top: 2.5px dashed var(--series-2);
+}
+
+.chartSvg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.svgMono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 모션 줄이기·화면 효과 끄기 존중 */
+:global(:root[data-effects="off"]) .spotlightCard,
+:global(:root[data-effects="off"]) .verdictPulseDot,
+:global(:root[data-effects="off"]) .arcFill,
+:global(:root[data-effects="off"]) .shapBar {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlightCard,
+  .verdictPulseDot,
+  .arcFill,
+  .shapBar {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .heroBox[data-has-gauge="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

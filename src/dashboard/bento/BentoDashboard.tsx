@@ -1,0 +1,1938 @@
+// 옵시디언 벤토 관제 대시보드 (6개 상단 메뉴 + 공유 layoutId 굴뚝 상세 오버레이 + framer-motion)
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
+import AgentDock from "../../agent/AgentDock";
+import type { AgentPrefill } from "../../agent/AgentWindow";
+import {
+  formatSlot,
+  ratioOf,
+  stackRatioAt,
+  type DayData,
+  type GeoRegion,
+  type Site,
+  type SiteState,
+} from "../../data/model";
+import {
+  findStackForecastPair,
+  isAlreadyInRisk,
+  riskGradeOf,
+} from "../../forecast/forecastLogic";
+import type { ForecastSummary, StackForecast } from "../../forecast/types";
+import { ALERT_LEVELS, labelOf, type LevelKey } from "../../logic/status";
+import MapPanel from "../../map/MapPanel";
+import { MAP_MODES, readMapMode, writeMapMode, type MapMode } from "../../map/naver/mode";
+import SmokeWallView from "../../smoke/SmokeWallView";
+import { useSelection } from "../../state/selection";
+import { useTheme } from "../../theme/theme";
+import { userDisplayName, userInitial } from "../freshness";
+import { AlertIcon, CloseIcon, SearchIcon, StarIcon } from "../icons";
+import type { Notice } from "../notices";
+import { shortRegion } from "../siteMetrics";
+import AiForecastCard from "./AiForecastCard";
+import {
+  AnimatedNumber,
+  FreshnessMeter,
+  ImminentRiskGauge,
+  PollutantTrendChart,
+  WatchlistSparkline,
+} from "./BentoCharts";
+import {
+  buildBriefingData,
+  buildFavoriteStackEntries,
+  computeFreshnessMetrics,
+  computeRiskExceedDelta,
+  nextCarouselIndex,
+  paginateItems,
+  stepIndexByKey,
+} from "./bentoLogic";
+import styles from "./BentoDashboard.module.css";
+
+export type BentoNavKey = "overview" | "map" | "alerts" | "trends" | "cctv";
+
+const NAV_ITEMS: ReadonlyArray<{ key: BentoNavKey; label: string; mobileLabel: string }> = [
+  { key: "overview", label: "관제", mobileLabel: "관제" },
+  { key: "map", label: "지도", mobileLabel: "지도" },
+  { key: "alerts", label: "경고 목록", mobileLabel: "경고" },
+  { key: "trends", label: "추세 분석", mobileLabel: "추세" },
+  { key: "cctv", label: "CCTV", mobileLabel: "CCTV" },
+];
+
+function NavIcon({ kind }: { kind: BentoNavKey }) {
+  switch (kind) {
+    case "overview":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+      );
+    case "map":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+          <circle cx="12" cy="10" r="2.3" />
+        </svg>
+      );
+    case "alerts":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </svg>
+      );
+    case "trends":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 19h18" />
+          <path d="m4 14 5-5 4 3 7-7" />
+        </svg>
+      );
+    case "cctv":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="2.5" y="6" width="13.5" height="12" rx="2" />
+          <path d="m16 10 5.5-3v10L16 14" />
+        </svg>
+      );
+  }
+}
+
+const SPARK_ANGLES = [0, 60, 120, 180, 240, 300] as const;
+
+function FavoriteStarButton({
+  active,
+  label,
+  onToggle,
+}: {
+  active: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const [burstKey, setBurstKey] = useState(0);
+
+  return (
+    <button
+      type="button"
+      className={styles.favStarBtn}
+      aria-label={label}
+      aria-pressed={active}
+      title={active ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!active) setBurstKey((k) => k + 1);
+        onToggle();
+      }}
+    >
+      <motion.span
+        key={active ? `on-${burstKey}` : "off"}
+        style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+        initial={false}
+        animate={
+          active && burstKey > 0 && !reduced
+            ? { scale: [1, 1.42, 0.9, 1.1, 1], rotate: [0, -16, 10, 0] }
+            : { scale: 1, rotate: 0 }
+        }
+        transition={{ duration: 0.44, ease: [0.16, 1, 0.3, 1] }}
+      >
+        <StarIcon filled={active} />
+      </motion.span>
+      <AnimatePresence>
+        {active && burstKey > 0 && !reduced && (
+          <motion.span
+            key={`ring-${burstKey}`}
+            className={styles.favBurstRing}
+            aria-hidden="true"
+            initial={{ scale: 0.45, opacity: 0.95 }}
+            animate={{ scale: 1.85, opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.48, ease: "easeOut" }}
+          />
+        )}
+      </AnimatePresence>
+      {active &&
+        burstKey > 0 &&
+        !reduced &&
+        SPARK_ANGLES.map((deg) => {
+          const rad = (deg * Math.PI) / 180;
+          const dx = Math.cos(rad) * 20;
+          const dy = Math.sin(rad) * 20;
+          return (
+            <motion.span
+              key={`spark-${burstKey}-${deg}`}
+              className={styles.favSparkDot}
+              aria-hidden="true"
+              initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+              animate={{ x: dx, y: dy, scale: 0, opacity: 0 }}
+              transition={{ duration: 0.48, ease: "easeOut" }}
+            />
+          );
+        })}
+    </button>
+  );
+}
+
+const LEVEL_COLORS: Record<LevelKey, string> = {
+  ok: "var(--lv-ok)",
+  caution: "var(--lv-caution)",
+  warn: "var(--lv-warn)",
+  risk: "var(--lv-risk)",
+  exceed: "var(--lv-exceed)",
+};
+
+const SPRING_DETAIL = { type: "spring" as const, stiffness: 300, damping: 30 };
+
+export interface BentoDashboardProps {
+  email?: string;
+  userName?: string;
+  onLogout: () => void;
+  ready: { sites: Site[]; day: DayData; geo: GeoRegion[] } | null;
+  statusNote?: string;
+  slot: number;
+  onSlot: (next: number | null) => void;
+  states: SiteState[];
+  latestStates: SiteState[];
+  latestCounts: Record<"caution" | "warn" | "risk" | "exceed", number> | null;
+  latestMs: number | null;
+  freshnessNowMs?: number;
+  risingNotices: Notice[];
+  forecasts: StackForecast[];
+  forecastSummary: ForecastSummary | null;
+  imminentRiskIds: ReadonlySet<string>;
+  forecastBySiteId: ReadonlyMap<string, StackForecast>;
+  onOpenNoticesPage: () => void;
+  onOpenChartSettings: () => void;
+  agentOpen: boolean;
+  onAgentOpenChange: (open: boolean) => void;
+}
+
+export default function BentoDashboard({
+  email,
+  userName,
+  onLogout,
+  ready,
+  statusNote,
+  slot,
+  onSlot,
+  states,
+  latestStates,
+  latestCounts,
+  latestMs,
+  freshnessNowMs,
+  risingNotices,
+  forecasts,
+  forecastSummary,
+  imminentRiskIds,
+  forecastBySiteId,
+  onOpenNoticesPage,
+  onOpenChartSettings,
+  agentOpen,
+  onAgentOpenChange,
+}: BentoDashboardProps) {
+  const reduced = useReducedMotion();
+  const { preference, setPreference, effectsEnabled, setEffectsEnabled } = useTheme();
+
+  const [nav, setNav] = useState<BentoNavKey>("overview");
+  const [heroSiteId, setHeroSiteId] = useState<string | null>(null);
+  const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
+  const [heroSlideDir, setHeroSlideDir] = useState<1 | -1>(1);
+  const [heroPaused, setHeroPaused] = useState<boolean>(false);
+  const [favPage, setFavPage] = useState<number>(0);
+  const [favDir, setFavDir] = useState<1 | -1>(1);
+  const [trendSiteId, setTrendSiteId] = useState<string | null>(null);
+  const [alertSearch, setAlertSearch] = useState("");
+  const [alertLevelFilter, setAlertLevelFilter] = useState<LevelKey | "all" | "imminent">("all");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [mapMode, setMapMode] = useState<MapMode>(() => readMapMode());
+  const [tickNow, setTickNow] = useState(() => Date.now());
+  const [detailSourcePrefix, setDetailSourcePrefix] = useState<string>("site-row");
+  const [agentPrefill, setAgentPrefill] = useState<AgentPrefill | null>(null);
+
+  const profileRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const prefillSeqRef = useRef<number>(0);
+
+  const selectedSiteId = useSelection((s) => s.selectedSiteId);
+  const selectedStackCode = useSelection((s) => s.selectedStackCode);
+  const selectSite = useSelection((s) => s.selectSite);
+  const clearSelection = useSelection((s) => s.clearSelection);
+  const favorites = useSelection((s) => s.favorites);
+  const toggleFavorite = useSelection((s) => s.toggleFavorite);
+  const statusFilter = useSelection((s) => s.statusFilter);
+  const toggleStatus = useSelection((s) => s.toggleStatus);
+
+  // 1분마다 동기화 시각 갱신
+  useEffect(() => {
+    if (freshnessNowMs !== undefined) return;
+    const id = window.setInterval(() => setTickNow(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, [freshnessNowMs]);
+
+  // Ctrl+K 검색 및 Esc 닫기
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (searchOpen) setSearchOpen(false);
+        else if (profileOpen) setProfileOpen(false);
+        else if (selectedSiteId && !agentOpen) clearSelection();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [searchOpen, profileOpen, selectedSiteId, agentOpen, clearSelection]);
+
+  useEffect(() => {
+    if (searchOpen) {
+      setSearchQuery("");
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
+  }, [searchOpen]);
+
+  // 프로필 바깥 클릭 닫기
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [profileOpen]);
+
+  // 지도 종류 설정 동기화
+  const handleMapModeChange = (next: MapMode) => {
+    setMapMode(next);
+    writeMapMode(next);
+    window.dispatchEvent(new CustomEvent("tms-map-mode-change", { detail: next }));
+  };
+
+  // 정렬된 경고/전체 사업장 목록
+  const sortedAlerts = useMemo(() => {
+    const order: Record<LevelKey, number> = { exceed: 4, risk: 3, warn: 2, caution: 1, ok: 0 };
+    return [...states]
+      .filter((st) => st.level && st.level !== "ok")
+      .sort((a, b) => {
+        const d = order[b.level!] - order[a.level!];
+        if (d !== 0) return d;
+        return (b.ratio ?? 0) - (a.ratio ?? 0);
+      });
+  }, [states]);
+
+  const top5Alerts = useMemo(() => sortedAlerts.slice(0, 5), [sortedAlerts]);
+
+  // 5초 자동 순환 우선 확인 캐러셀 목록 (경고 상위 5곳, 없으면 전체 상위 5곳)
+  const heroCarouselStates = useMemo(
+    () => (top5Alerts.length > 0 ? top5Alerts : states.slice(0, 5)),
+    [top5Alerts, states],
+  );
+  const safeHeroSlideIdx = heroCarouselStates.length > 0 ? heroSlideIdx % heroCarouselStates.length : 0;
+
+  // 대표 선택 굴뚝 (관제 첫 화면 초록 강조 카드 및 추세 기본값용)
+  const heroState = useMemo(() => {
+    if (!ready) return null;
+    if (heroSiteId) {
+      const found = states.find((s) => s.site.id === heroSiteId);
+      if (found) return found;
+    }
+    return sortedAlerts[0] ?? states[0] ?? null;
+  }, [ready, heroSiteId, states, sortedAlerts]);
+
+  const activeHeroState = heroCarouselStates[safeHeroSlideIdx] ?? heroState;
+
+  // 5초마다 다음 우선 확인 굴뚝으로 자동 전환 (마우스 올림·상세 열림·타 탭에서는 일시정지)
+  useEffect(() => {
+    if (nav !== "overview" || selectedSiteId || heroPaused || heroCarouselStates.length <= 1) return;
+    const id = window.setInterval(() => {
+      setHeroSlideDir(1);
+      setHeroSlideIdx((prev) => nextCarouselIndex(prev, heroCarouselStates.length, 1));
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [nav, selectedSiteId, heroPaused, heroCarouselStates.length]);
+
+  const stepHeroCarousel = (step: 1 | -1) => {
+    if (heroCarouselStates.length <= 1) return;
+    setHeroSlideDir(step);
+    setHeroSlideIdx((prev) => nextCarouselIndex(prev, heroCarouselStates.length, step));
+  };
+
+  const jumpHeroCarousel = (targetIdx: number) => {
+    if (targetIdx === safeHeroSlideIdx || targetIdx < 0 || targetIdx >= heroCarouselStates.length) return;
+    setHeroSlideDir(targetIdx > safeHeroSlideIdx ? 1 : -1);
+    setHeroSlideIdx(targetIdx);
+  };
+
+  // 추세 분석 페이지 좌측 사업장 선택 목록 (경고 우선 + 정상 보충 최대 24곳)
+  const trendSiteList = useMemo(
+    () => [...sortedAlerts, ...states.filter((s) => !s.level || s.level === "ok")].slice(0, 24),
+    [sortedAlerts, states],
+  );
+  const trendPickerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  // 추세 분석 페이지 선택 사업장
+  const trendState = useMemo(() => {
+    if (!ready) return null;
+    if (trendSiteId) {
+      const found = states.find((s) => s.site.id === trendSiteId);
+      if (found) return found;
+    }
+    return trendSiteList[0] ?? heroState ?? states[0] ?? null;
+  }, [ready, trendSiteId, states, trendSiteList, heroState]);
+
+  const [trendStackCode, setTrendStackCode] = useState<string>("");
+  useEffect(() => {
+    if (!trendState) return;
+    const def = trendState.worstStack ?? trendState.site.stacks[0]?.code ?? "1";
+    setTrendStackCode(def);
+  }, [trendState?.site.id]);
+
+  // 추세 분석 페이지에서 방향키(↑↓ / Home / End)로 사업장 이동
+  useEffect(() => {
+    if (nav !== "trends" || trendSiteList.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (selectedSiteId || searchOpen || profileOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+      const curIdx = trendState
+        ? trendSiteList.findIndex((st) => st.site.id === trendState.site.id)
+        : 0;
+      const nextIdx = stepIndexByKey(curIdx < 0 ? 0 : curIdx, trendSiteList.length, e.key);
+      if (nextIdx === null || nextIdx === curIdx) return;
+      e.preventDefault();
+      const nextSite = trendSiteList[nextIdx];
+      if (!nextSite) return;
+      setTrendSiteId(nextSite.site.id);
+      const btn = trendPickerRefs.current.get(nextSite.site.id);
+      btn?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [nav, trendSiteList, trendState, selectedSiteId, searchOpen, profileOpen, reduced]);
+
+  // 상세 오버레이 대상 사업장
+  const selectedSite = useMemo(
+    () => (ready && selectedSiteId ? ready.sites.find((s) => s.id === selectedSiteId) ?? null : null),
+    [ready, selectedSiteId],
+  );
+  const selectedState = useMemo(
+    () => (selectedSiteId ? states.find((s) => s.site.id === selectedSiteId) ?? null : null),
+    [states, selectedSiteId],
+  );
+  const activeDetailStackCode =
+    selectedStackCode ?? selectedState?.worstStack ?? selectedSite?.stacks[0]?.code ?? "1";
+
+  const openSiteDetail = (siteId: string, stackCode?: string | null, sourcePrefix = "site-row") => {
+    setDetailSourcePrefix(sourcePrefix);
+    setHeroSiteId(siteId);
+    selectSite(siteId, stackCode ?? undefined);
+  };
+
+  // 데이터 신선도 · 위험 변화 · 즐겨찾기 전체 + 4개 페이지네이션 · AI 브리핑
+  const nowMs = freshnessNowMs ?? tickNow;
+  const freshness = useMemo(() => computeFreshnessMetrics(latestMs, nowMs), [latestMs, nowMs]);
+
+  const riskDelta = useMemo(
+    () => (ready ? computeRiskExceedDelta(ready.sites, ready.day, slot) : null),
+    [ready, slot],
+  );
+
+  const allFavoriteEntries = useMemo(
+    () => (ready ? buildFavoriteStackEntries(states, ready.day, slot, favorites, forecastBySiteId, 100) : []),
+    [ready, states, slot, favorites, forecastBySiteId],
+  );
+
+  const favPagination = useMemo(
+    () => paginateItems(allFavoriteEntries, favPage, 4),
+    [allFavoriteEntries, favPage],
+  );
+
+  useEffect(() => {
+    if (favPagination.page !== favPage) setFavPage(favPagination.page);
+  }, [favPagination.page, favPage]);
+
+  const stepFavPage = (step: 1 | -1) => {
+    if (favPagination.totalPages <= 1) return;
+    setFavDir(step);
+    setFavPage((prev) => nextCarouselIndex(prev, favPagination.totalPages, step));
+  };
+
+  const briefing = useMemo(
+    () => buildBriefingData(states, forecasts, risingNotices),
+    [states, forecasts, risingNotices],
+  );
+
+  // 60분 진입 예상 등급별 집계 (숫자 % 대신 등급 높음·보통·낮음)
+  const gradeCounts = useMemo(() => {
+    let high = 0;
+    let mid = 0;
+    let low = 0;
+    for (const f of forecasts) {
+      const g = riskGradeOf(f);
+      if (g === "높음") high++;
+      else if (g === "보통") mid++;
+      else if (g === "낮음") low++;
+    }
+    return { high, mid, low };
+  }, [forecasts]);
+
+  // 경고 목록 탭별 건수 집계 (검색어가 있으면 검색 결과 기준)
+  const alertTabCounts = useMemo(() => {
+    const q = alertSearch.trim().toLowerCase();
+    const base = (q ? states : sortedAlerts).filter((st) => {
+      if (!q) return true;
+      return (
+        st.site.name.toLowerCase().includes(q) ||
+        st.site.sido.toLowerCase().includes(q) ||
+        st.site.sigungu.toLowerCase().includes(q) ||
+        st.site.address.toLowerCase().includes(q) ||
+        st.site.id.toLowerCase().includes(q)
+      );
+    });
+    const counts = { all: base.length, imminent: 0, exceed: 0, risk: 0, warn: 0, caution: 0 };
+    for (const st of base) {
+      if (imminentRiskIds.has(st.site.id)) counts.imminent++;
+      if (st.level === "exceed") counts.exceed++;
+      else if (st.level === "risk") counts.risk++;
+      else if (st.level === "warn") counts.warn++;
+      else if (st.level === "caution") counts.caution++;
+    }
+    return counts;
+  }, [states, sortedAlerts, alertSearch, imminentRiskIds]);
+
+  // 경고 목록 페이지 필터링
+  const filteredAlertPageRows = useMemo(() => {
+    const q = alertSearch.trim().toLowerCase();
+    const base = q ? states : sortedAlerts;
+    return base.filter((st) => {
+      if (alertLevelFilter === "imminent") {
+        if (!imminentRiskIds.has(st.site.id)) return false;
+      } else if (alertLevelFilter !== "all" && st.level !== alertLevelFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        st.site.name.toLowerCase().includes(q) ||
+        st.site.sido.toLowerCase().includes(q) ||
+        st.site.sigungu.toLowerCase().includes(q) ||
+        st.site.address.toLowerCase().includes(q) ||
+        st.site.id.toLowerCase().includes(q)
+      );
+    });
+  }, [states, sortedAlerts, alertSearch, alertLevelFilter, imminentRiskIds]);
+
+  // 빠른 검색 결과
+  const quickSearchRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = q
+      ? latestStates.filter(
+          (st) =>
+            st.site.name.toLowerCase().includes(q) ||
+            shortRegion(st.site).toLowerCase().includes(q) ||
+            st.site.id.toLowerCase().includes(q),
+        )
+      : sortedAlerts;
+    return list.slice(0, 12);
+  }, [latestStates, sortedAlerts, searchQuery]);
+
+  const displayName = userDisplayName(userName, email);
+  const initial = userInitial(displayName);
+  const hasUnreadAlert = risingNotices.length > 0 || (latestCounts?.exceed ?? 0) > 0;
+
+  const cardMotion = (idx: number) => ({
+    initial: reduced ? false : { opacity: 0, y: 8 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: reduced ? 0 : 0.25, delay: reduced ? 0 : idx * 0.04, ease: [0.16, 1, 0.3, 1] as const },
+  });
+
+  const detailForecastPair = useMemo(
+    () => (selectedSite ? findStackForecastPair(forecasts, selectedSite.id, activeDetailStackCode) : { nox: null, sox: null }),
+    [forecasts, selectedSite, activeDetailStackCode],
+  );
+
+  const heroForecastPair = useMemo(
+    () =>
+      activeHeroState
+        ? findStackForecastPair(
+            forecasts,
+            activeHeroState.site.id,
+            activeHeroState.worstStack ?? activeHeroState.site.stacks[0]?.code ?? null,
+          )
+        : { nox: null, sox: null },
+    [forecasts, activeHeroState],
+  );
+
+  const trendForecastPair = useMemo(
+    () => (trendState ? findStackForecastPair(forecasts, trendState.site.id, trendStackCode || null) : { nox: null, sox: null }),
+    [forecasts, trendState, trendStackCode],
+  );
+
+  return (
+    <LayoutGroup>
+      <div className={styles.app}>
+        <a className={styles.skip} href="#main">
+          본문으로 건너뛰기
+        </a>
+
+        {/* ── [2] 상단 알약 내비게이션 바 ── */}
+        <header className={styles.topBar}>
+          <button
+            type="button"
+            className={styles.logoPill}
+            onClick={() => setNav("overview")}
+            aria-label="관제 홈으로 이동"
+          >
+            <span className={styles.logoMark} aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 20h16" />
+                <path d="M7 20V9h4v11" />
+                <path d="M13 20v-7h4v7" />
+                <path d="M9 6c0-1.5 1.2-2.2 2.2-2.2S13.5 3 14.5 2" />
+              </svg>
+            </span>
+            <span className={styles.logoWord}>굴뚝 통합관제</span>
+          </button>
+
+          <nav className={styles.navPillGroup} aria-label="주 메뉴">
+            {NAV_ITEMS.map((item) => {
+              const active = nav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={styles.navBtn}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={item.label}
+                  onClick={() => setNav(item.key)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="bento-nav-pill"
+                      className={styles.navActivePill}
+                      transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 32 }}
+                    />
+                  )}
+                  <span className={styles.navBtnLabel}>
+                    <span className={styles.navIconWrap}>
+                      <NavIcon kind={item.key} />
+                      {item.key === "alerts" && sortedAlerts.length > 0 && (
+                        <span className={styles.navMobileBadge}>{sortedAlerts.length}</span>
+                      )}
+                    </span>
+                    <span className={styles.navLabelDesktop}>{item.label}</span>
+                    <span className={styles.navLabelMobile}>{item.mobileLabel}</span>
+                    {item.key === "alerts" && sortedAlerts.length > 0 && (
+                      <span className={styles.navCountBadge}>{sortedAlerts.length}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className={styles.topActions}>
+            <button
+              type="button"
+              className={styles.mobileAiBtn}
+              aria-label="AI에게 묻기"
+              onClick={() => onAgentOpenChange(true)}
+            >
+              <img src="/mascot.png" alt="" width={18} height={19} className={styles.mobileAiIcon} />
+              <span>AI</span>
+            </button>
+
+            <button
+              type="button"
+              className={styles.circleBtn}
+              aria-label="전국 사업장 검색 (Ctrl+K)"
+              title="전국 사업장 검색 (Ctrl+K)"
+              onClick={() => setSearchOpen(true)}
+            >
+              <SearchIcon />
+            </button>
+
+            <button
+              type="button"
+              className={styles.circleBtn}
+              aria-label="상승 추세 알림 보기"
+              title="상승 추세 알림 보기"
+              onClick={onOpenNoticesPage}
+            >
+              <AlertIcon />
+              {hasUnreadAlert && <span className={styles.notifDot} aria-hidden="true" />}
+            </button>
+
+            <div className={styles.profileMenuWrap} ref={profileRef}>
+              <button
+                type="button"
+                className={styles.profilePill}
+                aria-label={`사용자 메뉴 (${displayName}님)`}
+                aria-expanded={profileOpen}
+                onClick={() => setProfileOpen((v) => !v)}
+              >
+                <span className={styles.avatarCircle} aria-hidden="true">
+                  {initial}
+                </span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+
+              {profileOpen && (
+                <div className={styles.profileDropdown} role="menu" aria-label="프로필 및 설정">
+                  <div className={styles.profileUserHead}>
+                    <span className={styles.avatarCircle} aria-hidden="true">
+                      {initial}
+                    </span>
+                    <div className={styles.profileUserInfo}>
+                      <div className={styles.profileUserName}>{displayName}님</div>
+                      {email && <div className={styles.profileUserEmail}>{email}</div>}
+                    </div>
+                  </div>
+
+                  <div className={styles.profileDivider} />
+
+                  <div className={styles.profileSectionTitle}>설정</div>
+
+                  <div className={styles.profileSettingBlock}>
+                    <div className={styles.profileSettingLabel}>테마 모드</div>
+                    <div className={styles.profileThemeGrid} role="group" aria-label="테마 선택">
+                      {(
+                        [
+                          { key: "dark", label: "다크" },
+                          { key: "light", label: "라이트" },
+                          { key: "system", label: "시스템" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          className={styles.profileSegBtn}
+                          aria-pressed={preference === opt.key}
+                          onClick={() => setPreference(opt.key)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={styles.profileSettingRow}>
+                    <span className={styles.profileSettingLabel}>화면 애니메이션</span>
+                    <button
+                      type="button"
+                      className={styles.profileToggleBtn}
+                      aria-pressed={effectsEnabled}
+                      onClick={() => setEffectsEnabled(!effectsEnabled)}
+                    >
+                      {effectsEnabled ? "켜짐" : "꺼짐"}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className={styles.profileActionBtn}
+                    onClick={() => {
+                      setProfileOpen(false);
+                      onOpenChartSettings();
+                    }}
+                  >
+                    <span>세부 그래프 스타일 설정</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+
+                  <div className={styles.profileDivider} />
+
+                  <button
+                    type="button"
+                    className={styles.profileLogoutBtn}
+                    onClick={() => {
+                      setProfileOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    로그아웃
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* ── 메인 페이지 영역 ── */}
+        <main id="main" className={styles.pageHost}>
+          {!ready ? (
+            <div className={styles.bentoCard} style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+              <p style={{ color: "var(--text-2)", margin: 0 }}>{statusNote ?? "데이터를 불러오는 중…"}</p>
+            </div>
+          ) : (
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={nav}
+                className={styles.pageMotion}
+                initial={reduced ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduced ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: reduced ? 0 : 0.25, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {/* ═══════ 1. 관제 (첫 화면) ═══════ */}
+                {nav === "overview" && (
+                  <div className={styles.overviewGrid}>
+                    {/* Row 1: Hero Bento (KPI + 신선도 15눈금 + 초록 강조 선택 굴뚝 추세) */}
+                    <motion.section className={styles.heroCard} {...cardMotion(0)} aria-label="관제 요약 및 선택 굴뚝 추세">
+                      <div className={styles.heroTopBar}>
+                        <div className={styles.heroTopLeft}>
+                          <h1 className={styles.heroTitle}>전국 굴뚝 관제 현황</h1>
+                          <FreshnessMeter metrics={freshness} />
+                        </div>
+                        <div className={styles.heroTopActions}>
+                          <button
+                            type="button"
+                            className={styles.roundIconBtn}
+                            title="추세 분석 전체 보기"
+                            aria-label="추세 분석 페이지로 이동"
+                            onClick={() => setNav("trends")}
+                          >
+                            ↗
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className={styles.heroSplit}>
+                        {/* 좌측: 위험·초과 큰 숫자 + 4단계 안쪽 칸 */}
+                        <div className={styles.heroKpiCol}>
+                          <div className={styles.totalBlock}>
+                            <span className={styles.totalLabel}>
+                              지금 위험·초과 굴뚝 · {ready.day.times[slot] ? formatSlot(ready.day.times[slot]) : "—"}
+                            </span>
+                            <div className={styles.totalNumberRow}>
+                              <span className={styles.bigHeroNum}>
+                                <AnimatedNumber value={riskDelta?.current ?? 0} />
+                                <span className={styles.bigHeroUnit}>곳</span>
+                              </span>
+                              {riskDelta && (
+                                <span className={styles.deltaPill} data-dir={riskDelta.direction}>
+                                  {riskDelta.direction === "up" ? "↗" : riskDelta.direction === "down" ? "↙" : "•"}{" "}
+                                  {riskDelta.badgeText}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className={styles.stageGrid4} role="region" aria-label="단계별 굴뚝 수">
+                            {ALERT_LEVELS.map((lv) => {
+                              const count = latestCounts ? latestCounts[lv.key as keyof typeof latestCounts] : 0;
+                              const active = statusFilter.includes(lv.key);
+                              return (
+                                <button
+                                  key={lv.key}
+                                  type="button"
+                                  className={styles.stageTile}
+                                  data-level={lv.key}
+                                  aria-pressed={active}
+                                  onClick={() => toggleStatus(lv.key)}
+                                >
+                                  <div className={styles.stageTileHead}>
+                                    <span className={styles.stageStripe} style={{ background: LEVEL_COLORS[lv.key] }} />
+                                    <span className={styles.stageTileLabel}>{lv.label}</span>
+                                    <span className={styles.stageTileMin}>≥{lv.min}%</span>
+                                  </div>
+                                  <div className={styles.stageTileNum}>
+                                    <AnimatedNumber value={count} />
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 우측: 5초마다 자동 순환하는 우선 확인 굴뚝 추세 카드 캐러셀 */}
+                        {activeHeroState && (
+                          <div
+                            className={styles.heroCarouselWrap}
+                            onMouseEnter={() => setHeroPaused(true)}
+                            onMouseLeave={() => setHeroPaused(false)}
+                            aria-label="우선 확인 굴뚝 5초 자동 순환 추세"
+                          >
+                            <div className={styles.heroCarouselBar}>
+                              <div className={styles.heroCarouselMeta}>
+                                <span className={styles.heroCarouselRank}>
+                                  <span
+                                    className={styles.heroCarouselRankDot}
+                                    style={{
+                                      background: LEVEL_COLORS[activeHeroState.level ?? "ok"],
+                                    }}
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    #{safeHeroSlideIdx + 1} {labelOf(activeHeroState.level ?? "ok")}
+                                  </span>
+                                  <span style={{ opacity: 0.72 }}>
+                                    · {safeHeroSlideIdx + 1} / {heroCarouselStates.length}
+                                  </span>
+                                </span>
+                                <span className={styles.heroCarouselHint}>
+                                  {heroPaused ? "일시정지" : "5초 자동 순환"}
+                                </span>
+                              </div>
+
+                              {heroCarouselStates.length > 1 && (
+                                <div className={styles.heroCarouselControls}>
+                                  <div className={styles.heroCarouselDots} role="tablist" aria-label="순환 카드 선택">
+                                    {heroCarouselStates.map((st, idx) => {
+                                      const isCurrent = idx === safeHeroSlideIdx;
+                                      return (
+                                        <button
+                                          key={st.site.id}
+                                          type="button"
+                                          className={styles.heroCarouselDot}
+                                          aria-current={isCurrent ? "true" : undefined}
+                                          aria-label={`${idx + 1}번 ${st.site.name} 보기`}
+                                          onClick={() => jumpHeroCarousel(idx)}
+                                        >
+                                          {isCurrent && (
+                                            <motion.span
+                                              key={`dot-${st.site.id}-${heroPaused ? "p" : "r"}`}
+                                              className={styles.heroCarouselDotFill}
+                                              initial={reduced || heroPaused ? { scaleX: 1 } : { scaleX: 0 }}
+                                              animate={{ scaleX: 1 }}
+                                              transition={
+                                                reduced || heroPaused
+                                                  ? { duration: 0 }
+                                                  : { duration: 5, ease: "linear" }
+                                              }
+                                            />
+                                          )}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  <div className={styles.heroCarouselNav}>
+                                    <button
+                                      type="button"
+                                      className={styles.heroCarouselNavBtn}
+                                      aria-label="이전 우선 확인 굴뚝"
+                                      onClick={() => stepHeroCarousel(-1)}
+                                    >
+                                      ‹
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={styles.heroCarouselNavBtn}
+                                      aria-label="다음 우선 확인 굴뚝"
+                                      onClick={() => stepHeroCarousel(1)}
+                                    >
+                                      ›
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            <motion.div
+                              key={activeHeroState.site.id}
+                              className={styles.heroCarouselSlide}
+                              initial={reduced ? false : { opacity: 0.25, x: heroSlideDir * 24 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{ duration: reduced ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}
+                            >
+                              <PollutantTrendChart
+                                site={activeHeroState.site}
+                                stackCode={activeHeroState.worstStack ?? activeHeroState.site.stacks[0]?.code ?? "1"}
+                                day={ready.day}
+                                slot={slot}
+                                forecastPair={heroForecastPair}
+                                variant="emerald"
+                                defaultPeriod="12h"
+                                defaultPollutant="both"
+                                height={156}
+                                onOpenDetail={() =>
+                                  openSiteDetail(activeHeroState.site.id, activeHeroState.worstStack, "hero-chart")
+                                }
+                              />
+                            </motion.div>
+                          </div>
+                        )}
+                      </div>
+                    </motion.section>
+
+                    {/* Row 2: 즐겨찾기한 굴뚝 가로 줄 (4개 페이지네이션 + 모바일 전체 가로 스와이프) */}
+                    <motion.section className={styles.watchlistBar} {...cardMotion(1)} aria-label="즐겨찾기한 굴뚝">
+                      <div className={styles.watchHeadMobileRow}>
+                        <span className={styles.watchHeading}>
+                          <span className={styles.watchStarGold} aria-hidden="true">
+                            <StarIcon filled />
+                          </span>
+                          <span>즐겨찾기한 굴뚝</span>
+                          {allFavoriteEntries.length > 0 && (
+                            <span className={styles.watchCountBadge}>{allFavoriteEntries.length}개</span>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.watchMobileLink}
+                          onClick={() => setNav("alerts")}
+                        >
+                          전체 보기 ›
+                        </button>
+                      </div>
+
+                      {allFavoriteEntries.length > 0 ? (
+                        <>
+                          {/* 데스크톱·태블릿: 4개씩 페이지 슬라이드 전환 */}
+                          <div className={`${styles.watchItemsWrap} ${styles.watchItemsDesktop}`}>
+                            <AnimatePresence mode="wait" initial={false}>
+                              <motion.div
+                                key={`fav-page-${favPagination.page}`}
+                                className={styles.watchItems}
+                                initial={reduced ? false : { opacity: 0, x: favDir * 24 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={reduced ? undefined : { opacity: 0, x: favDir * -20 }}
+                                transition={{ duration: reduced ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                              >
+                                {favPagination.slice.map((w) => {
+                                  const col = LEVEL_COLORS[w.level];
+                                  const isWatchOpened = selectedSite?.id === w.siteId && detailSourcePrefix === "watch";
+                                  return (
+                                    <motion.button
+                                      key={w.siteId}
+                                      layout
+                                      layoutId={isWatchOpened ? undefined : `watch-${w.siteId}`}
+                                      type="button"
+                                      className={styles.watchItem}
+                                      onClick={() => openSiteDetail(w.siteId, w.stackCode, "watch")}
+                                    >
+                                      <span
+                                        className={styles.watchAvatar}
+                                        style={{ background: col }}
+                                        aria-hidden="true"
+                                      >
+                                        {w.shortCode}
+                                      </span>
+                                      <span className={styles.watchInfo}>
+                                        <span className={styles.watchName}>{w.name}</span>
+                                        <span className={styles.watchMetric}>
+                                          <strong>{Math.round(w.ratio)}%</strong>
+                                          <span
+                                            className={styles.watchDelta}
+                                            style={{ color: w.deltaPp >= 0 ? "var(--lv-risk)" : "var(--lv-ok)" }}
+                                          >
+                                            {w.deltaPp >= 0 ? `+${w.deltaPp.toFixed(1)}` : w.deltaPp.toFixed(1)}%p
+                                          </span>
+                                        </span>
+                                      </span>
+                                      <WatchlistSparkline values={w.spark} color={col} />
+                                    </motion.button>
+                                  );
+                                })}
+                              </motion.div>
+                            </AnimatePresence>
+                          </div>
+
+                          {/* 모바일: 전체 즐겨찾기 가로 스와이프 스트립 */}
+                          <div className={styles.watchItemsMobile}>
+                            {allFavoriteEntries.map((w) => {
+                              const col = LEVEL_COLORS[w.level];
+                              return (
+                                <button
+                                  key={`m-${w.siteId}`}
+                                  type="button"
+                                  className={styles.watchItem}
+                                  onClick={() => openSiteDetail(w.siteId, w.stackCode, "watch")}
+                                >
+                                  <span
+                                    className={styles.watchAvatar}
+                                    style={{ background: col }}
+                                    aria-hidden="true"
+                                  >
+                                    {w.shortCode}
+                                  </span>
+                                  <span className={styles.watchInfo}>
+                                    <span className={styles.watchName}>{w.name}</span>
+                                    <span className={styles.watchMetric}>
+                                      <strong>{Math.round(w.ratio)}%</strong>
+                                      <span
+                                        className={styles.watchDelta}
+                                        style={{ color: w.deltaPp >= 0 ? "var(--lv-risk)" : "var(--lv-ok)" }}
+                                      >
+                                        {w.deltaPp >= 0 ? `+${w.deltaPp.toFixed(1)}` : w.deltaPp.toFixed(1)}%p
+                                      </span>
+                                    </span>
+                                  </span>
+                                  <WatchlistSparkline values={w.spark} color={col} />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      ) : (
+                        <div className={styles.watchEmptyWrap}>
+                          <span className={styles.watchEmptyText}>
+                            별표(★)를 눌러 자주 보는 굴뚝을 여기에 고정하세요
+                          </span>
+                          <div className={styles.watchQuickPins}>
+                            {top5Alerts.slice(0, 3).map((st) => (
+                              <button
+                                key={st.site.id}
+                                type="button"
+                                className={styles.watchQuickPinBtn}
+                                onClick={() => toggleFavorite(st.site.id)}
+                              >
+                                <span className={styles.watchStarGold} aria-hidden="true">
+                                  <StarIcon filled={false} />
+                                </span>
+                                <span>+ {st.site.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className={styles.watchPagerGroup} role="group" aria-label="즐겨찾기 페이지 이동">
+                        {favPagination.totalPages > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              className={styles.watchPagerBtn}
+                              aria-label="이전 즐겨찾기 4개 보기"
+                              onClick={() => stepFavPage(-1)}
+                            >
+                              ‹
+                            </button>
+                            <span className={styles.watchPageText}>
+                              {favPagination.page + 1}/{favPagination.totalPages}
+                            </span>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className={styles.watchPagerBtn}
+                          aria-label={
+                            favPagination.totalPages > 1
+                              ? "다음 즐겨찾기 4개 보기"
+                              : "즐겨찾기 5개 이상 등록 시 다음 페이지 활성화"
+                          }
+                          title={
+                            favPagination.totalPages > 1
+                              ? "다음 즐겨찾기 보기"
+                              : "즐겨찾기가 5개 이상이면 다음 목록을 볼 수 있습니다"
+                          }
+                          disabled={favPagination.totalPages <= 1}
+                          onClick={() => stepFavPage(1)}
+                        >
+                          ›
+                        </button>
+                      </div>
+                    </motion.section>
+
+                    {/* Row 3: 하단 4열 벤토 (지도 크게 + 우선 확인 상위 5곳 + 60분 진입 게이지 + AI 브리핑) */}
+                    <div className={styles.bottomRow}>
+                      {/* 3-1. 지도 (크게) */}
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(2)} aria-label="전국 관제 지도">
+                        <div className={styles.cardHead}>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <h2 className={styles.cardTitle}>전국 관제 지도</h2>
+                              <span className={styles.mapModeBadge}>
+                                {MAP_MODES.find((m) => m.key === mapMode)?.label ?? "기본"}
+                              </span>
+                            </div>
+                            <span className={styles.cardSub}>위험·초과 마커 클릭 시 상세 열기</span>
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.roundIconBtn}
+                            aria-label="지도 전체 화면으로 이동"
+                            title="지도 페이지로 이동"
+                            onClick={() => setNav("map")}
+                          >
+                            ↗
+                          </button>
+                        </div>
+                        <div className={styles.mapBentoBody}>
+                          <MapPanel
+                            states={states}
+                            geo={ready.geo}
+                            times={ready.day.times}
+                            slot={slot}
+                            onSlot={onSlot}
+                            imminentRiskIds={imminentRiskIds}
+                            forecastBySiteId={forecastBySiteId}
+                            mapMode={mapMode}
+                            compact
+                          />
+                        </div>
+                      </motion.section>
+
+                      {/* 3-2. 우선 확인 상위 5곳 */}
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(3)} aria-label="우선 확인 상위 5곳">
+                        <div className={styles.cardHead}>
+                          <div>
+                            <h2 className={styles.cardTitle}>우선 확인 상위 5곳</h2>
+                            <span className={styles.cardSub}>단계·비율 순 정렬</span>
+                          </div>
+                          <span className={styles.cardSub} style={{ fontVariantNumeric: "tabular-nums" }}>
+                            총 {sortedAlerts.length}곳
+                          </span>
+                        </div>
+
+                        <div className={styles.priorityList} role="list" aria-label="우선 확인 목록">
+                          {top5Alerts.length > 0 ? (
+                            top5Alerts.map((st) => {
+                              const lv = st.level;
+                              const fc = forecastBySiteId.get(st.site.id);
+                              const grade = fc ? riskGradeOf(fc) : null;
+                              const isFav = favorites.includes(st.site.id);
+                              const isOpened = selectedSite?.id === st.site.id && detailSourcePrefix === "site-row";
+                              return (
+                                <div key={st.site.id} className={styles.priorityRowWrap} role="listitem">
+                                  <motion.button
+                                    layoutId={isOpened ? undefined : `site-row-${st.site.id}`}
+                                    type="button"
+                                    className={styles.priorityRow}
+                                    onClick={() => openSiteDetail(st.site.id, st.worstStack, "site-row")}
+                                  >
+                                    <span className={styles.prioritySiteCol}>
+                                      <span className={styles.priorityName}>{st.site.name}</span>
+                                      <span className={styles.priorityMeta}>
+                                        {shortRegion(st.site)} · 굴뚝 {st.worstStack ?? "1"}
+                                        {grade ? ` · 진입 ${grade}` : ""}
+                                      </span>
+                                    </span>
+                                    {lv && (
+                                      <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
+                                        <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
+                                        {labelOf(lv)}
+                                      </span>
+                                    )}
+                                    <span className={styles.priorityRatio}>
+                                      {st.ratio !== null ? `${Math.round(st.ratio)}%` : "—"}
+                                    </span>
+                                  </motion.button>
+                                  <FavoriteStarButton
+                                    active={isFav}
+                                    label={`${st.site.name} 즐겨찾기`}
+                                    onToggle={() => toggleFavorite(st.site.id)}
+                                  />
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <p className={styles.cardSub}>현재 주의 이상 사업장이 없습니다.</p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          className={styles.viewAllBtn}
+                          onClick={() => setNav("alerts")}
+                        >
+                          전체 {sortedAlerts.length}곳 보기 →
+                        </button>
+                      </motion.section>
+
+                      {/* 3-3. 60분 안 진입 예상 굴뚝 수 (Risk Score 게이지) */}
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(4)} aria-label="60분 안 진입 예상 굴뚝 수">
+                        <div className={styles.cardHead}>
+                          <div>
+                            <h2 className={styles.cardTitle}>60분 진입 예상</h2>
+                            <span className={styles.cardSub}>위험(90%) 도달 예측</span>
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.roundIconBtn}
+                            aria-label="진입 예상 목록 보기"
+                            onClick={() => {
+                              setAlertLevelFilter("imminent");
+                              setNav("alerts");
+                            }}
+                          >
+                            ↗
+                          </button>
+                        </div>
+
+                        <ImminentRiskGauge
+                          imminentCount={forecastSummary?.imminentRiskCount ?? 0}
+                          totalApplied={forecastSummary?.appliedCount ?? 0}
+                          highCount={gradeCounts.high}
+                          midCount={gradeCounts.mid}
+                          lowCount={gradeCounts.low}
+                          onClickFilter={() => {
+                            setAlertLevelFilter("imminent");
+                            setNav("alerts");
+                          }}
+                        />
+                      </motion.section>
+
+                      {/* 3-4. AI 브리핑 (Industry Insights 대응) */}
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(5)} aria-label="AI 브리핑">
+                        <div className={styles.cardHead}>
+                          <h2 className={styles.cardTitle}>AI 브리핑</h2>
+                          <button
+                            type="button"
+                            className={styles.roundIconBtn}
+                            aria-label="AI 에이전트 열기"
+                            title="AI 에이전트 서랍 열기"
+                            onClick={() => onAgentOpenChange(true)}
+                          >
+                            ↗
+                          </button>
+                        </div>
+
+                        <div className={styles.briefingBody}>
+                          <p className={styles.briefingParagraph}>
+                            {briefing.lead}
+                            <strong>{briefing.highlight}</strong>
+                            {briefing.tail}
+                          </p>
+
+                          <div className={styles.citationRow}>
+                            {briefing.citations.map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                className={styles.citationChip}
+                                onClick={() => onAgentOpenChange(true)}
+                              >
+                                <span className={styles.citationTag}>{c.short}</span>
+                                <span>{c.title}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </motion.section>
+                    </div>
+                  </div>
+                )}
+
+                {/* ═══════ 2. 지도 페이지 ═══════ */}
+                {nav === "map" && (
+                  <div className={`${styles.bentoCard} ${styles.fullMapCard}`}>
+                    <div className={styles.cardHead}>
+                      <div>
+                        <h1 className={styles.heroTitle}>전국 굴뚝 관제 지도</h1>
+                        <span className={styles.cardSub}>
+                          전국 → 시도 → 시군 → 사업장 탐색 · 선택한 지도 방식은 관제 화면과 자동 동기화됩니다
+                        </span>
+                      </div>
+                      <div className={styles.mapModeSegGroup} role="group" aria-label="지도 배경 선택">
+                        {MAP_MODES.map((m) => {
+                          const active = mapMode === m.key;
+                          return (
+                            <button
+                              key={m.key}
+                              type="button"
+                              className={styles.mapModeSegBtn}
+                              aria-pressed={active}
+                              onClick={() => handleMapModeChange(m.key)}
+                            >
+                              {active && (
+                                <motion.span
+                                  layoutId="map-mode-active"
+                                  className={styles.mapModeSegActiveBg}
+                                  transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }}
+                                />
+                              )}
+                              <span className={styles.mapModeSegLabel}>{m.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className={styles.mapBentoBody} style={{ minHeight: 520 }}>
+                      <MapPanel
+                        states={states}
+                        geo={ready.geo}
+                        times={ready.day.times}
+                        slot={slot}
+                        onSlot={onSlot}
+                        imminentRiskIds={imminentRiskIds}
+                        forecastBySiteId={forecastBySiteId}
+                        mapMode={mapMode}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* ═══════ 3. 경고 목록 페이지 ═══════ */}
+                {nav === "alerts" && (
+                  <div className={`${styles.bentoCard} ${styles.alertsPageGrid}`}>
+                    <div className={styles.filterToolbar}>
+                      <div>
+                        <h1 className={styles.heroTitle}>경고 목록 ({filteredAlertPageRows.length}곳)</h1>
+                        <span className={styles.cardSub}>행 클릭 시 상세 분석 패널이 겹쳐서 열립니다</span>
+                      </div>
+
+                      <div className={styles.searchInputBox}>
+                        <SearchIcon />
+                        <input
+                          type="search"
+                          aria-label="경고 목록 검색"
+                          placeholder="사업장명 · 지역 · 코드 검색"
+                          value={alertSearch}
+                          onChange={(e) => setAlertSearch(e.target.value)}
+                        />
+                      </div>
+
+                      <div className={styles.alertFilterBar} role="group" aria-label="단계 필터">
+                        {(
+                          [
+                            { key: "all", label: "전체 경고", dot: "var(--accent)" },
+                            { key: "imminent", label: "60분 진입 예상", dot: "#4C9AFF" },
+                            { key: "exceed", label: "초과 ≥100%", dot: "var(--lv-exceed)" },
+                            { key: "risk", label: "위험 ≥90%", dot: "var(--lv-risk)" },
+                            { key: "warn", label: "경고 ≥80%", dot: "var(--lv-warn)" },
+                            { key: "caution", label: "주의 ≥70%", dot: "var(--lv-caution)" },
+                          ] as const
+                        ).map((f) => {
+                          const active = alertLevelFilter === f.key;
+                          const count = alertTabCounts[f.key];
+                          return (
+                            <motion.button
+                              key={f.key}
+                              type="button"
+                              className={styles.alertFilterBtn}
+                              aria-pressed={active}
+                              whileHover={reduced ? undefined : { y: -1 }}
+                              whileTap={reduced ? undefined : { scale: 0.97 }}
+                              onClick={() => setAlertLevelFilter(f.key)}
+                            >
+                              {active && (
+                                <motion.span
+                                  layoutId="alerts-filter-active"
+                                  className={styles.alertFilterActiveBg}
+                                  transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }}
+                                />
+                              )}
+                              <span className={styles.alertFilterInner}>
+                                <span
+                                  className={styles.alertFilterDot}
+                                  style={{ background: f.dot }}
+                                  aria-hidden="true"
+                                />
+                                <span>{f.label}</span>
+                                <span className={styles.alertFilterCount}>{count}</span>
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className={styles.alertsDesktopTable}>
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                          key={`alerts-table-${alertLevelFilter}`}
+                          initial={reduced ? false : { opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={reduced ? undefined : { opacity: 0, y: -4 }}
+                          transition={{ duration: reduced ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        >
+                          <table className={styles.alertTable}>
+                            <thead>
+                              <tr>
+                                <th>사업장 / 굴뚝</th>
+                                <th>지역</th>
+                                <th>단계</th>
+                                <th>NOx</th>
+                                <th>SOx</th>
+                                <th>60분 진입 예측</th>
+                                <th style={{ textAlign: "right" }}>즐겨찾기</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredAlertPageRows.map((st) => {
+                                const code = st.worstStack ?? st.site.stacks[0]?.code ?? "1";
+                                const s = ready.day.stacks[`${st.site.id}:${code}`];
+                                const noxR = s ? ratioOf(s.nox[slot] ?? null, s.noxLimit) : null;
+                                const soxR = s ? ratioOf(s.sox[slot] ?? null, s.soxLimit) : null;
+                                const lv = st.level;
+                                const fc = forecastBySiteId.get(st.site.id);
+                                const grade = fc ? riskGradeOf(fc) : null;
+                                const isFav = favorites.includes(st.site.id);
+                                return (
+                                  <tr
+                                    key={st.site.id}
+                                    className={styles.alertTableRow}
+                                    onClick={() => openSiteDetail(st.site.id, code, "alert-row")}
+                                  >
+                                    <td>
+                                      <div style={{ fontWeight: 600 }}>{st.site.name}</div>
+                                      <div style={{ fontSize: 13.5, color: "var(--text-2)" }}>
+                                        굴뚝 {code} · {st.site.id}
+                                      </div>
+                                    </td>
+                                    <td style={{ color: "var(--text-2)" }}>{shortRegion(st.site)}</td>
+                                    <td>
+                                      {lv ? (
+                                        <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
+                                          <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
+                                          {labelOf(lv)}
+                                        </span>
+                                      ) : (
+                                        <span style={{ color: "var(--text-2)" }}>공백</span>
+                                      )}
+                                    </td>
+                                    <td style={{ color: "var(--nox)", fontWeight: 600 }}>
+                                      {noxR !== null ? `${noxR.toFixed(1)}%` : "—"}
+                                    </td>
+                                    <td style={{ color: "var(--sox)", fontWeight: 600 }}>
+                                      {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
+                                    </td>
+                                    <td>
+                                      {grade ? (
+                                        <span className={styles.gradeBadge} data-grade={grade}>
+                                          {grade}
+                                        </span>
+                                      ) : fc && isAlreadyInRisk(fc) ? (
+                                        <span className={styles.gradeBadge} data-grade="높음">
+                                          위험 구간
+                                        </span>
+                                      ) : (
+                                        <span style={{ color: "var(--text-3)" }}>—</span>
+                                      )}
+                                    </td>
+                                    <td style={{ textAlign: "right" }}>
+                                      <div style={{ display: "inline-flex", justifyContent: "flex-end" }}>
+                                        <FavoriteStarButton
+                                          active={isFav}
+                                          label={`${st.site.name} 즐겨찾기`}
+                                          onToggle={() => toggleFavorite(st.site.id)}
+                                        />
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+
+                    {/* 모바일 전용 컴팩트 카드 리스트 (잘림·줄바꿈 깨짐 없음) */}
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={`alerts-mobile-${alertLevelFilter}`}
+                        className={styles.alertsMobileList}
+                        role="list"
+                        aria-label="경고 목록 카드"
+                        initial={reduced ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduced ? undefined : { opacity: 0, y: -4 }}
+                        transition={{ duration: reduced ? 0 : 0.18 }}
+                      >
+                        {filteredAlertPageRows.map((st) => {
+                          const code = st.worstStack ?? st.site.stacks[0]?.code ?? "1";
+                          const s = ready.day.stacks[`${st.site.id}:${code}`];
+                          const noxR = s ? ratioOf(s.nox[slot] ?? null, s.noxLimit) : null;
+                          const soxR = s ? ratioOf(s.sox[slot] ?? null, s.soxLimit) : null;
+                          const lv = st.level;
+                          const fc = forecastBySiteId.get(st.site.id);
+                          const grade = fc ? riskGradeOf(fc) : null;
+                          const isFav = favorites.includes(st.site.id);
+                          return (
+                            <div key={st.site.id} className={styles.alertMobileCard} role="listitem">
+                              <div className={styles.alertMobileTop}>
+                                <button
+                                  type="button"
+                                  className={styles.alertMobileMainBtn}
+                                  onClick={() => openSiteDetail(st.site.id, code, "alert-row")}
+                                >
+                                  <div className={styles.alertMobileTitleRow}>
+                                    <span className={styles.alertMobileName}>{st.site.name}</span>
+                                    {lv && (
+                                      <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
+                                        <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
+                                        {labelOf(lv)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className={styles.alertMobileSub}>
+                                    {shortRegion(st.site)} · 굴뚝 {code}
+                                  </div>
+                                </button>
+                                <FavoriteStarButton
+                                  active={isFav}
+                                  label={`${st.site.name} 즐겨찾기`}
+                                  onToggle={() => toggleFavorite(st.site.id)}
+                                />
+                              </div>
+
+                              <button
+                                type="button"
+                                className={styles.alertMobileMetrics}
+                                onClick={() => openSiteDetail(st.site.id, code, "alert-row")}
+                              >
+                                <span className={styles.alertMobileMetricPill}>
+                                  <span style={{ color: "var(--text-2)" }}>NOx</span>
+                                  <strong style={{ color: "var(--nox)" }}>
+                                    {noxR !== null ? `${noxR.toFixed(1)}%` : "—"}
+                                  </strong>
+                                </span>
+                                <span className={styles.alertMobileMetricPill}>
+                                  <span style={{ color: "var(--text-2)" }}>SOx</span>
+                                  <strong style={{ color: "var(--sox)" }}>
+                                    {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
+                                  </strong>
+                                </span>
+                                <span className={styles.alertMobileForecastSlot}>
+                                  {grade ? (
+                                    <span className={styles.gradeBadge} data-grade={grade}>
+                                      60분 {grade}
+                                    </span>
+                                  ) : fc && isAlreadyInRisk(fc) ? (
+                                    <span className={styles.gradeBadge} data-grade="높음">
+                                      위험 구간
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                )}
+
+                {/* ═══════ 4. 추세 분석 페이지 ═══════ */}
+                {nav === "trends" && trendState && (
+                  <div className={styles.trendsLayout}>
+                    <section className={styles.bentoCard} aria-label="사업장 선택">
+                      <div className={styles.cardHead}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <h2 className={styles.cardTitle}>사업장 선택</h2>
+                          <span className={styles.kbdHint} title="위/아래 방향키로 사업장 전환">
+                            ↑↓ 방향키
+                          </span>
+                        </div>
+                        <span className={styles.cardSub}>{trendSiteList.length}곳</span>
+                      </div>
+                      <div className={styles.sitePickerList} role="listbox" aria-label="추세 분석 사업장 목록">
+                        {trendSiteList.map((st) => {
+                          const active = trendState.site.id === st.site.id;
+                          return (
+                            <button
+                              key={st.site.id}
+                              ref={(el) => {
+                                if (el) trendPickerRefs.current.set(st.site.id, el);
+                                else trendPickerRefs.current.delete(st.site.id);
+                              }}
+                              type="button"
+                              className={styles.sitePickerBtn}
+                              aria-pressed={active}
+                              onClick={() => setTrendSiteId(st.site.id)}
+                            >
+                              <span style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 600, fontSize: 15 }}>{st.site.name}</div>
+                                <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>{shortRegion(st.site)}</div>
+                              </span>
+                              <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                                {st.ratio !== null ? `${Math.round(st.ratio)}%` : "—"}
+                              </strong>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+
+                    <section className={`${styles.bentoCard} ${styles.trendsMainCard}`} aria-label="NOx SOx 추세 분석">
+                      <div className={styles.cardHead} style={{ marginBottom: 0 }}>
+                        <div>
+                          <h1 className={styles.heroTitle}>{trendState.site.name} 추세 분석</h1>
+                          <span className={styles.cardSub}>
+                            NOx(#4C9AFF) · SOx(#B48CFF) 고정색 · 30분 주기 실측 + ML 1시간 예측
+                          </span>
+                        </div>
+                        <div className={styles.stackChipBar}>
+                          {trendState.site.stacks.slice(0, 6).map((st) => (
+                            <button
+                              key={st.key}
+                              type="button"
+                              className={styles.stackChip}
+                              aria-pressed={trendStackCode === st.code}
+                              onClick={() => setTrendStackCode(st.code)}
+                            >
+                              굴뚝 {st.code}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <PollutantTrendChart
+                        key={`trend-${trendState.site.id}-${trendStackCode || trendState.site.stacks[0]?.code || "1"}`}
+                        site={trendState.site}
+                        stackCode={trendStackCode || trendState.site.stacks[0]?.code || "1"}
+                        day={ready.day}
+                        slot={slot}
+                        forecastPair={trendForecastPair}
+                        variant="surface"
+                        defaultPeriod="12h"
+                        defaultPollutant="both"
+                        height={240}
+                      />
+
+                      {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 근거 카드 */}
+                      <AiForecastCard
+                        siteKey={`trend-${trendState.site.id}:${trendStackCode || trendState.site.stacks[0]?.code || "1"}`}
+                        forecastPair={trendForecastPair}
+                        showEmptyState
+                      />
+
+                      {/* 최근 측정값 표 */}
+                      <div style={{ overflowY: "auto", maxHeight: 220 }}>
+                        <table className={styles.alertTable}>
+                          <thead>
+                            <tr>
+                              <th>시각</th>
+                              <th style={{ color: "var(--nox)" }}>NOx 비율</th>
+                              <th style={{ color: "var(--sox)" }}>SOx 비율</th>
+                              <th>최대 비율</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {Array.from({ length: 8 }, (_, idx) => slot - idx)
+                              .filter((i) => i >= 0)
+                              .map((i) => {
+                                const code = trendStackCode || trendState.site.stacks[0]?.code || "1";
+                                const s = ready.day.stacks[`${trendState.site.id}:${code}`];
+                                const n = s ? ratioOf(s.nox[i] ?? null, s.noxLimit) : null;
+                                const x = s ? ratioOf(s.sox[i] ?? null, s.soxLimit) : null;
+                                const mx = stackRatioAt(s, i);
+                                return (
+                                  <tr key={i}>
+                                    <td>{formatSlot(ready.day.times[i])}</td>
+                                    <td style={{ color: "var(--nox)", fontWeight: 600 }}>{n !== null ? `${n.toFixed(1)}%` : "—"}</td>
+                                    <td style={{ color: "var(--sox)", fontWeight: 600 }}>{x !== null ? `${x.toFixed(1)}%` : "—"}</td>
+                                    <td style={{ fontWeight: 600 }}>{mx !== null ? `${mx.toFixed(1)}%` : "—"}</td>
+                                  </tr>
+                                );
+                              })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  </div>
+                )}
+
+                {/* ═══════ 5. CCTV (영상 연기 탐지) 페이지 ═══════ */}
+                {nav === "cctv" && (
+                  <div className={styles.bentoCard} style={{ flex: 1, padding: 0, overflow: "hidden", minHeight: 540 }}>
+                    <SmokeWallView />
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </main>
+
+        {/* ── [7] 공유 layoutId 굴뚝 상세 오버레이 (배경 블러 8px + spring 300/30) ── */}
+        <AnimatePresence>
+          {ready && selectedSite && (
+            <motion.div
+              className={styles.detailBackdrop}
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={reduced ? undefined : { opacity: 0 }}
+              transition={{ duration: reduced ? 0 : 0.2 }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) clearSelection();
+              }}
+            >
+              <motion.aside
+                id="trend"
+                layoutId={reduced ? undefined : `${detailSourcePrefix}-${selectedSite.id}`}
+                transition={SPRING_DETAIL}
+                className={styles.detailOverlayCard}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${selectedSite.name} 상세 분석`}
+              >
+                <div className={styles.detailOverlayHead}>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{selectedSite.name}</h2>
+                      {selectedState?.level && (
+                        <span className={styles.stageTag} style={{ color: LEVEL_COLORS[selectedState.level] }}>
+                          <span className={styles.stageDot} style={{ background: LEVEL_COLORS[selectedState.level] }} />
+                          {labelOf(selectedState.level)}
+                        </span>
+                      )}
+                    </div>
+                    <div className={styles.cardSub}>
+                      {selectedSite.address || shortRegion(selectedSite)} · 굴뚝 {activeDetailStackCode}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <FavoriteStarButton
+                      active={favorites.includes(selectedSite.id)}
+                      label={`${selectedSite.name} 즐겨찾기`}
+                      onToggle={() => toggleFavorite(selectedSite.id)}
+                    />
+                    <button
+                      type="button"
+                      className={styles.primaryActionBtn}
+                      onClick={() => {
+                        prefillSeqRef.current += 1;
+                        setAgentPrefill({
+                          text: `${selectedSite.name} 굴뚝 ${activeDetailStackCode} `,
+                          seq: prefillSeqRef.current,
+                        });
+                        onAgentOpenChange(true);
+                      }}
+                    >
+                      AI에게 묻기
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.roundIconBtn}
+                      aria-label="상세 닫기"
+                      onClick={clearSelection}
+                    >
+                      <CloseIcon size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.detailOverlayBody}>
+                  {/* 굴뚝 선택 칩 */}
+                  {selectedSite.stacks.length > 1 && (
+                    <div className={styles.stackChipBar} role="group" aria-label="굴뚝 선택">
+                      {selectedSite.stacks.map((st) => (
+                        <button
+                          key={st.key}
+                          type="button"
+                          className={styles.stackChip}
+                          aria-pressed={activeDetailStackCode === st.code}
+                          onClick={() => selectSite(selectedSite.id, st.code)}
+                        >
+                          굴뚝 {st.code}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* NOx(#4C9AFF) + SOx(#B48CFF) 추세 그래프 (기본값: 둘 다) */}
+                  <PollutantTrendChart
+                    key={`detail-${selectedSite.id}-${activeDetailStackCode}`}
+                    site={selectedSite}
+                    stackCode={activeDetailStackCode}
+                    day={ready.day}
+                    slot={slot}
+                    forecastPair={detailForecastPair}
+                    variant="surface"
+                    defaultPeriod="12h"
+                    defaultPollutant="both"
+                    height={230}
+                  />
+
+                  {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 하이라이트 카드 */}
+                  <AiForecastCard
+                    siteKey={`detail-${selectedSite.id}:${activeDetailStackCode}`}
+                    forecastPair={detailForecastPair}
+                  />
+                </div>
+              </motion.aside>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── 빠른 검색 모달 (Ctrl+K) ── */}
+        <AnimatePresence>
+          {searchOpen && (
+            <motion.div
+              className={styles.detailBackdrop}
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={reduced ? undefined : { opacity: 0 }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSearchOpen(false);
+              }}
+            >
+              <motion.div
+                className={styles.searchModalCard}
+                role="dialog"
+                aria-modal="true"
+                aria-label="전국 사업장 검색"
+                initial={reduced ? false : { opacity: 0, y: -10, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reduced ? undefined : { opacity: 0, y: -6, scale: 0.97 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 18px", borderBottom: "1px solid var(--border)" }}>
+                  <SearchIcon />
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    placeholder="사업장 이름 · 지역 · 코드 검색…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    style={{
+                      flex: 1,
+                      border: 0,
+                      background: "transparent",
+                      color: "var(--text)",
+                      font: "inherit",
+                      outline: "none",
+                    }}
+                  />
+                  <button type="button" className={styles.roundIconBtn} aria-label="검색 닫기" onClick={() => setSearchOpen(false)}>
+                    <CloseIcon size={16} />
+                  </button>
+                </div>
+                <div style={{ padding: 12, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+                  {quickSearchRows.map((st) => (
+                    <button
+                      key={st.site.id}
+                      type="button"
+                      className={styles.priorityRow}
+                      onClick={() => {
+                        setSearchOpen(false);
+                        openSiteDetail(st.site.id, st.worstStack, "search-row");
+                      }}
+                    >
+                      <span className={styles.prioritySiteCol}>
+                        <span className={styles.priorityName}>{st.site.name}</span>
+                        <span className={styles.priorityMeta}>{shortRegion(st.site)} · {st.site.id}</span>
+                      </span>
+                      <span className={styles.stageTag} style={{ color: st.level ? LEVEL_COLORS[st.level] : "var(--text-2)" }}>
+                        {st.level ? labelOf(st.level) : "공백"}
+                      </span>
+                      <span className={styles.priorityRatio}>{st.ratio !== null ? `${Math.round(st.ratio)}%` : "—"}</span>
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── 데스크톱 우하단 떠 있는 에이전트 버튼 (모바일에서는 상단 헤더 AI 버튼으로 통합) ── */}
+        <AgentDock
+          externalOpen={agentOpen}
+          onExternalOpenChange={onAgentOpenChange}
+          hideFloatingOnMobile
+          drawerOpen={Boolean(selectedSite)}
+          prefill={agentPrefill}
+        />
+      </div>
+    </LayoutGroup>
+  );
+}
