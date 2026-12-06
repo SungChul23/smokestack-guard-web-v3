@@ -5,5 +5,11 @@ interface ImportMetaEnv {
   readonly VITE_DATA_SOURCE?: "api" | "dev";
   /** 네이버 지도 인증 키(ncpKeyId). 저장소에 쓰지 않고 환경 변수로만 받는다. 없으면 네이버 지도 선택이 꺼진다 */
   readonly VITE_NAVER_MAP_KEY_ID?: string;
+  /** 에이전트 서버 주소(/agent/ask). 비어 있으면 운영 빌드는 API와 같은 호스트, 로컬·미리보기는 미연결 */
+  readonly VITE_AGENT_URL?: string;
+  /** 카드 실행 서버 주소(/agent/card). 비어 있으면 VITE_AGENT_URL을 따른다 */
+  readonly VITE_CARD_URL?: string;
+  /** 로컬 개발(npm run dev)에서 로그인 없이 관제 화면으로 바로 들어가기("1"). 운영 빌드에서는 제거된다 */
+  readonly VITE_DEV_LOGIN?: string;
 }
 

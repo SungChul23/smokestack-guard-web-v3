@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMedia, setViewport } from "../test/media";
 import AgentWindow from "./AgentWindow";
+import { useChat } from "./chatStore";
 import { KEYS } from "./prefs";
+import { useScene } from "./starters";
 import { WIDE_QUERY } from "./useMediaQuery";
 
 // 창 1024×768(시험 기본). 기본 위치: 오른쪽 위 16px 여백, 폭 430, 높이 768-32=736 → x=578, y=16
@@ -27,16 +29,39 @@ function open(props: Partial<React.ComponentProps<typeof AgentWindow>> = {}) {
   return { onClose, onMascotChange };
 }
 
-beforeEach(() => { installMedia({ [WIDE_QUERY]: true }); });
+beforeEach(() => {
+  installMedia({ [WIDE_QUERY]: true });
+  useScene.setState({ pickedState: null, counts: null, hasFavorites: false });
+});
 afterEach(() => vi.useRealTimers());
 
+describe("에이전트 창: 새 대화 버튼(spec 323)", () => {
+  it("안내는 이전 대화가 서버에 남는다는 사실을 말하고, 누르면 대화와 대화 id를 비운다", () => {
+    useChat.setState({ messages: [{ id: 1, who: "user", text: "지금 값" }], conversationId: "c1" });
+    open();
+    const btn = screen.getByRole("button", { name: "새 대화 시작" });
+    expect(btn).toHaveAttribute("title", expect.stringContaining("이전 대화는 서버에 보존 기간(1달) 동안 남습니다"));
+    fireEvent.click(btn);
+    expect(useChat.getState().messages).toEqual([]);
+    expect(useChat.getState().conversationId).toBeUndefined();
+  });
+
+  it("되살린 답은 글을 다시 흘리지 않고 바로 다 보인다", () => {
+    useChat.setState({ messages: [{ id: 1, who: "user", text: "q" }, { id: 2, who: "agent", text: "되살린 답 전문", live: true, restored: true }] });
+    open();
+    expect(screen.getByText("되살린 답 전문")).toBeInTheDocument();
+    useChat.setState({ messages: [] });
+  });
+});
+
 describe("에이전트 창: 모양", () => {
-  it("대화 창이 열리고 제목·환영 문구·시작 질문·입력칸이 있다", () => {
+  it("대화 창이 열리고 환영 문구·시작 질문·입력칸이 있고 옛 제목·미연결 부제는 없다", () => {
     open();
     expect(dialog()).toBeInTheDocument();
-    expect(within(dialog()).getByText("에이전트")).toBeInTheDocument();
+    expect(within(dialog()).queryByText("에이전트")).toBeNull();
+    expect(within(dialog()).queryByText(/모델 미연결/)).toBeNull();
     expect(within(dialog()).getByText("무엇을 확인할까요?")).toBeInTheDocument();
-    expect(within(dialog()).getAllByRole("button", { name: /굴뚝|초과|기준/ }).length).toBeGreaterThanOrEqual(3);
+    expect(within(screen.getByRole("group", { name: "지금 볼 만한 것" })).getAllByRole("button")).toHaveLength(3); // 첫 화면 카드는 3장
     expect(screen.getByLabelText("질문 입력")).toHaveFocus();
   });
 
@@ -347,10 +372,58 @@ describe("에이전트 창: 대화 틀(아직 모델에 연결하지 않음)", (
     expect(within(dialog()).getByText("무엇을 확인할까요?")).toBeInTheDocument();
   });
 
-  it("시작 질문을 누르면 입력칸에 채워진다", async () => {
+  it("첫 화면 카드는 문장을 넣지 않고 그 카드를 바로 실행한다(모델 호출 없음)", async () => {
     open();
-    await userEvent.click(within(dialog()).getByRole("button", { name: "오늘 초과한 굴뚝을 알려줘" }));
-    expect((screen.getByLabelText("질문 입력") as HTMLTextAreaElement).value).toBe("오늘 초과한 굴뚝을 알려줘");
+    await userEvent.click(within(dialog()).getByRole("button", { name: /^지금 초과/ }));
+    expect((screen.getByLabelText("질문 입력") as HTMLTextAreaElement).value).toBe("");
+    expect(within(dialog()).getByText(/서버가 연결되지 않아 실행하지 않고/)).toBeInTheDocument(); // 시험에는 서버가 없다: 만든 계획만 보인다
+  });
+
+  it("지도로 센 숫자를 붙이고, 0곳인 카드는 빼고 다음 후보를 올린다", () => {
+    useScene.setState({ pickedState: null, counts: { exceed: 0, near: 4 }, hasFavorites: false });
+    open();
+    const cards = within(screen.getByRole("group", { name: "지금 볼 만한 것" }));
+    expect(cards.queryByRole("button", { name: /^지금 초과/ })).toBeNull();
+    expect(cards.getByRole("button", { name: /기준 90% 이상 · 굴뚝 4개/ })).toBeInTheDocument();
+  });
+
+  it("굴뚝을 고른 상황이면 그 굴뚝 상태에 맞는 카드가 나오고, 서랍이 보여 주는 카드는 뺀다", () => {
+    useScene.setState({ pickedState: "high", counts: null, hasFavorites: false });
+    open();
+    const names = within(screen.getByRole("group", { name: "지금 볼 만한 것" })).getAllByRole("button").map((b) => b.textContent ?? "");
+    expect(names.some((n) => n.startsWith("기준까지 여유"))).toBe(true);
+    expect(names.some((n) => n.startsWith("언제부터 올랐나"))).toBe(false); // 서랍 카드와 같아서 뺀다
+  });
+
+  it("'?'를 누르면 도움말 시트가 열리고 다시 누르면 닫힌다", async () => {
+    open();
+    expect(screen.queryByRole("dialog", { name: "무엇을 물어볼 수 있나요" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "무엇을 물어볼 수 있나요" }));
+    expect(screen.getByRole("list", { name: "대분류" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "무엇을 물어볼 수 있나요" }));
+    expect(screen.queryByRole("list", { name: "대분류" })).toBeNull();
+  });
+
+  it("마지막 답 아래에 꼬리물기 한 장: [보기]는 그 계획을 그대로 보내고 [조건 바꾸기]는 폼을 연다", async () => {
+    const next = { title: "가나에너지(주) 굴뚝 1 24시간 추이", reason: "언제부터 올랐는지", plan: { card: "trend", args: { scope: "stack_selected", target: "S1:1", period: "h24" } } };
+    act(() => useChat.setState({ messages: [{ id: 901, who: "user", text: "지금 초과" }, { id: 902, who: "agent", text: "허용기준을 넘은 굴뚝은 1곳입니다.", next }] }));
+    open();
+    const card = within(screen.getByRole("group", { name: "다음으로 볼 것" }));
+    expect(card.getByRole("button", { name: "보기" })).toHaveAttribute("title", "가나에너지(주) 굴뚝 1 24시간 추이 — 언제부터 올랐는지");
+    await userEvent.click(card.getByRole("button", { name: "조건 바꾸기" }));
+    expect(await screen.findByRole("form", { name: "추이 폼" })).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole("group", { name: "다음으로 볼 것" })).getByRole("button", { name: "보기" }));
+    expect(within(dialog()).getAllByText("가나에너지(주) 굴뚝 1 24시간 추이")).toHaveLength(1);
+    expect(screen.queryByRole("group", { name: "다음으로 볼 것" })).toBeNull();
+  });
+
+  it("에이전트 응답의 RAG 마크다운(제목·표·인용 배지)을 v3 AgentMarkdown으로 렌더링한다", () => {
+    const md = "# NOx 초과 부과금 기준\n\n다음과 같이 계산됩니다. [2]\n\n| 초과율 | 부과계수 |\n|---|---|\n| 20% 미만 | 1.2 |";
+    act(() => useChat.setState({ messages: [{ id: 1, who: "agent", text: md, live: true, restored: true }] }));
+    open();
+    expect(within(dialog()).getByRole("heading", { name: "NOx 초과 부과금 기준" })).toBeInTheDocument();
+    expect(within(dialog()).getByText("20% 미만")).toBeInTheDocument();
+    expect(within(dialog()).getByText("1.2")).toBeInTheDocument();
   });
 
   it("보내기 버튼으로도 보낸다", () => {
@@ -381,7 +454,6 @@ describe("에이전트 창: 화면 돌아다니기(마스코트) 스위치", () 
     expect(header().contains(sw)).toBe(true);
     // 머리 다음 줄은 바로 대화 영역이다(설정 줄이 없다)
     expect(header().nextElementSibling).toBe(screen.getByRole("log"));
-    // 길었던 설명 문구는 줄로 두지 않고 마우스를 올리면 보이는 안내로만 둔다
     expect(within(dialog()).queryByText(/켜면 창을 닫았을 때 마스코트가/)).toBeNull();
     expect(sw.closest("label")).toHaveAttribute("title", expect.stringContaining("화면 가장자리를 돌아다닙니다"));
   });
@@ -399,3 +471,26 @@ describe("에이전트 창: 화면 돌아다니기(마스코트) 스위치", () 
   });
 });
 
+describe("에이전트 창: 스크롤(2026-12-05)", () => {
+  /** jsdom은 배치 계산이 없어 대화 영역의 높이·스크롤 값을 직접 정한다 */
+  function fakeLog(el: HTMLElement, top: number) {
+    let st = top;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 2000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 400 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => st, set: (v: number) => { st = v; } });
+  }
+
+  it("위에서 읽다가 있던 말풍선이 바뀌면(표 다시 보기) 아래로 끌어내리지 않고, 새 글이 오면 따라간다", () => {
+    const msgs = Array.from({ length: 5 }, (_, i) => ({ id: i + 1, who: (i % 2 ? "agent" : "user") as "agent" | "user", text: `글 ${i + 1}`, live: true, restored: true }));
+    useChat.setState({ messages: msgs });
+    open();
+    const log = screen.getByRole("log");
+    fakeLog(log, 100);
+    fireEvent.scroll(log); // 위로 올려 읽는 중(아래에서 멀다)
+    act(() => useChat.setState((s) => ({ messages: s.messages.map((m) => (m.id === 2 ? { ...m, text: "표를 채운 답" } : m)) })));
+    expect(log.scrollTop).toBe(100);
+    act(() => useChat.setState((s) => ({ messages: [...s.messages, { id: 6, who: "user", text: "새 질문" }] })));
+    expect(log.scrollTop).toBe(1600);
+    useChat.setState({ messages: [] });
+  });
+});

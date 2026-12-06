@@ -152,4 +152,17 @@ describe("SiteDetailDrawer (4단계 상세 서랍)", () => {
     fireEvent.click(screen.getByRole("tab", { name: "AI에게 묻기" }));
     expect(screen.getByText(/미리보기에서는 사용할 수 없음/)).toBeInTheDocument();
   });
+
+  it("초과 굴뚝은 AI 탭에 상태별 서랍 카드 1장을 보여 주고, '이 굴뚝으로 묻기'는 askNonce를 전달한다", () => {
+    const ex = makeSite("EX1", "초과발전소", "당진시", ["1"]);
+    const day = makeDay([ex]);
+    const onAskAi = vi.fn();
+    useSelection.getState().selectSite(ex.id);
+
+    render(<SiteDetailDrawer site={ex} sites={[ex]} day={day} slot={11} onClose={vi.fn()} onAskAi={onAskAi} />);
+    fireEvent.click(screen.getByRole("tab", { name: "AI에게 묻기" }));
+    expect(screen.getByRole("button", { name: /언제부터 올랐나/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /이 굴뚝으로 묻기/ }));
+    expect(onAskAi).toHaveBeenCalledWith(expect.objectContaining({ siteId: "EX1", stackCode: "1", askNonce: expect.any(Number) }));
+  });
 });

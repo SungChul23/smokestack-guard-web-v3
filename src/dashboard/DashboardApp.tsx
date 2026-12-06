@@ -1,14 +1,19 @@
-// 관제 화면 진입점. 기존 데이터 계층(useDashboardData·useFavoritesSync·useSelection·fetchStackForecasts)은
-// 한 줄도 바꾸지 않고 그대로 호출해 새 옵시디언 벤토 UI에 공급한다.
+// 관제 화면 진입점. 기존 데이터 계층(useDashboardData·useFavoritesSync·useSelection·fetchStackForecasts)과
+// v2 에이전트 연동(setAgentToken·useScene·useStackHistory·withHistory)을 연결해 옵시디언 벤토 UI에 공급한다.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { allSiteStates, countByLevel } from "../data/model";
+import type { AgentSiteContext } from "../agent/AgentWindow";
+import { setAgentToken } from "../agent/chatStore";
+import { countNow, stackStateOf, useScene } from "../agent/starters";
+import { apiGet } from "../api";
+import { allSiteStates, countByLevel, type DayData } from "../data/model";
 import { makeLoader, useDashboardData, usesApi, type DashboardData } from "../data/useDay";
 import { useFavoritesSync } from "../data/useFavorites";
-import { isPreviewMode, PREVIEW_FRESHNESS_OFFSET_MS } from "../preview/mode"; // PREVIEW-ONLY
-import { useSelection } from "../state/selection";
+import { useStackHistory, withHistory, type SeriesFetcher } from "../data/useStackHistory";
 import { fetchStackForecasts } from "../forecast/api";
 import { primaryForecastForSite, summarizeForecasts } from "../forecast/forecastLogic";
 import type { StackForecast } from "../forecast/types";
+import { isPreviewMode, PREVIEW_FRESHNESS_OFFSET_MS } from "../preview/mode"; // PREVIEW-ONLY
+import { useSelection } from "../state/selection";
 import ChartStylePanel from "./ChartStylePanel";
 import NoticesPage from "./NoticesPage";
 import { buildRisingNotices, type Notice } from "./notices";
@@ -28,17 +33,23 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   const loader = useMemo(() => load ?? makeLoader(() => tokenRef.current), [load]);
   const live = !load && usesApi();
   const state = useDashboardData(loader, live);
+  useEffect(() => {
+    setAgentToken(accessToken);
+  }, [accessToken]); // 에이전트 요청에도 같은 로그인 토큰을 붙인다
   useFavoritesSync(accessToken, live);
 
   const favoriteNotice = useSelection((s) => s.favoriteNotice);
   const favorites = useSelection((s) => s.favorites);
   const selectedSiteId = useSelection((s) => s.selectedSiteId);
+  const selectedStackCode = useSelection((s) => s.selectedStackCode);
   const selectSite = useSelection((s) => s.selectSite);
 
   const [slotPick, setSlotPick] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [noticesPageOpen, setNoticesPageOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [agentSiteContext, setAgentSiteContext] = useState<AgentSiteContext | null>(null);
+  const [trendStackKey, setTrendStackKey] = useState<string | null>(null);
   const [forecasts, setForecasts] = useState<StackForecast[]>([]);
 
   useEffect(() => {
@@ -91,6 +102,58 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   const slot = ready ? Math.min(slotPick ?? ready.day.times.length - 1, ready.day.times.length - 1) : 0;
 
   const states = useMemo(() => (ready ? allSiteStates(ready.sites, ready.day, slot) : []), [ready, slot]);
+  const selected = ready?.sites.find((s) => s.id === selectedSiteId) ?? null;
+
+  // 에이전트에 알릴 지금 선택: 상세 서랍이 보여 주는 굴뚝과 같게(고른 굴뚝 → 가장 높은 굴뚝 → 첫 굴뚝) 정한다.
+  const agentContextNow = useMemo<AgentSiteContext | null>(() => {
+    if (!selected) return null;
+    const worst = states.find((s) => s.site.id === selected.id)?.worstStack ?? null;
+    const code = selectedStackCode ?? worst ?? selected.stacks[0]?.code ?? null;
+    const asked = agentSiteContext?.siteId === selected.id ? agentSiteContext : null;
+    return {
+      siteId: selected.id,
+      siteName: selected.name,
+      stackCode: code,
+      summary: asked && asked.stackCode === code ? asked.summary : `굴뚝 ${code ?? "—"}`,
+      initialPrompt: asked?.initialPrompt,
+      askNonce: asked?.askNonce,
+    };
+  }, [selected, selectedStackCode, states, agentSiteContext]);
+
+  // 에이전트 첫 화면 카드 3장이 쓸 지금 상황: 고른 굴뚝의 상태, 지도 자료로 센 지금 초과·근접 굴뚝 수, 즐겨찾기 여부
+  const nowCounts = useMemo(() => (ready ? countNow(ready.day) : null), [ready]);
+  useEffect(() => {
+    const key =
+      selected && agentContextNow?.stackCode
+        ? selected.stacks.find((s) => s.code === agentContextNow.stackCode)?.key ?? null
+        : null;
+    useScene.setState({
+      pickedState: ready && key ? stackStateOf(ready.day, key) : null,
+      counts: nowCounts,
+      hasFavorites: favorites.length > 0,
+    });
+  }, [ready, selected, agentContextNow?.stackCode, nowCounts, favorites]);
+
+  // 굴뚝을 누르면 그 굴뚝의 쌓인 전체 시계열을 받아 추세 그래프 기간을 넓힌다(운영만). 미리보기·받기 전에는 하루치로 그린다.
+  const fetchSeries = useMemo<SeriesFetcher | null>(
+    () =>
+      live
+        ? (key) => {
+            const token = tokenRef.current;
+            return token
+              ? apiGet<DayData>(token, `/api/series?stack=${encodeURIComponent(key)}`)
+              : Promise.reject(new Error("로그인 정보가 없다"));
+          }
+        : null,
+    [live],
+  );
+  const detailStackKey = selected
+    ? (selected.stacks.find((s) => s.code === (selectedStackCode ?? agentContextNow?.stackCode)) ?? selected.stacks[0])?.key ?? null
+    : null;
+  const chartStackKey = detailStackKey ?? trendStackKey;
+  const history = useStackHistory(fetchSeries, chartStackKey, ready?.day.times[ready.day.times.length - 1]);
+  const chartDay = useMemo(() => (ready ? withHistory(ready.day, chartStackKey, history) : null), [ready, chartStackKey, history]);
+
   const latestStates = useMemo(
     () => (ready && ready.day.times.length > 0 ? allSiteStates(ready.sites, ready.day, ready.day.times.length - 1) : []),
     [ready],
@@ -152,6 +215,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
       <BentoDashboard
         {...props}
         ready={ready}
+        chartDay={chartDay}
         statusNote={statusNote}
         slot={slot}
         onSlot={setSlotPick}
@@ -169,6 +233,12 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
         onOpenChartSettings={() => setSettingsOpen(true)}
         agentOpen={agentOpen}
         onAgentOpenChange={setAgentOpen}
+        agentContext={agentContextNow}
+        onAskAi={(ctx) => {
+          setAgentSiteContext(ctx);
+          setAgentOpen(true);
+        }}
+        onTrendStackKeyChange={setTrendStackKey}
       />
     </>
   );

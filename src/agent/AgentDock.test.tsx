@@ -164,6 +164,6 @@ describe("에이전트 열기: 한 번에 하나만", () => {
     render(<AgentDock />);
     await userEvent.click(openButton()!);
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    expect(within(dialog()!).getByText("에이전트")).toBeInTheDocument();
+    expect(within(dialog()!).getByText("무엇을 확인할까요?")).toBeInTheDocument();
   });
 });

@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
+import { resetChat } from "../agent/chatStore";
 import { useChartStyle } from "../state/chartStyle";
 import { LEGACY_CHART_STYLE } from "./legacyChartStyle";
 import { setViewport, uninstallMedia } from "./media";
@@ -59,6 +60,7 @@ for (const target of [window, globalThis]) {
 
 // 그래프를 그리는 시험은 기본값이 바뀌어도 같은 모양을 보도록 예전 모양으로 시작한다(새 기본값을 보는 시험은 reset()을 부른다)
 beforeEach(() => {
+  resetChat();
   useChartStyle.setState({ styles: { dark: { ...LEGACY_CHART_STYLE }, light: { ...LEGACY_CHART_STYLE } } });
 });
 

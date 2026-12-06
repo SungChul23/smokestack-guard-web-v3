@@ -6,6 +6,7 @@
 // ApiError.code === "not_member"면 onNotMember()를 부른다.
 import { useCallback, useEffect, useState } from "react";
 import { hasAuthParams, useAuth } from "react-oidc-context";
+import { clearChatSession } from "./agent/chatStore";
 import { apiGet } from "./api";
 import { cognitoLogoutUrl, signinArgs } from "./auth";
 import DashboardApp from "./dashboard/DashboardApp";
@@ -15,7 +16,22 @@ import { isPreviewMode, PREVIEW_ACCESS_TOKEN, PREVIEW_EMAIL, PREVIEW_USER_NAME, 
 
 type Membership = "checking" | "member" | "not_member" | { error: string };
 
+// 로컬 개발 전용(npm run dev + VITE_DEV_LOGIN=1). 운영 빌드(import.meta.env.DEV === false)에서는 번들에서 빠진다.
+const DEV_LOGIN = import.meta.env.DEV && import.meta.env.VITE_DEV_LOGIN === "1";
+
 export default function App() {
+  if (DEV_LOGIN) {
+    return (
+      <DashboardApp
+        email="dev@local"
+        accessToken="dev-token"
+        onLogout={() => {
+          clearChatSession();
+          window.location.reload();
+        }}
+      />
+    );
+  }
   if (isPreviewMode()) {
     return (
       <DashboardApp
@@ -83,6 +99,7 @@ function AuthenticatedApp() {
   const email = (auth.user?.profile.email as string | undefined) ?? auth.user?.profile.sub;
 
   const logout = async () => {
+    clearChatSession();
     await auth.removeUser();
     window.location.href = cognitoLogoutUrl();
   };

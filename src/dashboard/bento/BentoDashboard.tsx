@@ -2,7 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import AgentDock from "../../agent/AgentDock";
-import type { AgentPrefill } from "../../agent/AgentWindow";
+import type { AgentPrefill, AgentSiteContext } from "../../agent/AgentWindow";
+import { planFromPreset } from "../../agent/cards/plan";
+import { postPlan } from "../../agent/chatStore";
+import { drawerCardOf, stackStateOf } from "../../agent/starters";
 import {
   formatSlot,
   ratioOf,
@@ -190,6 +193,8 @@ export interface BentoDashboardProps {
   userName?: string;
   onLogout: () => void;
   ready: { sites: Site[]; day: DayData; geo: GeoRegion[] } | null;
+  /** 선택 굴뚝의 전체 이력이 합쳐진 DayData (운영 환경, 없으면 ready.day 사용) */
+  chartDay?: DayData | null;
   statusNote?: string;
   slot: number;
   onSlot: (next: number | null) => void;
@@ -207,6 +212,9 @@ export interface BentoDashboardProps {
   onOpenChartSettings: () => void;
   agentOpen: boolean;
   onAgentOpenChange: (open: boolean) => void;
+  agentContext?: AgentSiteContext | null;
+  onAskAi?: (ctx: AgentSiteContext) => void;
+  onTrendStackKeyChange?: (key: string | null) => void;
 }
 
 export default function BentoDashboard({
@@ -214,6 +222,7 @@ export default function BentoDashboard({
   userName,
   onLogout,
   ready,
+  chartDay,
   statusNote,
   slot,
   onSlot,
@@ -231,6 +240,9 @@ export default function BentoDashboard({
   onOpenChartSettings,
   agentOpen,
   onAgentOpenChange,
+  agentContext = null,
+  onAskAi,
+  onTrendStackKeyChange,
 }: BentoDashboardProps) {
   const reduced = useReducedMotion();
   const { preference, setPreference, effectsEnabled, setEffectsEnabled } = useTheme();
@@ -582,6 +594,80 @@ export default function BentoDashboard({
     () => (trendState ? findStackForecastPair(forecasts, trendState.site.id, trendStackCode || null) : { nox: null, sox: null }),
     [forecasts, trendState, trendStackCode],
   );
+
+  // 추세 분석 탭에서 보는 굴뚝도 운영 환경에서는 전체 이력(/api/series?stack=...)을 요청할 수 있게 알린다
+  const activeTrendStackCode = trendStackCode || trendState?.site.stacks[0]?.code || null;
+  useEffect(() => {
+    if (!onTrendStackKeyChange) return;
+    if (nav === "trends" && trendState && activeTrendStackCode) {
+      const key = trendState.site.stacks.find((s) => s.code === activeTrendStackCode)?.key ?? `${trendState.site.id}:${activeTrendStackCode}`;
+      onTrendStackKeyChange(key);
+    } else {
+      onTrendStackKeyChange(null);
+    }
+  }, [nav, trendState, activeTrendStackCode, onTrendStackKeyChange]);
+
+  // 전체 이력이 합쳐진 chartDay가 있을 때 현재 선택 시각(slot)에 해당하는 인덱스로 맞춘다
+  const activeChartDay = chartDay ?? ready?.day ?? null;
+  const activeChartSlot = useMemo(() => {
+    if (!ready || !activeChartDay || activeChartDay === ready.day) return slot;
+    const targetMs = ready.day.times[slot];
+    if (targetMs === undefined) return activeChartDay.times.length - 1;
+    const idx = activeChartDay.times.findIndex((t) => t >= targetMs);
+    return idx >= 0 ? idx : activeChartDay.times.length - 1;
+  }, [ready, activeChartDay, slot]);
+
+  // 상세 오버레이용 서랍 카드 1장(v2 규칙: 초과·근접≥90% 또는 3시간 결측일 때만 표시, 정상이면 없음)
+  const activeDetailStackKey = useMemo(() => {
+    if (!selectedSite) return null;
+    return selectedSite.stacks.find((s) => s.code === activeDetailStackCode)?.key ?? `${selectedSite.id}:${activeDetailStackCode}`;
+  }, [selectedSite, activeDetailStackCode]);
+  const detailDrawerCard = useMemo(
+    () => (ready && activeDetailStackKey ? drawerCardOf(stackStateOf(ready.day, activeDetailStackKey)) : null),
+    [ready, activeDetailStackKey],
+  );
+  const [detailCardError, setDetailCardError] = useState<string | null>(null);
+  useEffect(() => {
+    setDetailCardError(null);
+  }, [selectedSite?.id, activeDetailStackCode]);
+
+  const askForSelectedSite = () => {
+    if (!selectedSite) return;
+    if (onAskAi) {
+      const lvLabel = selectedState?.level ? labelOf(selectedState.level) : "측정 없음";
+      onAskAi({
+        siteId: selectedSite.id,
+        siteName: selectedSite.name,
+        stackCode: activeDetailStackCode,
+        summary: `${selectedSite.name} (${shortRegion(selectedSite)}) · 굴뚝 ${activeDetailStackCode} · ${lvLabel}`,
+        askNonce: Date.now(),
+      });
+      return;
+    }
+    prefillSeqRef.current += 1;
+    setAgentPrefill({
+      text: `${selectedSite.name} 굴뚝 ${activeDetailStackCode} `,
+      seq: prefillSeqRef.current,
+    });
+    onAgentOpenChange(true);
+  };
+
+  const runDetailDrawerCard = () => {
+    if (!selectedSite || !detailDrawerCard) return;
+    const picked = { siteId: selectedSite.id, stackCode: activeDetailStackCode ? String(activeDetailStackCode) : null };
+    const made = planFromPreset(detailDrawerCard, picked);
+    if ("error" in made) {
+      setDetailCardError(made.error);
+      return;
+    }
+    setDetailCardError(null);
+    askForSelectedSite();
+    postPlan(
+      `${made.summary} — ${selectedSite.name}${picked.stackCode ? ` 굴뚝 ${picked.stackCode}` : ""}`,
+      made.plan,
+      "drawer",
+    );
+  };
 
   return (
     <LayoutGroup>
@@ -1680,8 +1766,8 @@ export default function BentoDashboard({
                         key={`trend-${trendState.site.id}-${trendStackCode || trendState.site.stacks[0]?.code || "1"}`}
                         site={trendState.site}
                         stackCode={trendStackCode || trendState.site.stacks[0]?.code || "1"}
-                        day={ready.day}
-                        slot={slot}
+                        day={activeChartDay ?? ready.day}
+                        slot={activeChartSlot}
                         forecastPair={trendForecastPair}
                         variant="surface"
                         defaultPeriod="12h"
@@ -1790,14 +1876,7 @@ export default function BentoDashboard({
                     <button
                       type="button"
                       className={styles.primaryActionBtn}
-                      onClick={() => {
-                        prefillSeqRef.current += 1;
-                        setAgentPrefill({
-                          text: `${selectedSite.name} 굴뚝 ${activeDetailStackCode} `,
-                          seq: prefillSeqRef.current,
-                        });
-                        onAgentOpenChange(true);
-                      }}
+                      onClick={askForSelectedSite}
                     >
                       AI에게 묻기
                     </button>
@@ -1830,13 +1909,34 @@ export default function BentoDashboard({
                     </div>
                   )}
 
-                  {/* NOx(#4C9AFF) + SOx(#B48CFF) 추세 그래프 (기본값: 둘 다) */}
+                  {/* 상태별 빠른 카드 1장 (초과·근접≥90% 또는 3시간 결측일 때만 표시, 정상이면 없음) */}
+                  {detailDrawerCard && (
+                    <div className={styles.detailCardWrap}>
+                      <button
+                        type="button"
+                        className={styles.detailDrawerCardBtn}
+                        onClick={runDetailDrawerCard}
+                        title={detailDrawerCard.hint}
+                      >
+                        <span className={styles.detailDrawerCardText}>
+                          <strong>{detailDrawerCard.title}</strong>
+                          {detailDrawerCard.hint && <small>{detailDrawerCard.hint}</small>}
+                        </span>
+                        <span className={styles.detailDrawerCardArrow} aria-hidden="true">›</span>
+                      </button>
+                      {detailCardError && (
+                        <p className={styles.detailDrawerCardErr} role="alert">{detailCardError}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* NOx(#4C9AFF) + SOx(#B48CFF) 추세 그래프 (기본값: 둘 다, 운영 환경은 전체 이력 chartDay 사용) */}
                   <PollutantTrendChart
                     key={`detail-${selectedSite.id}-${activeDetailStackCode}`}
                     site={selectedSite}
                     stackCode={activeDetailStackCode}
-                    day={ready.day}
-                    slot={slot}
+                    day={activeChartDay ?? ready.day}
+                    slot={activeChartSlot}
                     forecastPair={detailForecastPair}
                     variant="surface"
                     defaultPeriod="12h"
@@ -1930,6 +2030,7 @@ export default function BentoDashboard({
           onExternalOpenChange={onAgentOpenChange}
           hideFloatingOnMobile
           drawerOpen={Boolean(selectedSite)}
+          siteContext={agentContext}
           prefill={agentPrefill}
         />
       </div>

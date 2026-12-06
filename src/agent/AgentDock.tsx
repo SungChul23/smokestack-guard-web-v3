@@ -4,7 +4,7 @@
 // - 마스코트는 기본 꺼짐(옛 웹과 같음). 창 안의 "화면 돌아다니기" 스위치나 ?mascot=on으로 켠다. ?mascot=off가 가장 우선이다.
 // - 휴대폰(≤640px)에서는 hideFloatingOnMobile일 때 떠 있는 열기 버튼을 숨기고 하단 탭바의 AI 칸으로 연다.
 import { useEffect, useRef, useState } from "react";
-import AgentWindow, { type AgentPrefill } from "./AgentWindow";
+import AgentWindow, { type AgentPrefill, type AgentSiteContext } from "./AgentWindow";
 import Mascot from "./Mascot";
 import { mascotWanted, writeMascot } from "./prefs";
 import { NARROW_QUERY, useMediaQuery } from "./useMediaQuery";
@@ -18,7 +18,9 @@ interface Props {
   hideFloatingOnMobile?: boolean;
   /** 오른쪽 상세 서랍이 열려 있으면 버튼을 서랍 바깥 왼쪽으로 옮겨 가리지 않는다 */
   drawerOpen?: boolean;
-  /** 에이전트 입력창에 미리 채워 넣을 문구 */
+  /** 현재 선택 사업장 맥락(서랍의 'AI에게 묻기'로 열었을 때 askNonce로 회색 제안 표시) */
+  siteContext?: AgentSiteContext | null;
+  /** 하위 호환: 에이전트 입력창에 미리 채워 넣을 문구 */
   prefill?: AgentPrefill | null;
 }
 
@@ -27,6 +29,7 @@ export default function AgentDock({
   onExternalOpenChange,
   hideFloatingOnMobile = false,
   drawerOpen = false,
+  siteContext = null,
   prefill = null,
 }: Props = {}) {
   const [innerOpen, setInnerOpen] = useState(false);
@@ -84,6 +87,7 @@ export default function AgentDock({
           onClose={() => setOpen(false)}
           mascotOn={mascotOn}
           onMascotChange={changeMascot}
+          siteContext={siteContext}
           prefill={prefill}
         />
       )}
