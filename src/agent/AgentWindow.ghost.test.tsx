@@ -15,19 +15,19 @@ describe("서랍에서 연 굴뚝 이름 제안", () => {
     const { rerender } = render(<AgentWindow onClose={() => {}} mascotOn={false} onMascotChange={() => {}} siteContext={ctx()} />);
     expect(input().placeholder).not.toContain("가나에너지"); // 사업장을 고르기만 해서는 뜨지 않는다
     rerender(<AgentWindow onClose={() => {}} mascotOn={false} onMascotChange={() => {}} siteContext={ctx(1)} />);
-    expect(input().placeholder).toBe("가나에너지(주) 굴뚝 1 … (Tab으로 넣기)");
+    expect(input().placeholder).toBe("가나에너지(주) 1번 굴뚝 … (Tab으로 넣기)");
     expect(input().value).toBe(""); // 받아들이기 전에는 질문에 들어가지 않는다
     fireEvent.keyDown(input(), { key: "Tab" });
-    expect(input().value).toBe("가나에너지(주) 굴뚝 1 ");
+    expect(input().value).toBe("가나에너지(주) 1번 굴뚝 ");
     expect(screen.queryByRole("button", { name: /넣기$/ })).toBeNull();
   });
 
   it("'넣기' 버튼(휴대폰)으로도 받아들이고, 다른 글자를 치면 제안 버튼이 사라진다", () => {
     render(<AgentWindow onClose={() => {}} mascotOn={false} onMascotChange={() => {}} siteContext={ctx(2)} />);
     fireEvent.change(input(), { target: { value: "어제 순위" } });
-    expect(screen.queryByRole("button", { name: "가나에너지(주) 굴뚝 1 넣기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "가나에너지(주) 1번 굴뚝 넣기" })).toBeNull();
     fireEvent.change(input(), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "가나에너지(주) 굴뚝 1 넣기" }));
-    expect(input().value).toBe("가나에너지(주) 굴뚝 1 ");
+    fireEvent.click(screen.getByRole("button", { name: "가나에너지(주) 1번 굴뚝 넣기" }));
+    expect(input().value).toBe("가나에너지(주) 1번 굴뚝 ");
   });
 });

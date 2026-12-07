@@ -509,7 +509,8 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
   // 서랍의 '이 굴뚝으로 묻기'를 누를 때만 회색 제안(ghost)을 띄운다(지도 클릭만으로는 띄우지 않음)
   useEffect(() => {
     if (!siteContext?.askNonce || siteContext.initialPrompt) return;
-    setGhost(`${siteContext.stackCode ? `${siteContext.siteName} 굴뚝 ${siteContext.stackCode}` : siteContext.siteName} `);
+    // '사업장 N번 굴뚝': 뒤에 질문을 이어 쓰기 자연스러운 꼴(12-07). 서버는 '굴뚝 N'과 같은 굴뚝으로 읽는다(targets.Known)
+    setGhost(`${siteContext.stackCode ? `${siteContext.siteName} ${siteContext.stackCode}번 굴뚝` : siteContext.siteName} `);
     inputRef.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteContext?.askNonce]);
