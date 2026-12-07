@@ -25,12 +25,15 @@ jobs:
       - uses: actions/checkout@v4
 
       # 운영에 가짜 데이터가 나가지 않게: 미리보기 판정은 Cognito 값 유무로만 해야 한다(AI Studio가 true로 되돌리면 막는다)
+      # 글자 그대로가 아니라 뜻으로 본다: 'return true' 고정이 없고, Cognito 값이 없을 때만 미리보기여야 한다.
+      # (AI Studio가 'return !(import.meta.env.VITE_COGNITO_CLIENT_ID ?? "").trim();'처럼 다르게 써도 통과)
       - name: Guard preview mode
         run: |
-          grep -q 'return !import.meta.env.VITE_COGNITO_CLIENT_ID;' src/preview/mode.ts || {
-            echo "::error file=src/preview/mode.ts::isPreviewMode()는 'return !import.meta.env.VITE_COGNITO_CLIENT_ID;'여야 한다(항상 true면 운영에 가짜 데이터가 나감)"
+          f=src/preview/mode.ts
+          if grep -qE 'return[[:space:]]+true[[:space:]]*;' "$f" || ! grep -qE 'return[[:space:]]*!.*VITE_COGNITO_CLIENT_ID' "$f"; then
+            echo "::error file=$f::isPreviewMode()는 VITE_COGNITO_CLIENT_ID가 없을 때만 true여야 한다(예: return !import.meta.env.VITE_COGNITO_CLIENT_ID;). 항상 true면 운영에 가짜 데이터가 나간다"
             exit 1
-          }
+          fi
 
       - uses: oven-sh/setup-bun@v2
       # AI Studio는 package.json만 바꾸고 bun.lock은 갱신하지 않는 일이 있어 잠금 고정(--frozen-lockfile)을 쓰지 않는다.
