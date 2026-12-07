@@ -5,10 +5,9 @@
 //    AI 스포트라이트 카드(NOx·SOx 스위처 + 1시간 변화 헤드라인 + 반원 아크 게이지 + SHAP 3대 요인 + 지난 예측 검증)
 import { useEffect, useState } from "react";
 import ForecastChart from "./ForecastChart";
+import { formatFactorValue, getFeatureLabel } from "./featureLabels";
 import {
-  featureLabel,
   formatDeltaPp,
-  formatFeatureValue,
   formatForecastWindow,
   formatLastOutcomeText,
   formatProbPct,
@@ -172,7 +171,7 @@ function RiskArcGauge({
   const gradId = grade === "높음" ? "arc-high" : grade === "보통" ? "arc-mid" : "arc-low";
 
   return (
-    <div className={styles.arcWrap} aria-label={`위험 진입 확률 ${formatProbPct(prob)}, 등급 ${grade}, 임계값 ${formatProbPct(threshold)}`}>
+    <div className={styles.arcWrap} aria-label={`위험 진입 확률 ${formatProbPct(prob)}, 등급 ${grade}, 경고 기준 ${formatProbPct(threshold)}`}>
       <svg viewBox="0 0 200 116" className={styles.arcSvg} role="img" aria-hidden="true">
         <defs>
           <linearGradient id="arc-high" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -238,7 +237,7 @@ function RiskArcGauge({
       <div className={styles.arcMeta}>
         <span className={styles.arcThrDot} aria-hidden="true" />
         <span>
-          임계 <strong>{formatProbPct(threshold)}</strong>
+          경고 기준 <strong>{formatProbPct(threshold)}</strong>
           {prob >= threshold ? " 이상 · 진입 예상" : " 미만 · 기준 하회"}
         </span>
       </div>
@@ -307,7 +306,7 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
           ? `상승 주의 · 위험 구간 근접 가능`
           : grade === "낮음"
             ? `1시간 내 위험 진입 가능성 낮음`
-            : `${activeItemLabel} 예측 모델 준비 중`;
+            : `${activeItemLabel} 예측 준비 중`;
 
   const verdictSub = already
     ? `${win.measuredLabel} 기준 이미 90% 이상이라 진입 확률 대신 실시간 추세를 집중 관제합니다.`
@@ -315,7 +314,7 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
       ? holdReasonDetail(active.rule)
       : grade && active.entry_prob_60m !== null && active.threshold !== null
         ? `${win.targetTime}까지 ${activeItemLabel} 기준 90% 도달 가능성을 예측했습니다.`
-        : `해당 항목의 1시간 예측 모델이 연결되면 확률과 주요 요인이 자동으로 표시됩니다.`;
+        : `해당 항목의 1시간 예측이 연결되면 확률과 주요 요인이 자동으로 표시됩니다.`;
 
   // 지난 예측 채점 문구에서 중복되는 뒤쪽 ", 맞춤" 등 제거
   const outcomeCleanText = active.last_outcome
@@ -478,13 +477,15 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
               const isRisk = factor.contribution >= 0;
               const halfPct = Math.min(48, Math.max(8, (Math.abs(factor.contribution) / maxAbsShap) * 48));
               return (
-                <div key={factor.feature} className={styles.shapItem} data-dir={isRisk ? "risk" : "safe"}>
+                <div key={`${factor.feature}-${idx}`} className={styles.shapItem} data-dir={isRisk ? "risk" : "safe"}>
                   <div className={styles.shapTopRow}>
                     <span className={styles.shapRank}>{idx + 1}</span>
-                    <span className={styles.shapName}>{featureLabel(factor.feature)}</span>
-                    <strong className={styles.shapMetric}>
-                      {formatFeatureValue(factor.value, factor.value_unit)}
-                    </strong>
+                    <span className={styles.shapName}>{getFeatureLabel(factor.feature)}</span>
+                    {formatFactorValue(factor.feature, factor.value, factor.value_unit) && (
+                      <strong className={styles.shapMetric}>
+                        {formatFactorValue(factor.feature, factor.value, factor.value_unit)}
+                      </strong>
+                    )}
                     <span className={styles.shapDirChip} data-dir={isRisk ? "risk" : "safe"}>
                       {isRisk ? "▲ 위험 쪽" : "▼ 안전 쪽"}
                     </span>

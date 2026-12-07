@@ -5,6 +5,8 @@ import {
   buildPollutantPoints,
   computeFreshnessMetrics,
   computeRiskExceedDelta,
+  computeRpmSweepRatio,
+  gaugeArcPoint,
   nextCarouselIndex,
   paginateItems,
   resolveNonOverlappingLabels,
@@ -139,6 +141,34 @@ describe("bentoLogic 순수 함수", () => {
     expect(stepIndexByKey(1, 5, "End")).toBe(4);
     expect(stepIndexByKey(1, 5, "Enter")).toBeNull();
     expect(stepIndexByKey(0, 0, "ArrowDown")).toBeNull();
+  });
+
+  it("반원 게이지 좌표는 0(왼쪽)·0.5(정중앙 위)·1(오른쪽 끝)을 정확히 계산한다", () => {
+    const left = gaugeArcPoint(130, 122, 92, 0);
+    expect(left.x).toBeCloseTo(38, 4);
+    expect(left.y).toBeCloseTo(122, 4);
+
+    const top = gaugeArcPoint(130, 122, 92, 0.5);
+    expect(top.x).toBeCloseTo(130, 4);
+    expect(top.y).toBeCloseTo(30, 4);
+
+    const right = gaugeArcPoint(130, 122, 92, 1);
+    expect(right.x).toBeCloseTo(222, 4);
+    expect(right.y).toBeCloseTo(122, 4);
+  });
+
+  it("RPM 세리머니 곡선은 0에서 끝(1.0)까지 찍고 잠깐 머문 뒤 목표 비율로 안착한다", () => {
+    const target = 0.25;
+    expect(computeRpmSweepRatio(target, 0)).toBe(0);
+    expect(computeRpmSweepRatio(target, 0.22)).toBeGreaterThan(0.3);
+    expect(computeRpmSweepRatio(target, 0.22)).toBeLessThan(0.7);
+    expect(computeRpmSweepRatio(target, 0.44)).toBeCloseTo(1, 5);
+    expect(computeRpmSweepRatio(target, 0.47)).toBe(1);
+    expect(computeRpmSweepRatio(target, 0.5)).toBe(1);
+    const returning = computeRpmSweepRatio(target, 0.77);
+    expect(returning).toBeGreaterThan(target);
+    expect(returning).toBeLessThan(1);
+    expect(computeRpmSweepRatio(target, 1)).toBeCloseTo(target, 5);
   });
 });
 

@@ -448,11 +448,10 @@ export default function CameraDetailView({
         onScrubEnd={() => setScrubbing(false)}
       />
 
-      {/* 하단 모델·출처 메타 정보 */}
+      {/* 하단 분석·출처 메타 정보 */}
       <footer className={styles.modelFooter}>
         <span>
-          감지 방식 <strong>{video.model.name} ({video.model.version})</strong> · 분석{" "}
-          <strong>{video.fps.toFixed(1)} FPS</strong>
+          연기 자동 감지 · 초당 <strong>{video.fps.toFixed(1)}회</strong> 판독
         </span>
         <span>
           출처 <strong>{video.source}</strong>

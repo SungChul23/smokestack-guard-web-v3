@@ -72,6 +72,7 @@ export default function AgentDock({
           ref={launcherRef}
           type="button"
           className={launcherCls}
+          data-tour="agent-fab"
           aria-label="에이전트 열기"
           aria-controls="agent-window"
           aria-expanded={false}

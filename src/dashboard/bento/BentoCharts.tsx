@@ -1,10 +1,12 @@
 // 옵시디언 벤토 관제용 애니메이션 차트·게이지·카운트업 컴포넌트
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { animate, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import type { DayData, Site } from "../../data/model";
 import type { StackForecast } from "../../forecast/types";
 import {
   buildPollutantPoints,
+  computeRpmSweepRatio,
+  gaugeArcPoint,
   resolveNonOverlappingLabels,
   type FreshnessMetrics,
   type PeriodWindow,
@@ -16,37 +18,107 @@ export type PollutantMode = "nox" | "sox" | "both";
 const NOX_COLOR = "#4C9AFF";
 const SOX_COLOR = "#B48CFF";
 
-/** 숫자 변경 시 0.6초 부드럽게 카운트업 (prefers-reduced-motion 시 즉시 반영) */
+const isEffectsDisabled = () =>
+  typeof document !== "undefined" && document.documentElement.dataset.effects === "off";
+
+function runRafTween({
+  durationMs,
+  delayMs = 0,
+  onProgress,
+  onDone,
+}: {
+  durationMs: number;
+  delayMs?: number;
+  onProgress: (t: number) => void;
+  onDone: () => void;
+}): () => void {
+  let rafId = 0;
+  let cancelled = false;
+  let startTime: number | null = null;
+
+  const step = (now: number) => {
+    if (cancelled) return;
+    if (startTime === null) startTime = now;
+    const elapsed = now - startTime;
+    if (elapsed < delayMs) {
+      rafId = requestAnimationFrame(step);
+      return;
+    }
+    const raw = durationMs <= 0 ? 1 : (elapsed - delayMs) / durationMs;
+    if (raw >= 1) {
+      onProgress(1);
+      onDone();
+      return;
+    }
+    onProgress(raw);
+    rafId = requestAnimationFrame(step);
+  };
+
+  rafId = requestAnimationFrame(step);
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(rafId);
+  };
+}
+
+/** 진입 시 0부터 부드럽게 카운트업하고, 이후 값 변경 시 이전 값에서 부드럽게 전환 (움직임 줄이기·효과 끄기 시 즉시 반영) */
 export function AnimatedNumber({
   value,
   decimals = 0,
   suffix = "",
   className,
+  fromZero = true,
+  delay = 0,
+  duration = 0.85,
 }: {
   value: number;
   decimals?: number;
   suffix?: string;
   className?: string;
+  fromZero?: boolean;
+  delay?: number;
+  duration?: number;
 }) {
   const reduced = useReducedMotion();
-  const [display, setDisplay] = useState(value);
-  const prevRef = useRef(value);
+  const skip = !!reduced || isEffectsDisabled() || import.meta.env.MODE === "test";
+  const startFromZero = fromZero && !skip;
+  const [display, setDisplay] = useState(startFromZero ? 0 : value);
+  const currentRef = useRef(startFromZero ? 0 : value);
+  const hasCompletedFirstRef = useRef(!startFromZero);
 
   useEffect(() => {
-    if (reduced) {
+    if (skip) {
+      currentRef.current = value;
+      hasCompletedFirstRef.current = true;
       setDisplay(value);
-      prevRef.current = value;
       return;
     }
-    const from = prevRef.current;
-    prevRef.current = value;
-    const ctrl = animate(from, value, {
-      duration: 0.6,
-      ease: [0.16, 1, 0.3, 1],
-      onUpdate: (latest) => setDisplay(latest),
+    const isFirst = !hasCompletedFirstRef.current;
+    const from = isFirst ? 0 : currentRef.current;
+
+    if (from === value) {
+      currentRef.current = value;
+      hasCompletedFirstRef.current = true;
+      setDisplay(value);
+      return;
+    }
+
+    return runRafTween({
+      durationMs: (isFirst ? duration : 0.55) * 1000,
+      delayMs: (isFirst ? delay : 0) * 1000,
+      onProgress: (t) => {
+        const eased = 1 - Math.pow(1 - t, 3);
+        const latest = from + (value - from) * eased;
+        currentRef.current = latest;
+        setDisplay(latest);
+      },
+      onDone: () => {
+        currentRef.current = value;
+        hasCompletedFirstRef.current = true;
+        setDisplay(value);
+      },
     });
-    return () => ctrl.stop();
-  }, [value, reduced]);
+  }, [value, skip, delay, duration]);
 
   const text = decimals > 0 ? display.toFixed(decimals) : String(Math.round(display));
   return (
@@ -96,7 +168,7 @@ export function FreshnessMeter({ metrics }: { metrics: FreshnessMetrics }) {
             );
           })}
         </div>
-        <AnimatedNumber value={metrics.score} className={styles.freshnessScore} />
+        <AnimatedNumber value={metrics.score} fromZero delay={0.04} duration={0.9} className={styles.freshnessScore} />
       </div>
       <span className={styles.freshnessText}>{metrics.syncLabel}</span>
     </div>
@@ -162,7 +234,7 @@ export function WatchlistSparkline({
   );
 }
 
-/** 60분 안 진입 예상 굴뚝 수 반원 게이지 (두꺼운 호 + 빈 부분 사선 빗금 + 흰 손잡이) */
+/** 60분 안 진입 예상 굴뚝 수 반원 게이지 (자동차 RPM 시동 세리머니: 끝까지 훑고 제자리 안착) */
 export function ImminentRiskGauge({
   imminentCount,
   totalApplied,
@@ -179,23 +251,105 @@ export function ImminentRiskGauge({
   onClickFilter?: () => void;
 }) {
   const reduced = useReducedMotion();
+  const skip = !!reduced || isEffectsDisabled() || import.meta.env.MODE === "test";
   const uid = useId();
 
   const cx = 130;
   const cy = 122;
   const r = 92;
-  const ratio = Math.min(1, Math.max(0.14, totalApplied > 0 ? imminentCount / Math.max(4, totalApplied) : 0.14));
+  const targetRatio = Math.min(1, Math.max(0.14, totalApplied > 0 ? imminentCount / Math.max(4, totalApplied) : 0.14));
   const arcLen = Math.PI * r;
-  const fillAngle = Math.PI * (1 - ratio);
-  const hx = cx + r * Math.cos(fillAngle);
-  const hy = cy - r * Math.sin(fillAngle);
 
+  const [liveRatio, setLiveRatio] = useState(skip ? targetRatio : 0);
+  const liveRatioRef = useRef(skip ? targetRatio : 0);
+  const targetRatioRef = useRef(targetRatio);
+  targetRatioRef.current = targetRatio;
+  const hasSweptRef = useRef(skip);
+
+  useEffect(() => {
+    if (skip) {
+      hasSweptRef.current = true;
+      liveRatioRef.current = targetRatio;
+      setLiveRatio(targetRatio);
+      return;
+    }
+
+    if (!hasSweptRef.current) {
+      liveRatioRef.current = 0;
+      setLiveRatio(0);
+      return runRafTween({
+        durationMs: 1450,
+        delayMs: 160,
+        onProgress: (progress) => {
+          const next = computeRpmSweepRatio(targetRatioRef.current, progress);
+          liveRatioRef.current = next;
+          setLiveRatio(next);
+        },
+        onDone: () => {
+          hasSweptRef.current = true;
+          liveRatioRef.current = targetRatioRef.current;
+          setLiveRatio(targetRatioRef.current);
+        },
+      });
+    }
+
+    const from = liveRatioRef.current;
+    if (Math.abs(from - targetRatio) < 0.001) {
+      liveRatioRef.current = targetRatio;
+      setLiveRatio(targetRatio);
+      return;
+    }
+    return runRafTween({
+      durationMs: 550,
+      onProgress: (t) => {
+        const eased = 1 - Math.pow(1 - t, 3);
+        const latest = from + (targetRatio - from) * eased;
+        liveRatioRef.current = latest;
+        setLiveRatio(latest);
+      },
+      onDone: () => {
+        liveRatioRef.current = targetRatio;
+        setLiveRatio(targetRatio);
+      },
+    });
+  }, [targetRatio, skip]);
+
+  const handle = gaugeArcPoint(cx, cy, r, liveRatio);
+  const needleTip = gaugeArcPoint(cx, cy, r - 16, liveRatio);
+  const perpX = Math.sin(handle.angleRad);
+  const perpY = Math.cos(handle.angleRad);
+  const needleBaseHalf = 4.2;
+  const tailLen = 6;
+  const tailX = cx - tailLen * Math.cos(handle.angleRad);
+  const tailY = cy + tailLen * Math.sin(handle.angleRad);
+  const needlePoints = [
+    `${needleTip.x.toFixed(1)},${needleTip.y.toFixed(1)}`,
+    `${(cx + perpX * needleBaseHalf).toFixed(1)},${(cy + perpY * needleBaseHalf).toFixed(1)}`,
+    `${tailX.toFixed(1)},${tailY.toFixed(1)}`,
+    `${(cx - perpX * needleBaseHalf).toFixed(1)},${(cy - perpY * needleBaseHalf).toFixed(1)}`,
+  ].join(" ");
+
+  const inRedline = liveRatio >= 0.84;
   const arcPath = `M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`;
+  const redlineStart = gaugeArcPoint(cx, cy, r + 15, 0.82);
+  const redlineEnd = gaugeArcPoint(cx, cy, r + 15, 1);
+  const redlineArc = `M ${redlineStart.x.toFixed(1)} ${redlineStart.y.toFixed(1)} A ${r + 15} ${r + 15} 0 0 1 ${redlineEnd.x.toFixed(1)} ${redlineEnd.y.toFixed(1)}`;
+
+  const ticks = useMemo(
+    () =>
+      Array.from({ length: 11 }, (_, i) => {
+        const t = i / 10;
+        const inner = gaugeArcPoint(cx, cy, r - 23, t);
+        const outer = gaugeArcPoint(cx, cy, r - 16, t);
+        return { i, t, inner, outer, red: i >= 9 };
+      }),
+    [],
+  );
 
   return (
     <div className={styles.gaugeBody}>
       <div className={styles.gaugeHeadline}>
-        <AnimatedNumber value={imminentCount} className={styles.gaugeBigNum} />
+        <AnimatedNumber value={imminentCount} fromZero delay={0.22} duration={0.95} className={styles.gaugeBigNum} />
         <span className={styles.gaugeUnit}>/ {Math.max(totalApplied, imminentCount)}곳</span>
       </div>
 
@@ -229,49 +383,80 @@ export function ImminentRiskGauge({
           <path d={arcPath} fill="none" stroke="var(--panel-elevated)" strokeWidth="26" strokeLinecap="round" />
           <path d={arcPath} fill="none" stroke={`url(#hatch-gauge-${uid})`} strokeWidth="24" strokeLinecap="round" />
 
-          {/* 채워지는 호 */}
-          <motion.path
+          {/* 오른쪽 끝 RPM 레드라인 구간 표시 */}
+          <path
+            d={redlineArc}
+            fill="none"
+            stroke="var(--lv-risk)"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            opacity={inRedline ? 0.92 : 0.36}
+          />
+
+          {/* 안쪽 11개 RPM 눈금 (바늘이 지나가며 점등) */}
+          <g aria-hidden="true">
+            {ticks.map((tk) => {
+              const lit = tk.t <= liveRatio + 0.015;
+              const stroke = lit ? (tk.red ? "var(--lv-risk)" : "#3fbf93") : "var(--border-strong)";
+              return (
+                <line
+                  key={tk.i}
+                  x1={tk.inner.x}
+                  y1={tk.inner.y}
+                  x2={tk.outer.x}
+                  y2={tk.outer.y}
+                  stroke={stroke}
+                  strokeWidth={tk.i % 5 === 0 ? "2.4" : "1.6"}
+                  strokeLinecap="round"
+                  opacity={lit ? 0.95 : 0.45}
+                />
+              );
+            })}
+          </g>
+
+          {/* 채워지는 호 (바늘·손잡이와 프레임 단위 동기화) */}
+          <path
             d={arcPath}
             fill="none"
             stroke={`url(#grad-gauge-${uid})`}
             strokeWidth="26"
             strokeLinecap="round"
-            initial={reduced ? false : { pathLength: 0 }}
-            animate={{ pathLength: ratio }}
-            transition={{ duration: reduced ? 0 : 0.85, ease: [0.16, 1, 0.3, 1] }}
             strokeDasharray={arcLen}
+            strokeDashoffset={arcLen * (1 - liveRatio)}
+            opacity={liveRatio > 0.005 ? 1 : 0}
           />
 
-          {/* 기준 드롭 라인 */}
-          <line x1={hx} y1={hy + 12} x2={hx} y2={cy + 8} stroke="var(--border-strong)" strokeWidth="1.5" />
+          {/* 자동차 계기판 스타일 회전 바늘 + 중심 허브 */}
+          <g aria-hidden="true">
+            <polygon
+              points={needlePoints}
+              fill={inRedline ? "var(--lv-risk)" : "var(--text)"}
+              opacity="0.88"
+            />
+            <circle cx={cx} cy={cy} r="7.5" fill="var(--panel-solid)" stroke="var(--border-strong)" strokeWidth="2.2" />
+            <circle cx={cx} cy={cy} r="3.4" fill={inRedline ? "var(--lv-risk)" : "#3fbf93"} />
+          </g>
 
-          {/* 시작점 링 */}
-          <circle cx={cx - r + 8} cy={cy - 12} r="6" fill="var(--panel-solid)" stroke="var(--border-strong)" strokeWidth="2" />
-
-          {/* 끝점 흰 손잡이 */}
-          <motion.g
-            initial={reduced ? false : { opacity: 0, scale: 0.6 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: reduced ? 0 : 0.4, delay: reduced ? 0 : 0.55 }}
-          >
-            <circle cx={hx} cy={hy} r="10.5" fill="#ffffff" filter={`url(#handle-glow-${uid})`} />
-            <circle cx={hx} cy={hy} r="4.5" fill="#3fbf93" />
-          </motion.g>
+          {/* 끝점 흰 손잡이 (호를 따라 끝까지 훑고 복귀) */}
+          <g aria-hidden="true">
+            <circle cx={handle.x} cy={handle.y} r="10.5" fill="#ffffff" filter={`url(#handle-glow-${uid})`} />
+            <circle cx={handle.x} cy={handle.y} r="4.5" fill={inRedline ? "var(--lv-risk)" : "#3fbf93"} />
+          </g>
         </svg>
       </div>
 
       <div className={styles.gaugeGrades}>
         <span className={styles.gradeItem}>
           <span className={styles.gradeDot} style={{ background: "var(--lv-risk)" }} />
-          높음 <strong>{highCount}</strong>
+          높음 <strong><AnimatedNumber value={highCount} fromZero delay={0.34} duration={0.75} /></strong>
         </span>
         <span className={styles.gradeItem}>
           <span className={styles.gradeDot} style={{ background: "var(--lv-warn)" }} />
-          보통 <strong>{midCount}</strong>
+          보통 <strong><AnimatedNumber value={midCount} fromZero delay={0.42} duration={0.75} /></strong>
         </span>
         <span className={styles.gradeItem}>
           <span className={styles.gradeDot} style={{ background: "var(--accent)" }} />
-          낮음 <strong>{lowCount}</strong>
+          낮음 <strong><AnimatedNumber value={lowCount} fromZero delay={0.5} duration={0.75} /></strong>
         </span>
       </div>
 
@@ -351,8 +536,11 @@ export function PollutantTrendChart({
     return null;
   }, [points, mode]);
 
-  const compareIdxA = Math.max(0, Math.floor(points.length * 0.38));
-  const compareIdxB = hoverIdx !== null ? hoverIdx : Math.max(compareIdxA + 1, points.length - 1);
+  const firstValidIdx = useMemo(() => {
+    const key: "nox" | "sox" = mode === "sox" || (!hasNox && hasSox) ? "sox" : "nox";
+    const found = points.findIndex((p) => p[key] !== null);
+    return found >= 0 ? found : 0;
+  }, [points, mode, hasNox, hasSox]);
 
   const getSeriesVal = (idx: number, key: "nox" | "sox"): number | null => {
     const p = points[idx];
@@ -361,15 +549,22 @@ export function PollutantTrendChart({
   };
 
   const primaryKey: "nox" | "sox" = mode === "sox" || (!hasNox && hasSox) ? "sox" : "nox";
-  const valA = getSeriesVal(compareIdxA, primaryKey);
-  const valB = getSeriesVal(compareIdxB, primaryKey);
-  const deltaAB = valA !== null && valB !== null ? valB - valA : null;
+  const isHovering = hoverIdx !== null && points[hoverIdx] !== undefined;
+  const hoveredPoint = isHovering ? points[hoverIdx] : null;
+  const hoverNox = isHovering ? getSeriesVal(hoverIdx, "nox") : null;
+  const hoverSox = isHovering ? getSeriesVal(hoverIdx, "sox") : null;
+  const valStart = getSeriesVal(firstValidIdx, primaryKey);
+  const valHoverPrimary = isHovering ? getSeriesVal(hoverIdx, primaryKey) : null;
+  const hoverDelta =
+    isHovering && valStart !== null && valHoverPrimary !== null && hoverIdx !== firstValidIdx
+      ? valHoverPrimary - valStart
+      : null;
 
   // 차트 좌표 계산 (오른쪽에 예측 구간 + 끝점 라벨 여유 공간 확보)
   const W = 640;
   const H = height;
-  const padL = 36;
-  const padR = 86;
+  const padL = 38;
+  const padR = 98;
   const padT = 22;
   const padB = 26;
   const plotW = W - padL - padR;
@@ -429,21 +624,27 @@ export function PollutantTrendChart({
   const noxGeom = useMemo(() => buildPath("nox"), [points, maxYVal, H]);
   const soxGeom = useMemo(() => buildPath("sox"), [points, maxYVal, H]);
 
-  // 끝점 직접 라벨 겹침 해소
+  // 끝점 직접 라벨 겹침 해소 (넉넉한 26px 간격 + 연결선용 원본 좌표 보존)
   const endLabels = useMemo(() => {
     const raw: Array<{ id: "nox" | "sox"; text: string; color: string; rawY: number }> = [];
+    const dotXById: Partial<Record<"nox" | "sox", number>> = {};
     if (showNox && noxGeom.last) {
       const val = fcForecastNox ?? noxGeom.last.v;
       const y = fcForecastNox !== null ? yAt(fcForecastNox) : noxGeom.last.y;
+      dotXById.nox = fcForecastNox !== null ? forecastEndX : noxGeom.last.x;
       raw.push({ id: "nox", text: `NOx ${Math.round(val)}%`, color: NOX_COLOR, rawY: y });
     }
     if (showSox && soxGeom.last) {
       const val = fcForecastSox ?? soxGeom.last.v;
       const y = fcForecastSox !== null ? yAt(fcForecastSox) : soxGeom.last.y;
+      dotXById.sox = fcForecastSox !== null ? forecastEndX : soxGeom.last.x;
       raw.push({ id: "sox", text: `SOx ${Math.round(val)}%`, color: SOX_COLOR, rawY: y });
     }
-    return resolveNonOverlappingLabels(raw, 18, padT + 8, padT + plotH - 8);
-  }, [showNox, showSox, noxGeom.last, soxGeom.last, fcForecastNox, fcForecastSox, maxYVal, H]);
+    return resolveNonOverlappingLabels(raw, 26, padT + 10, padT + plotH - 10).map((lbl) => ({
+      ...lbl,
+      dotX: dotXById[lbl.id] ?? forecastEndX,
+    }));
+  }, [showNox, showSox, noxGeom.last, soxGeom.last, fcForecastNox, fcForecastSox, maxYVal, H, forecastEndX]);
 
   const y90 = yAt(90);
   const y100 = yAt(100);
@@ -456,13 +657,14 @@ export function PollutantTrendChart({
   }, [points.length]);
 
   const primaryGeom = primaryKey === "sox" ? soxGeom : noxGeom;
-  const bandAX = points[compareIdxA] ? xAt(compareIdxA) : padL;
-  const bandBX = points[compareIdxB] ? xAt(compareIdxB) : nowX;
-  const dotAY = valA !== null ? yAt(valA) : null;
-  const dotBY = valB !== null ? yAt(valB) : null;
+  const hoverX = isHovering ? xAt(hoverIdx) : null;
+  const hoverNoxY = hoverNox !== null ? yAt(hoverNox) : null;
+  const hoverSoxY = hoverSox !== null ? yAt(hoverSox) : null;
+  const tooltipLeftPct =
+    hoverX !== null ? Math.min(72, Math.max(16, (hoverX / W) * 100)) : 38;
 
   const isEmerald = variant === "emerald";
-  const labelAnchorX = forecastEndX + 6;
+  const labelAnchorX = forecastEndX + 14;
 
   return (
     <div className={isEmerald ? styles.emeraldChartCard : styles.surfaceChartCard}>
@@ -486,16 +688,16 @@ export function PollutantTrendChart({
           </div>
           <div className={styles.chartBigRow}>
             {latestVal !== null ? (
-              <AnimatedNumber value={latestVal} decimals={1} suffix="%" className={styles.chartBigNum} />
+              <AnimatedNumber value={latestVal} decimals={1} suffix="%" fromZero={false} className={styles.chartBigNum} />
             ) : (
               <span className={styles.chartBigNum}>—</span>
             )}
-            {deltaAB !== null && (
+            {hoverDelta !== null && (
               <span
                 className={styles.deltaPill}
-                data-dir={deltaAB >= 0 ? "up" : "down"}
+                data-dir={hoverDelta >= 0 ? "up" : "down"}
               >
-                {deltaAB >= 0 ? "↗" : "↙"} {Math.abs(deltaAB).toFixed(1)}%p
+                {hoverDelta >= 0 ? "↗" : "↙"} {Math.abs(hoverDelta).toFixed(1)}%p
               </span>
             )}
           </div>
@@ -545,7 +747,7 @@ export function PollutantTrendChart({
         </div>
       </div>
 
-      {/* 본문 SVG 차트 + 떠 있는 어두운 비교 툴팁 */}
+      {/* 본문 SVG 차트 + 호버 시 표시되는 비교 툴팁 */}
       <div className={styles.chartStage}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -612,7 +814,7 @@ export function PollutantTrendChart({
             지금 → +1h
           </text>
 
-          {/* 90% · 100% 기준선 (가로 점선 + 오른쪽 끝 '위험 90', '초과 100') */}
+          {/* 90% · 100% 기준선 (가로 점선) */}
           <line
             x1={padL}
             y1={y100}
@@ -624,14 +826,6 @@ export function PollutantTrendChart({
           />
           <text x={padL - 5} y={y100 + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
             100%
-          </text>
-          <text
-            x={forecastEndX - 4}
-            y={y100 - 5}
-            textAnchor="end"
-            className={isEmerald ? styles.svgRefLight : styles.svgRefExceed}
-          >
-            초과 100
           </text>
 
           <line
@@ -645,14 +839,6 @@ export function PollutantTrendChart({
           />
           <text x={padL - 5} y={yAt(50) + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
             50%
-          </text>
-          <text
-            x={forecastEndX - 4}
-            y={y90 + 12}
-            textAnchor="end"
-            className={isEmerald ? styles.svgRefLight : styles.svgRefRisk}
-          >
-            위험 90
           </text>
 
           {/* 바닥 축선 */}
@@ -670,12 +856,9 @@ export function PollutantTrendChart({
             <path d={primaryGeom.areaD} fill={`url(#hatch-${uid})`} />
           )}
 
-          {/* 두 시점 세로 강조 띠 */}
-          {points.length >= 2 && (
-            <>
-              <rect x={bandAX - 5} y={padT + 14} width="10" height={plotH - 14} rx="4" fill={`url(#band-${uid})`} />
-              <rect x={bandBX - 5} y={padT + 14} width="10" height={plotH - 14} rx="4" fill={`url(#band-${uid})`} />
-            </>
+          {/* 호버 시에만 표시되는 세로 강조 띠 */}
+          {isHovering && hoverX !== null && (
+            <rect x={hoverX - 5} y={padT + 6} width="10" height={plotH - 6} rx="4" fill={`url(#band-${uid})`} />
           )}
 
           {/* NOx 실측 실선 (#4C9AFF) */}
@@ -774,25 +957,88 @@ export function PollutantTrendChart({
             </g>
           )}
 
-          {/* 두 시점 강조 점 */}
-          {dotAY !== null && (
-            <circle cx={bandAX} cy={dotAY} r="4.5" fill="#ffffff" stroke={primaryKey === "sox" ? SOX_COLOR : NOX_COLOR} strokeWidth="2.2" />
+          {/* 호버 시에만 표시되는 시점 강조 점 */}
+          {isHovering && hoverX !== null && showNox && hoverNoxY !== null && (
+            <circle cx={hoverX} cy={hoverNoxY} r="4.8" fill="#ffffff" stroke={NOX_COLOR} strokeWidth="2.4" />
           )}
-          {dotBY !== null && (
-            <circle cx={bandBX} cy={dotBY} r="5" fill="#ffffff" stroke={primaryKey === "sox" ? SOX_COLOR : NOX_COLOR} strokeWidth="2.4" />
+          {isHovering && hoverX !== null && showSox && hoverSoxY !== null && (
+            <circle cx={hoverX} cy={hoverSoxY} r="4.8" fill="#ffffff" stroke={SOX_COLOR} strokeWidth="2.4" />
           )}
 
-          {/* 선 끝 직접 라벨 (NOx 86% / SOx 45%, 겹침 방지 적용) */}
-          {endLabels.map((lbl) => (
-            <g key={lbl.id} transform={`translate(${labelAnchorX}, ${lbl.y})`}>
-              {isEmerald && (
-                <rect x="-4" y="-9" width="76" height="17" rx="6" fill="rgba(10,12,14,0.68)" />
-              )}
-              <text x="2" y="3.5" fill={lbl.color} className={styles.svgEndLabel}>
-                {lbl.text}
-              </text>
-            </g>
-          ))}
+          {/* 90% · 100% 기준선 라벨 (곡선 위에 배경 캡슐과 함께 올려 글자 침범 방지) */}
+          <g aria-hidden="true">
+            <rect
+              x={padL + 4}
+              y={y100 - 15}
+              width="48"
+              height="13"
+              rx="4"
+              fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
+              fillOpacity={isEmerald ? "0.78" : "0.88"}
+            />
+            <text
+              x={padL + 8}
+              y={y100 - 5}
+              textAnchor="start"
+              className={isEmerald ? styles.svgRefLight : styles.svgRefExceed}
+            >
+              초과 100
+            </text>
+            <rect
+              x={padL + 4}
+              y={y90 + 2}
+              width="44"
+              height="13"
+              rx="4"
+              fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
+              fillOpacity={isEmerald ? "0.78" : "0.88"}
+            />
+            <text
+              x={padL + 8}
+              y={y90 + 12}
+              textAnchor="start"
+              className={isEmerald ? styles.svgRefLight : styles.svgRefRisk}
+            >
+              위험 90
+            </text>
+          </g>
+
+          {/* 선 끝 직접 라벨 (NOx / SOx 간격 26px 확보 · 예측 끝점에만 짧은 연결선 표시) */}
+          {endLabels.map((lbl) => {
+            const hasForecastEnd = lbl.dotX >= forecastEndX - 2;
+            return (
+              <g key={lbl.id}>
+                {hasForecastEnd && (
+                  <line
+                    x1={lbl.dotX + 5}
+                    y1={lbl.rawY}
+                    x2={labelAnchorX - 4}
+                    y2={lbl.y}
+                    stroke={lbl.color}
+                    strokeOpacity="0.75"
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                  />
+                )}
+                <g transform={`translate(${labelAnchorX}, ${lbl.y})`}>
+                  <rect
+                    x="-4"
+                    y="-9.5"
+                    width="80"
+                    height="19"
+                    rx="6"
+                    fill={isEmerald ? "rgba(10,12,14,0.8)" : "var(--panel-solid)"}
+                    stroke={lbl.color}
+                    strokeOpacity={isEmerald ? "0.48" : "0.55"}
+                    strokeWidth="1"
+                  />
+                  <text x="3" y="4" fill={lbl.color} className={styles.svgEndLabel}>
+                    {lbl.text}
+                  </text>
+                </g>
+              </g>
+            );
+          })}
 
           {/* X축 시각 눈금 */}
           {xTickIndices.map((idx) => {
@@ -812,26 +1058,36 @@ export function PollutantTrendChart({
           })}
         </svg>
 
-        {/* 어두운 비교 툴팁 카드 (두 시점 값 + 가운데 변화량 알약) */}
-        {points[compareIdxA] && points[compareIdxB] && valA !== null && valB !== null && (
+        {/* 호버 시에만 표시되는 어두운 시점 상세 툴팁 */}
+        {isHovering && hoveredPoint && (hoverNox !== null || hoverSox !== null) && (
           <motion.div
-            key={`${compareIdxA}-${compareIdxB}-${primaryKey}`}
+            key={`${hoverIdx}-${mode}`}
             className={styles.compareTooltip}
-            initial={reduced ? false : { opacity: 0, scale: 0.92, y: 4 }}
+            style={{ left: `${tooltipLeftPct.toFixed(1)}%` }}
+            initial={reduced ? false : { opacity: 0, scale: 0.94, y: 4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: reduced ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
             <div className={styles.tooltipRow}>
-              <span className={styles.tooltipTime}>{points[compareIdxA].label}</span>
-              <strong className={styles.tooltipVal}>{valA.toFixed(1)}%</strong>
+              <span className={styles.tooltipTime}>{hoveredPoint.label}</span>
+              {hoverDelta !== null && (
+                <span className={styles.tooltipDeltaChip} data-pos={hoverDelta >= 0 ? "true" : "false"}>
+                  {hoverDelta >= 0 ? "+" : ""}{hoverDelta.toFixed(1)}%p
+                </span>
+              )}
             </div>
-            <div className={styles.tooltipDeltaChip} data-pos={deltaAB !== null && deltaAB >= 0 ? "true" : "false"}>
-              {deltaAB !== null ? `${deltaAB >= 0 ? "+" : ""}${deltaAB.toFixed(1)}%p` : "—"}
-            </div>
-            <div className={styles.tooltipRow}>
-              <span className={styles.tooltipTime}>{points[compareIdxB].label}</span>
-              <strong className={styles.tooltipVal}>{valB.toFixed(1)}%</strong>
-            </div>
+            {showNox && hoverNox !== null && (
+              <div className={styles.tooltipRow}>
+                <span className={styles.tooltipTime} style={{ color: NOX_COLOR }}>NOx</span>
+                <strong className={styles.tooltipVal}>{hoverNox.toFixed(1)}%</strong>
+              </div>
+            )}
+            {showSox && hoverSox !== null && (
+              <div className={styles.tooltipRow}>
+                <span className={styles.tooltipTime} style={{ color: SOX_COLOR }}>SOx</span>
+                <strong className={styles.tooltipVal}>{hoverSox.toFixed(1)}%</strong>
+              </div>
+            )}
           </motion.div>
         )}
       </div>

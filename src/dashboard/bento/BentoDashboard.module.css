@@ -2421,33 +2421,144 @@
   letter-spacing: -0.02em;
 }
 
-.aiItemSwitch {
+.aiTitleWithHelp {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--panel-solid);
-  border: 1px solid var(--border);
+  gap: 8px;
 }
 
-.aiItemBtn {
+.aiHelpBtn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-solid);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+}
+.aiHelpBtn:hover,
+.aiHelpBtn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(63, 191, 147, 0.14);
+}
+.aiHelpBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.aiHelpPopover {
+  position: fixed;
+  z-index: 1200;
+  width: min(320px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+  color: var(--text);
+  animation: aiPopIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.aiHelpPopover[data-reduced="true"] {
+  animation: none;
+}
+:global(:root[data-theme="light"]) .aiHelpPopover {
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+}
+@keyframes aiPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.aiHelpTitle {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.aiHelpList {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.8px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.aiHelpList strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.aiTabBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 2px;
+}
+
+.aiTabBtn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: 999px;
-  padding: 5px 12px;
+  padding: 7px 13px 9px;
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
+  transition: color 160ms ease;
 }
-.aiItemBtn[aria-pressed="true"] {
-  background: var(--nav-active-bg);
-  color: var(--nav-active-ink);
+.aiTabBtn:hover {
+  color: var(--text);
+}
+.aiTabBtn[data-active="true"] {
+  color: var(--text);
+}
+
+.aiTabUnderline {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: -1px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.aiAnimatedShell {
+  overflow: hidden;
+  width: 100%;
+}
+
+.aiAnimatedInner {
+  width: 100%;
+}
+
+.aiSlideBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 /* 현재 -> 60분 뒤 예측 임팩트 배너 */
@@ -2515,14 +2626,24 @@
 .aiGradeHeroPill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 8px 16px;
   border-radius: 999px;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 800;
   border: 1.5px solid var(--border-strong);
   background: var(--panel-elevated);
   color: var(--text);
+}
+.aiGradeProb {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 13.5px;
+  font-weight: 800;
+}
+:global(:root[data-theme="light"]) .aiGradeProb {
+  background: rgba(15, 23, 42, 0.08);
 }
 .aiGradeHeroPill[data-grade="높음"] {
   background: rgba(224, 75, 53, 0.2);
@@ -2543,7 +2664,7 @@
   color: var(--accent);
 }
 
-/* SHAP Top 3 기여도 시각화 섹션 */
+/* 판단 근거 TOP 3 한 줄 시각화 섹션 */
 .shapSection {
   display: flex;
   flex-direction: column;
@@ -2568,100 +2689,88 @@
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 13px;
+  font-size: 12.8px;
   font-weight: 600;
   color: var(--text-2);
+}
+
+.shapLegendRisk {
+  color: #ff6b57;
+}
+:global(:root[data-theme="light"]) .shapLegendRisk {
+  color: #c93320;
+}
+.shapLegendSafe {
+  color: #60a5fa;
+}
+:global(:root[data-theme="light"]) .shapLegendSafe {
+  color: #3b6ea5;
 }
 
 .shapList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-.shapCard {
-  padding: 13px 15px;
-  border-radius: 15px;
+.factorRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(110px, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 11px 14px;
+  border-radius: 13px;
   background: var(--panel-solid);
   border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
 }
-.shapCard[data-dir="risk"] {
-  border-left: 3.5px solid #e04b35;
+.factorRow[data-dir="risk"] {
+  border-left: 3px solid #e04b35;
 }
-.shapCard[data-dir="safe"] {
-  border-left: 3.5px solid var(--accent);
+.factorRow[data-dir="safe"] {
+  border-left: 3px solid #5b9bff;
 }
 
-.shapCardTop {
+.factorMeta {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
   flex-wrap: wrap;
 }
 
-.shapTitleGroup {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
-.shapRank {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--panel-elevated);
-  border: 1px solid var(--border-strong);
+.factorArrow {
   font-size: 13px;
   font-weight: 800;
-  color: var(--accent);
+  line-height: 1;
   flex: none;
 }
-
-.shapFeatureName {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text);
+.factorArrow[data-dir="risk"] {
+  color: #ff5e47;
 }
-
-.shapMetricGroup {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.shapValueText {
-  font-size: 16.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.shapDirTag {
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 700;
-}
-.shapDirTag[data-dir="risk"] {
-  background: rgba(224, 75, 53, 0.18);
-  color: #ff6b57;
-}
-:global(:root[data-theme="light"]) .shapDirTag[data-dir="risk"] {
+:global(:root[data-theme="light"]) .factorArrow[data-dir="risk"] {
   color: #c93320;
 }
-.shapDirTag[data-dir="safe"] {
-  background: rgba(63, 191, 147, 0.18);
-  color: var(--accent);
+.factorArrow[data-dir="safe"] {
+  color: #60a5fa;
+}
+:global(:root[data-theme="light"]) .factorArrow[data-dir="safe"] {
+  color: #3b6ea5;
 }
 
-.shapBarTrack {
+.factorName {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.factorVal {
+  font-size: 14.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.factorBarTrack {
   width: 100%;
   height: 10px;
   border-radius: 999px;
@@ -2669,15 +2778,15 @@
   overflow: hidden;
 }
 
-.shapBarFill {
+.factorBarFill {
   height: 100%;
   border-radius: 999px;
 }
-.shapBarFill[data-dir="risk"] {
-  background: linear-gradient(90deg, #e08a2c 0%, #e04b35 100%);
+.factorBarFill[data-dir="risk"] {
+  background: linear-gradient(90deg, #f97316 0%, #e04b35 100%);
 }
-.shapBarFill[data-dir="safe"] {
-  background: linear-gradient(90deg, #248a66 0%, #3ddc84 100%);
+.factorBarFill[data-dir="safe"] {
+  background: linear-gradient(90deg, #64748b 0%, #5b9bff 100%);
 }
 
 .aiOutcomeStrip {
@@ -3448,20 +3557,14 @@
     border-radius: 13px;
     gap: 7px;
   }
-  .shapRank {
-    width: 22px;
-    height: 22px;
-    font-size: 11.5px;
+  .factorRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 9px 11px;
   }
-  .shapFeatureName {
-    font-size: 14px;
-  }
-  .shapValueText {
-    font-size: 14px;
-  }
-  .shapDirTag {
-    padding: 2px 8px;
-    font-size: 11.5px;
+  .aiTabBtn {
+    padding: 6px 10px;
+    font-size: 13px;
   }
   .aiOutcomeStrip {
     padding: 9px 11px;

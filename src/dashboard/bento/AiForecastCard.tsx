@@ -1,11 +1,13 @@
-// ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 기여도 분석 카드
-// 굴뚝 상세 오버레이와 추세 분석 페이지에서 동일한 고임팩트 ML 예측 UI를 공유한다.
-import { useEffect, useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+// 60분 뒤 위험 구간 진입 예측 & 판단 근거 TOP 3 분석 카드
+// A-1: 물질 전환 슬라이드·밑줄·숫자 카운트·막대 자람·높이 부드러운 전환
+// A-2: 제목 옆 물음표(?) 도움말 말풍선 (호버/클릭/Esc/바깥 클릭 + 뷰포트 자동 보정)
+// A-3: 판단 근거 TOP 3 한 줄 표시 (featureLabels.ts 변환표 사용, 기여도 숫자 숨김)
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { formatFactorValue, getFeatureLabel } from "../../forecast/featureLabels";
 import {
-  featureLabel,
   formatDeltaPp,
-  formatFeatureValue,
   formatRatioPct,
   holdReasonLabel,
   isAlreadyInRisk,
@@ -13,7 +15,7 @@ import {
   predDelta,
   riskGradeOf,
 } from "../../forecast/forecastLogic";
-import type { StackForecast } from "../../forecast/types";
+import type { ForecastItem, StackForecast } from "../../forecast/types";
 import styles from "./BentoDashboard.module.css";
 
 interface AiForecastCardProps {
@@ -23,16 +25,267 @@ interface AiForecastCardProps {
   showEmptyState?: boolean;
 }
 
+const isEffectsOff = () =>
+  typeof document !== "undefined" && document.documentElement.dataset.effects === "off";
+
+/** 이전 값에서 새 값으로 짧게 카운트되듯 바뀌는 숫자 표시 (reduced-motion / 테스트에서는 즉시 표시) */
+function TransitionMetric({
+  value,
+  fromValue,
+  decimals = 0,
+  suffix = "",
+  className,
+  style,
+}: {
+  value: number;
+  fromValue: number | null;
+  decimals?: number;
+  suffix?: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const reduced = useReducedMotion();
+  const skip = !!reduced || isEffectsOff() || import.meta.env.MODE === "test";
+  const initialFrom = !skip && fromValue !== null && Number.isFinite(fromValue) ? fromValue : value;
+  const [display, setDisplay] = useState(initialFrom);
+
+  useEffect(() => {
+    if (skip || initialFrom === value) {
+      setDisplay(value);
+      return;
+    }
+    let rafId = 0;
+    let cancelled = false;
+    let startTime: number | null = null;
+    const durationMs = 280;
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      if (startTime === null) startTime = now;
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(initialFrom + (value - initialFrom) * eased);
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        setDisplay(value);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [value, initialFrom, skip]);
+
+  const text = decimals > 0 ? display.toFixed(decimals) : String(Math.round(display));
+  return (
+    <span className={className} style={{ fontVariantNumeric: "tabular-nums", ...style }}>
+      {text}
+      {suffix}
+    </span>
+  );
+}
+
+/** 제목 옆 원형 (?) 버튼 + 자동 위치 보정 말풍선 */
+function ForecastHelpButton() {
+  const reduced = useReducedMotion();
+  const popoverId = useId();
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; place: "bottom" | "top" }>({
+    top: 0,
+    left: 0,
+    place: "bottom",
+  });
+
+  const open = pinned || hovered;
+
+  const updatePosition = useCallback(() => {
+    const btn = btnRef.current;
+    if (!btn || typeof window === "undefined") return;
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+    const popW = Math.min(320, vw - margin * 2);
+    const popH = popRef.current?.offsetHeight ?? 260;
+
+    let left = rect.left + rect.width / 2 - popW / 2;
+    left = Math.max(margin, Math.min(vw - popW - margin, left));
+
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const place: "bottom" | "top" = spaceBelow >= popH + 10 || spaceBelow >= spaceAbove ? "bottom" : "top";
+    const top =
+      place === "bottom"
+        ? Math.min(vh - popH - margin, rect.bottom + 10)
+        : Math.max(margin, rect.top - popH - 10);
+
+    setCoords({ top, left, place });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const raf = requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setPinned(false);
+        setHovered(false);
+        btnRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setPinned(false);
+      setHovered(false);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const scheduleHoverClose = () => {
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => setHovered(false), 120);
+  };
+
+  const cancelHoverClose = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className={styles.aiHelpBtn}
+        aria-label="예측 설명 보기"
+        aria-expanded={open}
+        aria-controls={open ? popoverId : undefined}
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          e.stopPropagation();
+          setPinned((v) => {
+            const next = !v;
+            if (!next) setHovered(false);
+            return next;
+          });
+        }}
+        onMouseEnter={() => {
+          cancelHoverClose();
+          setHovered(true);
+        }}
+        onMouseLeave={scheduleHoverClose}
+        onFocus={() => setHovered(false)}
+      >
+        ?
+      </button>
+
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={popRef}
+            id={popoverId}
+            role="dialog"
+            aria-label="AI 예측 설명"
+            className={styles.aiHelpPopover}
+            data-place={coords.place}
+            data-reduced={reduced ? "true" : undefined}
+            style={{ top: coords.top, left: coords.left }}
+            onMouseEnter={cancelHoverClose}
+            onMouseLeave={scheduleHoverClose}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.aiHelpTitle}>AI 예측은 이렇게 만들어져요</div>
+            <ul className={styles.aiHelpList}>
+              <li>
+                최근 3시간(30분 간격 6칸)의 측정값 흐름을 머신러닝 모델이 보고,{" "}
+                <strong>60분 안에 배출허용기준의 90%(위험 구간)에 들어설 가능성</strong>을 확률로
+                계산해요.
+              </li>
+              <li>
+                별도의 예측 모델이 <strong>60분 뒤 기준 대비 비율(%)</strong>도 함께 추정해요.
+              </li>
+              <li>
+                <strong>판단 근거 TOP 3</strong>는 이번 예측에 가장 크게 영향을 준 요인 3가지예요.
+                SHAP이라는 방법으로 각 요인이 가능성을 올렸는지(▲)·내렸는지(▼) 계산해 영향이 큰
+                순서로 보여 줘요.
+              </li>
+              <li>
+                예측은 참고 정보예요. 최종 단계(정상·주의·경고·위험·초과)는 정해진 판정 규칙이
+                정하고, 근거는 원인 확정이 아니라 모델이 본 근거 후보예요.
+              </li>
+            </ul>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 export default function AiForecastCard({
   siteKey,
   forecastPair,
   showEmptyState = false,
 }: AiForecastCardProps) {
   const reduced = useReducedMotion();
-  const [selectedItem, setSelectedItem] = useState<"nox" | "sox" | null>(null);
+  const skipAnim = !!reduced || isEffectsOff() || import.meta.env.MODE === "test";
+  const uid = useId();
+
+  const availableItems = useMemo<ForecastItem[]>(() => {
+    const items: ForecastItem[] = [];
+    if (forecastPair.nox) items.push("nox");
+    if (forecastPair.sox) items.push("sox");
+    return items;
+  }, [forecastPair.nox, forecastPair.sox]);
+
+  const [selectedItem, setSelectedItem] = useState<ForecastItem | null>(null);
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
+  const prevMetricsRef = useRef<{
+    ratio: number | null;
+    pred: number | null;
+    probPct: number | null;
+  }>({ ratio: null, pred: null, probPct: null });
+
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [contentHeight, setContentHeight] = useState<number | "auto">("auto");
 
   useEffect(() => {
     setSelectedItem(null);
+    setSlideDir(1);
+    prevMetricsRef.current = { ratio: null, pred: null, probPct: null };
   }, [siteKey]);
 
   const primaryForecast = useMemo(() => {
@@ -46,21 +299,52 @@ export default function AiForecastCard({
     return sox ?? nox;
   }, [forecastPair, selectedItem]);
 
+  // 물질마다 패널 높이가 달라져도 덜컥거리지 않게 ResizeObserver로 부드럽게 높이 전환
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const obs = new ResizeObserver((entries) => {
+      const h = entries[0]?.contentRect.height;
+      if (h && h > 0) setContentHeight(Math.ceil(h));
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [primaryForecast?.item, siteKey]);
+
+  const handleSelectItem = (nextItem: ForecastItem) => {
+    if (!primaryForecast || primaryForecast.item === nextItem) return;
+    const currIdx = availableItems.indexOf(primaryForecast.item);
+    const nextIdx = availableItems.indexOf(nextItem);
+    setSlideDir(nextIdx >= currIdx ? 1 : -1);
+    prevMetricsRef.current = {
+      ratio: primaryForecast.ratio_pct,
+      pred: primaryForecast.pred_ratio_60m,
+      probPct:
+        primaryForecast.entry_prob_60m !== null
+          ? Math.round(primaryForecast.entry_prob_60m * 100)
+          : null,
+    };
+    setSelectedItem(nextItem);
+  };
+
   if (!primaryForecast) {
     if (!showEmptyState) return null;
     return (
-      <section className={styles.aiHeroCard} aria-label="ML 60분 뒤 위험 구간 진입 예측">
+      <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
         <div className={styles.aiHeroTop}>
           <div className={styles.aiEyebrowRow}>
             <span className={styles.aiBadgePill}>
               <span className={styles.aiPulseDot} aria-hidden="true" />
-              ML 선제 예측 · 60분 후
+              60분 뒤 위험 예측
             </span>
-            <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+            <div className={styles.aiTitleWithHelp}>
+              <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+              <ForecastHelpButton />
+            </div>
           </div>
         </div>
         <div className={styles.aiOutcomeStrip}>
-          <span>현재 선택한 굴뚝은 ML 예측 산출 대기 중이거나 최근 실측 이력이 부족합니다.</span>
+          <span>현재 선택한 굴뚝은 예측 준비 중이거나 최근 실측 이력이 부족합니다.</span>
           <span className={styles.gradeBadge}>준비 중</span>
         </div>
       </section>
@@ -71,10 +355,11 @@ export default function AiForecastCard({
   const g = riskGradeOf(fc);
   const delta = predDelta(fc);
   const alreadyRisk = isAlreadyInRisk(fc);
-  const maxAbsContrib = Math.max(
-    ...fc.shap_top3.map((x) => Math.abs(x.contribution)),
-    0.001,
-  );
+  const probPct =
+    !alreadyRisk && fc.stage !== "판단 보류" && fc.entry_prob_60m !== null
+      ? Math.round(fc.entry_prob_60m * 100)
+      : null;
+  const maxAbsContrib = Math.max(...fc.shap_top3.map((x) => Math.abs(x.contribution)), 0.001);
   const itemColor = fc.item === "sox" ? "var(--sox)" : "var(--nox)";
   const predColor =
     fc.pred_ratio_60m === null
@@ -85,161 +370,237 @@ export default function AiForecastCard({
           ? "var(--lv-warn)"
           : "var(--accent)";
 
+  const fromMetrics = prevMetricsRef.current;
+
   return (
-    <section className={styles.aiHeroCard} aria-label="AI 60분 뒤 위험 구간 진입 예측">
+    <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
       <div className={styles.aiHeroTop}>
         <div className={styles.aiEyebrowRow}>
           <span className={styles.aiBadgePill}>
             <span className={styles.aiPulseDot} aria-hidden="true" />
-            ML 선제 예측 · 60분 후
+            60분 뒤 위험 예측
           </span>
-          <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+          <div className={styles.aiTitleWithHelp}>
+            <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+            <ForecastHelpButton />
+          </div>
         </div>
 
-        {forecastPair.nox && forecastPair.sox && (
-          <div className={styles.aiItemSwitch} role="group" aria-label="AI 예측 물질 선택">
-            {(["nox", "sox"] as const).map((it) => (
-              <button
-                key={it}
-                type="button"
-                className={styles.aiItemBtn}
-                aria-pressed={fc.item === it}
-                onClick={() => setSelectedItem(it)}
-              >
-                <span
-                  className={styles.pollutantDot}
-                  style={{ background: it === "nox" ? "var(--nox)" : "var(--sox)" }}
-                />
-                {it.toUpperCase()}
-              </button>
-            ))}
+        {availableItems.length > 0 && (
+          <div className={styles.aiTabBar} role="tablist" aria-label="예측 물질 선택">
+            {availableItems.map((it) => {
+              const active = fc.item === it;
+              return (
+                <button
+                  key={it}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={styles.aiTabBtn}
+                  data-active={active ? "true" : undefined}
+                  onClick={() => handleSelectItem(it)}
+                >
+                  <span
+                    className={styles.pollutantDot}
+                    style={{ background: it === "nox" ? "var(--nox)" : "var(--sox)" }}
+                  />
+                  <span>{it === "nox" ? "NOx" : "SOx"}</span>
+                  {active && (
+                    <motion.span
+                      layoutId={`ai-tab-underline-${uid}`}
+                      className={styles.aiTabUnderline}
+                      transition={
+                        skipAnim
+                          ? { duration: 0 }
+                          : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                      }
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* 현재 실측 → 60분 뒤 ML 예상 배너 */}
-      <div className={styles.aiSummaryBanner}>
-        <div className={styles.aiFlowMetric}>
-          <div className={styles.aiStatBlock}>
-            <span className={styles.aiStatLabel} style={{ color: itemColor }}>
-              현재 실측 ({fc.item.toUpperCase()}) · {fc.stage}
-            </span>
-            <span className={styles.aiStatNum}>{formatRatioPct(fc.ratio_pct)}</span>
-          </div>
-
-          <div className={styles.aiArrowBadge}>
-            <span>ML +60분 →</span>
-            {delta !== null && <span>{formatDeltaPp(delta)}</span>}
-          </div>
-
-          <div className={styles.aiStatBlock}>
-            <span className={styles.aiStatLabel}>60분 뒤 ML 예상 비율</span>
-            <span className={styles.aiStatNum} style={{ color: predColor }}>
-              {fc.pred_ratio_60m !== null
-                ? formatRatioPct(fc.pred_ratio_60m)
-                : alreadyRisk
-                  ? "위험 유지"
-                  : "산출 중"}
-            </span>
-          </div>
-        </div>
-
-        <div className={styles.aiGradeHero}>
-          {alreadyRisk ? (
-            <span className={styles.aiGradeHeroPill} data-grade="높음">
-              이미 위험 구간
-            </span>
-          ) : fc.stage === "판단 보류" ? (
-            <span className={styles.aiGradeHeroPill}>{holdReasonLabel(fc.rule)}</span>
-          ) : g ? (
-            <span className={styles.aiGradeHeroPill} data-grade={g}>
-              진입 위험 · {g}
-            </span>
-          ) : (
-            <span className={styles.aiGradeHeroPill}>예측 준비 중</span>
-          )}
-          <span className={styles.cardSub}>법정 위험 기준 90% 도달 예측</span>
-        </div>
-      </div>
-
-      {/* SHAP Top 3 기여도 시각화 */}
-      {fc.shap_top3.length > 0 && (
-        <div className={styles.shapSection}>
-          <div className={styles.shapHead}>
-            <span className={styles.shapHeading}>
-              ML 모델이 이렇게 예측한 핵심 근거 (SHAP Top 3)
-            </span>
-            <span className={styles.shapLegend}>
-              <span style={{ color: "#ff6b57" }}>▲ 위험 쪽 기여</span>
-              <span style={{ color: "var(--accent)" }}>▼ 안전 쪽 기여</span>
-            </span>
-          </div>
-
-          <div className={styles.shapList}>
-            {fc.shap_top3.map((f, idx) => {
-              const dir = f.contribution >= 0 ? "risk" : "safe";
-              const pct = Math.max(
-                16,
-                Math.min(100, Math.round((Math.abs(f.contribution) / maxAbsContrib) * 100)),
-              );
-              return (
-                <div key={f.feature} className={styles.shapCard} data-dir={dir}>
-                  <div className={styles.shapCardTop}>
-                    <div className={styles.shapTitleGroup}>
-                      <span className={styles.shapRank}>#{idx + 1}</span>
-                      <span className={styles.shapFeatureName}>{featureLabel(f.feature)}</span>
-                    </div>
-                    <div className={styles.shapMetricGroup}>
-                      <span className={styles.shapValueText}>
-                        {formatFeatureValue(f.value, f.value_unit)}
-                      </span>
-                      <span className={styles.shapDirTag} data-dir={dir}>
-                        {dir === "risk" ? "▲ 위험 쪽" : "▼ 안전 쪽"}
-                      </span>
-                    </div>
+      {/* 물질 전환 시 높이·슬라이드·숫자·막대가 부드럽게 전환되는 본문 래퍼 */}
+      <motion.div
+        className={styles.aiAnimatedShell}
+        animate={skipAnim ? undefined : { height: contentHeight }}
+        transition={skipAnim ? { duration: 0 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      >
+        <div ref={innerRef} className={styles.aiAnimatedInner}>
+          <AnimatePresence mode={skipAnim ? "sync" : "wait"} initial={false} custom={slideDir}>
+            <motion.div
+              key={`${siteKey}-${fc.item}`}
+              custom={slideDir}
+              className={styles.aiSlideBody}
+              initial={skipAnim ? false : { opacity: 0, x: slideDir * 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={skipAnim ? undefined : { opacity: 0, x: slideDir * -20 }}
+              transition={skipAnim ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {/* 현재 실측 → 60분 뒤 예상 배너 */}
+              <div className={styles.aiSummaryBanner}>
+                <div className={styles.aiFlowMetric}>
+                  <div className={styles.aiStatBlock}>
+                    <span className={styles.aiStatLabel} style={{ color: itemColor }}>
+                      현재 실측 ({fc.item === "nox" ? "NOx" : "SOx"}) · {fc.stage}
+                    </span>
+                    {fc.ratio_pct !== null ? (
+                      <TransitionMetric
+                        value={fc.ratio_pct}
+                        fromValue={fromMetrics.ratio}
+                        decimals={1}
+                        suffix="%"
+                        className={styles.aiStatNum}
+                      />
+                    ) : (
+                      <span className={styles.aiStatNum}>—</span>
+                    )}
                   </div>
-                  <div className={styles.shapBarTrack} aria-hidden="true">
-                    <motion.div
-                      className={styles.shapBarFill}
-                      data-dir={dir}
-                      initial={reduced ? { width: `${pct}%` } : { width: "0%" }}
-                      animate={{ width: `${pct}%` }}
-                      transition={{
-                        duration: reduced ? 0 : 0.65,
-                        delay: reduced ? 0 : idx * 0.08,
-                        ease: [0.16, 1, 0.3, 1],
-                      }}
-                    />
+
+                  <div className={styles.aiArrowBadge}>
+                    <span>+60분 예상 →</span>
+                    {delta !== null && <span>{formatDeltaPp(delta)}</span>}
+                  </div>
+
+                  <div className={styles.aiStatBlock}>
+                    <span className={styles.aiStatLabel}>60분 뒤 예상 비율</span>
+                    {fc.pred_ratio_60m !== null ? (
+                      <TransitionMetric
+                        value={fc.pred_ratio_60m}
+                        fromValue={fromMetrics.pred}
+                        decimals={1}
+                        suffix="%"
+                        className={styles.aiStatNum}
+                        style={{ color: predColor }}
+                      />
+                    ) : (
+                      <span className={styles.aiStatNum} style={{ color: predColor }}>
+                        {alreadyRisk ? "위험 유지" : "산출 중"}
+                      </span>
+                    )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
-      {/* 직전 ML 예측 검증 결과 */}
-      {fc.last_outcome && (
-        <div className={styles.aiOutcomeStrip}>
-          <span>
-            직전 예측 검증:{" "}
-            <strong>{fc.last_outcome.predicted_entry ? "위험 진입 예상" : "진입 안 함"}</strong> →
-            실제 최고 <strong>{formatRatioPct(fc.last_outcome.actual_max_ratio)}</strong>
-          </span>
-          <span
-            className={styles.gradeBadge}
-            data-grade={
-              fc.last_outcome.result === "맞춤"
-                ? "낮음"
-                : fc.last_outcome.result === "놓침"
-                  ? "높음"
-                  : "보통"
-            }
-          >
-            {fc.last_outcome.result}
-          </span>
+                <div className={styles.aiGradeHero}>
+                  {alreadyRisk ? (
+                    <span className={styles.aiGradeHeroPill} data-grade="높음">
+                      이미 위험 구간
+                    </span>
+                  ) : fc.stage === "판단 보류" ? (
+                    <span className={styles.aiGradeHeroPill}>{holdReasonLabel(fc.rule)}</span>
+                  ) : g ? (
+                    <span className={styles.aiGradeHeroPill} data-grade={g}>
+                      <span>진입 위험 · {g}</span>
+                      {probPct !== null && (
+                        <TransitionMetric
+                          value={probPct}
+                          fromValue={fromMetrics.probPct}
+                          decimals={0}
+                          suffix="%"
+                          className={styles.aiGradeProb}
+                        />
+                      )}
+                    </span>
+                  ) : (
+                    <span className={styles.aiGradeHeroPill}>예측 준비 중</span>
+                  )}
+                  <span className={styles.cardSub}>
+                    {probPct !== null
+                      ? `60분 내 위험 구간(90%) 진입 확률 ${probPct}%`
+                      : "법정 위험 기준 90% 도달 예측"}
+                  </span>
+                </div>
+              </div>
+
+              {/* 판단 근거 TOP 3 (한 줄 구성: [▲/▼] [한글 이름] [값] + 가로 막대) */}
+              {fc.shap_top3.length > 0 && (
+                <div className={styles.shapSection}>
+                  <div className={styles.shapHead}>
+                    <span className={styles.shapHeading}>판단 근거 TOP 3</span>
+                    <span className={styles.shapLegend}>
+                      <span className={styles.shapLegendRisk}>▲ 가능성 올림</span>
+                      <span className={styles.shapLegendSafe}>▼ 가능성 내림</span>
+                    </span>
+                  </div>
+
+                  <div className={styles.shapList}>
+                    {fc.shap_top3.slice(0, 3).map((f, idx) => {
+                      const dir = f.contribution >= 0 ? "risk" : "safe";
+                      const pct = Math.max(
+                        12,
+                        Math.min(100, Math.round((Math.abs(f.contribution) / maxAbsContrib) * 100)),
+                      );
+                      const label = getFeatureLabel(f.feature);
+                      const valText = formatFactorValue(f.feature, f.value, f.value_unit);
+                      return (
+                        <div
+                          key={`${f.feature}-${idx}`}
+                          className={styles.factorRow}
+                          data-dir={dir}
+                        >
+                          <div className={styles.factorMeta}>
+                            <span
+                              className={styles.factorArrow}
+                              data-dir={dir}
+                              aria-label={dir === "risk" ? "가능성 올림" : "가능성 내림"}
+                            >
+                              {dir === "risk" ? "▲" : "▼"}
+                            </span>
+                            <span className={styles.factorName}>{label}</span>
+                            {valText && <strong className={styles.factorVal}>{valText}</strong>}
+                          </div>
+
+                          <div className={styles.factorBarTrack} aria-hidden="true">
+                            <motion.div
+                              className={styles.factorBarFill}
+                              data-dir={dir}
+                              initial={skipAnim ? { width: `${pct}%` } : { width: "0%" }}
+                              animate={{ width: `${pct}%` }}
+                              transition={{
+                                duration: skipAnim ? 0 : 0.42,
+                                delay: skipAnim ? 0 : idx * 0.06,
+                                ease: [0.16, 1, 0.3, 1],
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 직전 예측 검증 결과 */}
+              {fc.last_outcome && (
+                <div className={styles.aiOutcomeStrip}>
+                  <span>
+                    직전 예측 검증:{" "}
+                    <strong>
+                      {fc.last_outcome.predicted_entry ? "위험 진입 예상" : "진입 안 함"}
+                    </strong>{" "}
+                    → 실제 최고 <strong>{formatRatioPct(fc.last_outcome.actual_max_ratio)}</strong>
+                  </span>
+                  <span
+                    className={styles.gradeBadge}
+                    data-grade={
+                      fc.last_outcome.result === "맞춤"
+                        ? "낮음"
+                        : fc.last_outcome.result === "놓침"
+                          ? "높음"
+                          : "보통"
+                    }
+                  >
+                    {fc.last_outcome.result}
+                  </span>
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
-      )}
+      </motion.div>
     </section>
   );
 }

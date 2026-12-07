@@ -27,6 +27,9 @@ import { MAP_MODES, readMapMode, writeMapMode, type MapMode } from "../../map/na
 import SmokeWallView from "../../smoke/SmokeWallView";
 import { useSelection } from "../../state/selection";
 import { useTheme } from "../../theme/theme";
+import CoachTour from "../../tour/CoachTour";
+import FirstVisitBanner from "../../tour/FirstVisitBanner";
+import { hasSeenTourPrompt, markTourPromptSeen } from "../../tour/tourLogic";
 import { userDisplayName, userInitial } from "../freshness";
 import { AlertIcon, CloseIcon, SearchIcon, StarIcon } from "../icons";
 import type { Notice } from "../notices";
@@ -264,10 +267,13 @@ export default function BentoDashboard({
   const [tickNow, setTickNow] = useState(() => Date.now());
   const [detailSourcePrefix, setDetailSourcePrefix] = useState<string>("site-row");
   const [agentPrefill, setAgentPrefill] = useState<AgentPrefill | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [showFirstVisit, setShowFirstVisit] = useState(() => !hasSeenTourPrompt());
 
   const profileRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const prefillSeqRef = useRef<number>(0);
+  const tourReturnNavRef = useRef<BentoNavKey>("overview");
 
   const selectedSiteId = useSelection((s) => s.selectedSiteId);
   const selectedStackCode = useSelection((s) => s.selectedStackCode);
@@ -285,9 +291,31 @@ export default function BentoDashboard({
     return () => window.clearInterval(id);
   }, [freshnessNowMs]);
 
+  const startTour = () => {
+    tourReturnNavRef.current = nav;
+    markTourPromptSeen();
+    setShowFirstVisit(false);
+    setProfileOpen(false);
+    setSearchOpen(false);
+    clearSelection();
+    onAgentOpenChange(false);
+    setTourOpen(true);
+  };
+
+  const closeTour = () => {
+    setTourOpen(false);
+    setNav(tourReturnNavRef.current);
+  };
+
+  const dismissFirstVisit = () => {
+    markTourPromptSeen();
+    setShowFirstVisit(false);
+  };
+
   // Ctrl+K 검색 및 Esc 닫기
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (tourOpen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen(true);
@@ -301,7 +329,7 @@ export default function BentoDashboard({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searchOpen, profileOpen, selectedSiteId, agentOpen, clearSelection]);
+  }, [tourOpen, searchOpen, profileOpen, selectedSiteId, agentOpen, clearSelection]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -695,7 +723,7 @@ export default function BentoDashboard({
             <span className={styles.logoWord}>굴뚝 통합관제</span>
           </button>
 
-          <nav className={styles.navPillGroup} aria-label="주 메뉴">
+          <nav className={styles.navPillGroup} data-tour="main-nav" aria-label="주 메뉴">
             {NAV_ITEMS.map((item) => {
               const active = nav === item.key;
               return (
@@ -736,6 +764,7 @@ export default function BentoDashboard({
             <button
               type="button"
               className={styles.mobileAiBtn}
+              data-tour="mobile-agent-btn"
               aria-label="AI에게 묻기"
               onClick={() => onAgentOpenChange(true)}
             >
@@ -746,6 +775,7 @@ export default function BentoDashboard({
             <button
               type="button"
               className={styles.circleBtn}
+              data-tour="top-search"
               aria-label="전국 사업장 검색 (Ctrl+K)"
               title="전국 사업장 검색 (Ctrl+K)"
               onClick={() => setSearchOpen(true)}
@@ -768,6 +798,7 @@ export default function BentoDashboard({
               <button
                 type="button"
                 className={styles.profilePill}
+                data-tour="profile-menu"
                 aria-label={`사용자 메뉴 (${displayName}님)`}
                 aria-expanded={profileOpen}
                 onClick={() => setProfileOpen((v) => !v)}
@@ -843,6 +874,21 @@ export default function BentoDashboard({
                     <span aria-hidden="true">→</span>
                   </button>
 
+                  <button
+                    type="button"
+                    className={styles.profileActionBtn}
+                    onClick={startTour}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+                      </svg>
+                      <span>튜토리얼 보기</span>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+
                   <div className={styles.profileDivider} />
 
                   <button
@@ -909,7 +955,7 @@ export default function BentoDashboard({
                             </span>
                             <div className={styles.totalNumberRow}>
                               <span className={styles.bigHeroNum}>
-                                <AnimatedNumber value={riskDelta?.current ?? 0} />
+                                <AnimatedNumber value={riskDelta?.current ?? 0} fromZero delay={0.08} duration={0.9} />
                                 <span className={styles.bigHeroUnit}>곳</span>
                               </span>
                               {riskDelta && (
@@ -922,7 +968,7 @@ export default function BentoDashboard({
                           </div>
 
                           <div className={styles.stageGrid4} role="region" aria-label="단계별 굴뚝 수">
-                            {ALERT_LEVELS.map((lv) => {
+                            {ALERT_LEVELS.map((lv, idx) => {
                               const count = latestCounts ? latestCounts[lv.key as keyof typeof latestCounts] : 0;
                               const active = statusFilter.includes(lv.key);
                               return (
@@ -940,7 +986,7 @@ export default function BentoDashboard({
                                     <span className={styles.stageTileMin}>≥{lv.min}%</span>
                                   </div>
                                   <div className={styles.stageTileNum}>
-                                    <AnimatedNumber value={count} />
+                                    <AnimatedNumber value={count} fromZero delay={0.14 + idx * 0.08} duration={0.85} />
                                   </div>
                                 </button>
                               );
@@ -1059,7 +1105,7 @@ export default function BentoDashboard({
                     </motion.section>
 
                     {/* Row 2: 즐겨찾기한 굴뚝 가로 줄 (4개 페이지네이션 + 모바일 전체 가로 스와이프) */}
-                    <motion.section className={styles.watchlistBar} {...cardMotion(1)} aria-label="즐겨찾기한 굴뚝">
+                    <motion.section className={styles.watchlistBar} data-tour="overview-site-select" {...cardMotion(1)} aria-label="즐겨찾기한 굴뚝">
                       <div className={styles.watchHeadMobileRow}>
                         <span className={styles.watchHeading}>
                           <span className={styles.watchStarGold} aria-hidden="true">
@@ -1230,7 +1276,7 @@ export default function BentoDashboard({
                     {/* Row 3: 하단 4열 벤토 (지도 크게 + 우선 확인 상위 5곳 + 60분 진입 게이지 + AI 브리핑) */}
                     <div className={styles.bottomRow}>
                       {/* 3-1. 지도 (크게) */}
-                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(2)} aria-label="전국 관제 지도">
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} data-tour="overview-map" {...cardMotion(2)} aria-label="전국 관제 지도">
                         <div className={styles.cardHead}>
                           <div>
                             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -1267,7 +1313,7 @@ export default function BentoDashboard({
                       </motion.section>
 
                       {/* 3-2. 우선 확인 상위 5곳 */}
-                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(3)} aria-label="우선 확인 상위 5곳">
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} data-tour="overview-top5" {...cardMotion(3)} aria-label="우선 확인 상위 5곳">
                         <div className={styles.cardHead}>
                           <div>
                             <h2 className={styles.cardTitle}>우선 확인 상위 5곳</h2>
@@ -1334,7 +1380,7 @@ export default function BentoDashboard({
                       </motion.section>
 
                       {/* 3-3. 60분 안 진입 예상 굴뚝 수 (Risk Score 게이지) */}
-                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(4)} aria-label="60분 안 진입 예상 굴뚝 수">
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} data-tour="overview-imminent" {...cardMotion(4)} aria-label="60분 안 진입 예상 굴뚝 수">
                         <div className={styles.cardHead}>
                           <div>
                             <h2 className={styles.cardTitle}>60분 진입 예상</h2>
@@ -1367,7 +1413,7 @@ export default function BentoDashboard({
                       </motion.section>
 
                       {/* 3-4. AI 브리핑 (Industry Insights 대응) */}
-                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} {...cardMotion(5)} aria-label="AI 브리핑">
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} data-tour="overview-briefing" {...cardMotion(5)} aria-label="AI 브리핑">
                         <div className={styles.cardHead}>
                           <h2 className={styles.cardTitle}>AI 브리핑</h2>
                           <button
@@ -1409,7 +1455,7 @@ export default function BentoDashboard({
 
                 {/* ═══════ 2. 지도 페이지 ═══════ */}
                 {nav === "map" && (
-                  <div className={`${styles.bentoCard} ${styles.fullMapCard}`}>
+                  <div className={`${styles.bentoCard} ${styles.fullMapCard}`} data-tour="map-view">
                     <div className={styles.cardHead}>
                       <div>
                         <h1 className={styles.heroTitle}>전국 굴뚝 관제 지도</h1>
@@ -1458,7 +1504,7 @@ export default function BentoDashboard({
 
                 {/* ═══════ 3. 경고 목록 페이지 ═══════ */}
                 {nav === "alerts" && (
-                  <div className={`${styles.bentoCard} ${styles.alertsPageGrid}`}>
+                  <div className={`${styles.bentoCard} ${styles.alertsPageGrid}`} data-tour="alerts-view">
                     <div className={styles.filterToolbar}>
                       <div>
                         <h1 className={styles.heroTitle}>경고 목록 ({filteredAlertPageRows.length}곳)</h1>
@@ -1700,7 +1746,7 @@ export default function BentoDashboard({
 
                 {/* ═══════ 4. 추세 분석 페이지 ═══════ */}
                 {nav === "trends" && trendState && (
-                  <div className={styles.trendsLayout}>
+                  <div className={styles.trendsLayout} data-tour="trends-view">
                     <section className={styles.bentoCard} aria-label="사업장 선택">
                       <div className={styles.cardHead}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1744,7 +1790,7 @@ export default function BentoDashboard({
                         <div>
                           <h1 className={styles.heroTitle}>{trendState.site.name} 추세 분석</h1>
                           <span className={styles.cardSub}>
-                            NOx(#4C9AFF) · SOx(#B48CFF) 고정색 · 30분 주기 실측 + ML 1시간 예측
+                            30분 주기 실측 추세 · 1시간 뒤 예측
                           </span>
                         </div>
                         <div className={styles.stackChipBar}>
@@ -1820,7 +1866,7 @@ export default function BentoDashboard({
 
                 {/* ═══════ 5. CCTV (영상 연기 탐지) 페이지 ═══════ */}
                 {nav === "cctv" && (
-                  <div className={styles.bentoCard} style={{ flex: 1, padding: 0, overflow: "hidden", minHeight: 540 }}>
+                  <div className={styles.bentoCard} data-tour="cctv-view" style={{ flex: 1, padding: 0, overflow: "hidden", minHeight: 540 }}>
                     <SmokeWallView />
                   </div>
                 )}
@@ -2032,6 +2078,21 @@ export default function BentoDashboard({
           drawerOpen={Boolean(selectedSite)}
           siteContext={agentContext}
           prefill={agentPrefill}
+        />
+
+        {/* ── 첫 방문 사용자 1회 튜토리얼 안내 배너 ── */}
+        <FirstVisitBanner
+          visible={Boolean(ready) && showFirstVisit && !tourOpen && !selectedSite && !searchOpen && !agentOpen}
+          onStart={startTour}
+          onDismiss={dismissFirstVisit}
+        />
+
+        {/* ── 코치마크 튜토리얼 오버레이 ── */}
+        <CoachTour
+          open={tourOpen}
+          currentNav={nav}
+          onNavigate={setNav}
+          onClose={closeTour}
         />
       </div>
     </LayoutGroup>

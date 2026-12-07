@@ -1,0 +1,630 @@
+/* 코치마크 튜토리얼 오버레이 · 스포트라이트 · 말풍선 · 첫 방문 안내 */
+
+.tourRoot {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  pointer-events: none;
+}
+
+/* 튜토리얼 중 배경(어두운 영역 포함) 클릭 차단 레이어 */
+.clickShield {
+  position: fixed;
+  inset: 0;
+  z-index: 1201;
+  pointer-events: auto;
+  background: transparent;
+}
+
+/* 중앙 카드(환영/완료)일 때의 70% 어두운 배경 */
+.backdropDim {
+  position: fixed;
+  inset: 0;
+  z-index: 1202;
+  background: rgba(5, 8, 13, 0.72);
+  pointer-events: none;
+  transition: opacity 260ms ease;
+}
+
+/* 스포트라이트 컷아웃: 큰 box-shadow로 바깥만 70% 어둡게 덮고 안쪽은 밝게 뚫는다 */
+.spotlight {
+  position: fixed;
+  z-index: 1202;
+  border-radius: 16px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 9999px rgba(5, 8, 13, 0.72),
+    0 0 0 2px var(--accent, #3fbf93),
+    0 0 22px 2px rgba(63, 191, 147, 0.45);
+  transition:
+    top 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+  animation: tourSpotPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes tourSpotPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 9999px rgba(5, 8, 13, 0.72),
+      0 0 0 2px var(--accent, #3fbf93),
+      0 0 18px 1px rgba(63, 191, 147, 0.38);
+  }
+  50% {
+    box-shadow:
+      0 0 0 9999px rgba(5, 8, 13, 0.72),
+      0 0 0 2.5px var(--accent, #3fbf93),
+      0 0 30px 4px rgba(63, 191, 147, 0.62);
+  }
+}
+
+/* 말풍선 카드 */
+.popover {
+  position: fixed;
+  z-index: 1205;
+  width: min(550px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  border-radius: 26px;
+  border: 1px solid var(--border-pill, rgba(255, 255, 255, 0.18));
+  background: var(--panel-solid, #141820);
+  color: var(--text, #eef2f7);
+  box-shadow:
+    0 32px 72px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(63, 191, 147, 0.32);
+  padding: 30px 32px 24px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transition:
+    top 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: tourCardFade 240ms ease-out;
+  outline: none;
+}
+
+@keyframes tourCardFade {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.popoverCenter {
+  width: min(620px, calc(100vw - 32px));
+}
+
+/* 대상을 가리키는 방향 화살표 */
+.arrow {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  background: var(--panel-solid, #141820);
+  border: 1px solid var(--border-pill, rgba(255, 255, 255, 0.18));
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.arrow[data-placement="bottom"] {
+  top: -9px;
+  border-right: none;
+  border-bottom: none;
+  margin-left: -8px;
+}
+
+.arrow[data-placement="top"] {
+  bottom: -9px;
+  border-left: none;
+  border-top: none;
+  margin-left: -8px;
+}
+
+.arrow[data-placement="right"] {
+  left: -9px;
+  border-right: none;
+  border-top: none;
+  margin-top: -8px;
+}
+
+.arrow[data-placement="left"] {
+  right: -9px;
+  border-left: none;
+  border-bottom: none;
+  margin-top: -8px;
+}
+
+.headRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.stepBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--accent, #3fbf93);
+  margin-bottom: 6px;
+}
+
+.title {
+  margin: 0;
+  font-size: 24.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text, #eef2f7);
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.skipBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  background: transparent;
+  color: var(--text-2, #9aa6b8);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.skipBtn:hover {
+  background: var(--panel-hover, rgba(255, 255, 255, 0.06));
+  color: var(--text, #eef2f7);
+  border-color: var(--border-pill, rgba(255, 255, 255, 0.24));
+}
+
+.skipBtn:focus-visible {
+  outline: 2px solid var(--accent, #3fbf93);
+  outline-offset: 2px;
+}
+
+.description {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.68;
+  color: var(--text, #eef2f7);
+  opacity: 0.9;
+  word-break: keep-all;
+}
+
+.capBox {
+  border-radius: 18px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.11));
+  background: var(--panel-elevated, rgba(255, 255, 255, 0.05));
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.capHeading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text, #eef2f7);
+}
+
+.capList {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text-2, #c4cddb);
+  word-break: keep-all;
+}
+
+.capList li::marker {
+  color: var(--accent, #3fbf93);
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-pill, rgba(255, 255, 255, 0.22));
+  transition: width 220ms ease, background-color 220ms ease;
+}
+
+.dotActive {
+  width: 24px;
+  background: var(--accent, #3fbf93);
+}
+
+.dotDone {
+  background: color-mix(in srgb, var(--accent, #3fbf93) 48%, transparent);
+}
+
+/* 모바일 전용 가로 진행 막대(데스크톱에서는 점 표시 사용) */
+.mobileProgressTrack {
+  display: none;
+}
+
+.mobileProgressFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #3fbf93);
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.navBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.prevBtn {
+  padding: 11px 22px;
+  border-radius: 13px;
+  border: 1px solid var(--border-pill, rgba(255, 255, 255, 0.16));
+  background: transparent;
+  color: var(--text, #eef2f7);
+  font-family: inherit;
+  font-size: 16.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.prevBtn:hover:not(:disabled) {
+  background: var(--panel-hover, rgba(255, 255, 255, 0.06));
+  border-color: var(--accent, #3fbf93);
+}
+
+.prevBtn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.prevBtn:focus-visible {
+  outline: 2px solid var(--accent, #3fbf93);
+  outline-offset: 2px;
+}
+
+.nextBtn {
+  padding: 11px 24px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  background: var(--accent, #3fbf93);
+  color: #07130f;
+  font-family: inherit;
+  font-size: 16.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 140ms ease, transform 140ms ease;
+}
+
+.nextBtn:hover {
+  filter: brightness(1.07);
+}
+
+.nextBtn:active {
+  transform: scale(0.98);
+}
+
+.nextBtn:focus-visible {
+  outline: 2px solid var(--text, #eef2f7);
+  outline-offset: 2px;
+}
+
+.kbdHintRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--text-3, #7e8a9c);
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  padding-top: 12px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── 첫 방문 사용자 1회 안내 배너 ── */
+.firstVisitWrap {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  z-index: 950;
+  max-width: min(520px, calc(100vw - 32px));
+  pointer-events: auto;
+  animation: tourBannerIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tourBannerIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.firstVisitCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent, #3fbf93) 42%, var(--border-pill, rgba(255, 255, 255, 0.16)));
+  background: var(--panel-solid, #141820);
+  color: var(--text, #eef2f7);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.5);
+}
+
+.firstVisitText {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text, #eef2f7);
+  word-break: keep-all;
+}
+
+.firstVisitIcon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent, #3fbf93) 18%, transparent);
+  color: var(--accent, #3fbf93);
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.firstVisitActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.firstVisitStart {
+  padding: 10px 18px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--accent, #3fbf93);
+  color: #07130f;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.firstVisitStart:hover {
+  filter: brightness(1.07);
+}
+
+.firstVisitLater {
+  padding: 10px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--border-pill, rgba(255, 255, 255, 0.16));
+  background: transparent;
+  color: var(--text-2, #9aa6b8);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.firstVisitLater:hover {
+  color: var(--text, #eef2f7);
+  background: var(--panel-hover, rgba(255, 255, 255, 0.06));
+}
+
+/* ── 모바일(≤760px): 스포트라이트 위치에 맞춰 상단·하단·중앙 자동 도킹 + 풀폭 버튼 ── */
+@media (max-width: 760px) {
+  .popover {
+    position: fixed;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    max-height: 52dvh;
+    overflow-y: auto;
+    border-radius: 22px;
+    padding: 18px 18px 16px;
+    gap: 12px;
+    box-shadow:
+      0 20px 48px rgba(0, 0, 0, 0.65),
+      0 0 0 1px rgba(63, 191, 147, 0.34);
+  }
+  /* 기본(대상이 화면 상단·중단에 있을 때): 하단 시트 */
+  .popover[data-mobile-dock="bottom"] {
+    top: auto !important;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  /* 대상이 화면 하단(모바일 하단 탭바 등)에 있을 때: 상단 시트로 피해 대상을 가리지 않음 */
+  .popover[data-mobile-dock="top"] {
+    top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
+    max-height: 58dvh;
+  }
+  /* 환영·완료 중앙 카드 */
+  .popover[data-mobile-dock="center"] {
+    top: 50% !important;
+    bottom: auto !important;
+    transform: translateY(-50%);
+    max-height: 82dvh;
+    animation: tourCardFadeMobileCenter 220ms ease-out;
+  }
+  .stepBadge {
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  .title {
+    font-size: 19px;
+    line-height: 1.32;
+  }
+  .skipBtn {
+    padding: 6px 12px;
+    font-size: 13.5px;
+  }
+  .description {
+    font-size: 14.5px;
+    line-height: 1.56;
+  }
+  .capBox {
+    padding: 12px 14px;
+    border-radius: 14px;
+    gap: 6px;
+  }
+  .capHeading {
+    font-size: 14px;
+  }
+  .capList {
+    font-size: 14px;
+    line-height: 1.48;
+    gap: 5px;
+    padding-left: 18px;
+  }
+  /* 모바일 푸터: 상단 진행 막대 + 하단 풀폭 2열 터치 버튼(오른쪽 잘림 완전 해소) */
+  .footerRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-top: 4px;
+  }
+  .dots {
+    display: none;
+  }
+  .mobileProgressTrack {
+    display: block;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--border-pill, rgba(255, 255, 255, 0.16));
+    overflow: hidden;
+  }
+  .navBtns {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 10px;
+    width: 100%;
+  }
+  .prevBtn,
+  .nextBtn {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 15px;
+    text-align: center;
+  }
+  .arrow {
+    display: none;
+  }
+  .kbdHintRow {
+    display: none;
+  }
+  .firstVisitWrap {
+    left: 12px;
+    right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+  }
+  .firstVisitCard {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 15px 16px;
+    gap: 12px;
+  }
+  .firstVisitText {
+    font-size: 15px;
+  }
+  .firstVisitActions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .firstVisitStart,
+  .firstVisitLater {
+    width: 100%;
+    min-height: 42px;
+    font-size: 14.5px;
+  }
+}
+
+@keyframes tourCardFadeMobileCenter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-50% + 8px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%);
+  }
+}
+
+/* 동작 줄이기 환경 및 화면 애니메이션 꺼짐 시 즉시 전환 */
+@media (prefers-reduced-motion: reduce) {
+  .spotlight,
+  .popover,
+  .backdropDim,
+  .firstVisitWrap {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+:global([data-effects="off"]) .spotlight,
+:global([data-effects="off"]) .popover,
+:global([data-effects="off"]) .backdropDim,
+:global([data-effects="off"]) .firstVisitWrap {
+  animation: none !important;
+  transition: none !important;
+}

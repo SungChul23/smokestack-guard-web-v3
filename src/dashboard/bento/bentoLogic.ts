@@ -364,3 +364,46 @@ export function buildBriefingData(
     ],
   };
 }
+
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** 반원 게이지(왼쪽 0 → 위쪽 0.5 → 오른쪽 1) 위의 좌표와 바늘 각도를 계산한다 */
+export function gaugeArcPoint(
+  cx: number,
+  cy: number,
+  r: number,
+  ratio: number,
+): { x: number; y: number; angleRad: number } {
+  const clamped = clamp01(ratio);
+  const angleRad = Math.PI * (1 - clamped);
+  return {
+    x: cx + r * Math.cos(angleRad),
+    y: cy - r * Math.sin(angleRad),
+    angleRad,
+  };
+}
+
+/**
+ * 자동차 RPM 계기판 시동 세리머니 곡선:
+ * 0 → 끝(1.0)까지 힘차게 훑고(0~0.44), 최고점에서 잠깐 멈춘 뒤(0.44~0.54), 실제 목표 비율(targetRatio)로 부드럽게 안착(0.54~1.0)한다.
+ */
+export function computeRpmSweepRatio(targetRatio: number, progress: number): number {
+  const target = clamp01(targetRatio);
+  const t = clamp01(progress);
+  const REV_END = 0.44;
+  const HOLD_END = 0.5;
+
+  if (t <= REV_END) {
+    const u = t / REV_END;
+    // 부드러운 가속 후 끝점(1.0)에 깔끔하게 닿는 ease-in-out
+    return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  }
+  if (t <= HOLD_END) {
+    return 1;
+  }
+  const u = (t - HOLD_END) / (1 - HOLD_END);
+  // 최고점(1.0)에서 목표 지점(target)으로 매끄럽게 복귀하는 ease-out cubic
+  const eased = 1 - Math.pow(1 - u, 3);
+  return 1 - (1 - target) * eased;
+}
+
