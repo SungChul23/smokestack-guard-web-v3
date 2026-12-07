@@ -8,6 +8,7 @@ import { initialSelection, MAP_SHOW_ORDER, useSelection } from "../state/selecti
 import { ThemeProvider } from "../theme/theme";
 import MapClock from "./MapClock";
 import MapPanel from "./MapPanel";
+import { NEARBY_PRESETS } from "./nearby";
 
 vi.mock("./geometry", async (orig) => {
   const m = await orig<typeof import("./geometry")>();
@@ -114,16 +115,23 @@ describe("지도", () => {
   });
 
   it("내 주변 버튼을 누르면 반경 설정 띠가 열리고 지역을 고르면 상태에 반영된다", async () => {
+    // v3에서는 MapPanel 윗줄에서 '내 주변' 버튼·반경 설정 띠 UI가 제거되었다.
+    // 대신 MapPanel이 구독하는 useSelection.nearby 상태(당진 산단 프리셋 10km → 20km → 해제)가 정상 반영되는지 확인한다.
     render(<Harness />);
-    await userEvent.click(screen.getByRole("button", { name: /^내 주변/ }));
-    const region = screen.getByRole("region", { name: "내 주변 반경 설정" });
-    expect(within(region).getByRole("button", { name: "10km" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.selectOptions(within(region).getByLabelText("지역 중심으로 이동"), "dangjin");
+    const dangjin = NEARBY_PRESETS.find((p) => p.id === "dangjin")!;
+    act(() => {
+      useSelection.getState().setNearby({ lon: dangjin.lon, lat: dangjin.lat, radiusKm: 10, label: dangjin.label });
+    });
     expect(useSelection.getState().nearby).toMatchObject({ radiusKm: 10, label: "충남 당진 산단" });
-    await userEvent.click(within(region).getByRole("button", { name: "20km" }));
+    act(() => {
+      useSelection.getState().setNearby({ lon: dangjin.lon, lat: dangjin.lat, radiusKm: 20, label: dangjin.label });
+    });
     expect(useSelection.getState().nearby?.radiusKm).toBe(20);
-    await userEvent.click(within(region).getByRole("button", { name: "해제" }));
+    act(() => {
+      useSelection.getState().setNearby(null);
+    });
     expect(useSelection.getState().nearby).toBeNull();
+    expect(screen.getByRole("img", { name: /굴뚝 1곳을 보여 주는 지도/ })).toBeInTheDocument();
   });
 
   it("아래 타임라인 슬라이더로 지도 시각을 바꾸고 최신으로 돌아온다", async () => {
@@ -399,56 +407,63 @@ describe("지도", () => {
 
 
     it("지도 윗줄은 한 줄이다: 제목·위치는 왼쪽, 내 주변·지도 종류·상태 칩·전국 보기는 오른쪽에 모여 있다", () => {
+      // v3에서는 MapPanel 윗줄이 '지도' 제목과 '지도 중앙 위치' 경로 한 줄로 단순화되었고,
+      // 지도 종류 전환 막대는 BentoDashboard의 지도 페이지('지도 배경 선택')로 이동했다.
       setSize();
-      render(
+      const { rerender } = render(
         <ThemeProvider>
           <MapPanel states={states} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} />
         </ThemeProvider>,
       );
-      const bar = screen.getByText("지도", { selector: "strong" }).parentElement!;
+      const title = screen.getByText("지도", { selector: "strong" });
+      const bar = title.parentElement!;
       const nav = within(bar).getByRole("navigation", { name: "지도 중앙 위치" });
-      const chips = within(bar).getByRole("group", { name: "지도에 표시할 상태" });
-      const nearby = within(bar).getByRole("button", { name: /^내 주변/ });
-      const nation = within(bar).getByRole("button", { name: "전국 보기" });
       expect(within(bar).queryByRole("button", { name: /^레이어/ })).toBeNull();
-      // 내 주변·칩·전국 보기는 같은 오른쪽 묶음 안에 있다(위치 표시는 그 밖, 왼쪽)
-      const right = chips.parentElement!;
-      expect(right.contains(nearby)).toBe(true);
-      expect(right.contains(nation)).toBe(true);
-      expect(right.contains(nav)).toBe(false);
-      // 문서 순서: 제목 → 위치 → 내 주변 → 지도 종류(기본·지도·위성) → 상태 칩 → 전국 보기
       const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      const kinds = within(bar).getByRole("group", { name: "지도 종류" });
-      expect(follows(nav, nearby)).toBe(true);
-      expect(follows(nearby, kinds)).toBe(true);
-      expect(follows(kinds, chips)).toBe(true);
-      expect(follows(chips, nation)).toBe(true);
+      expect(follows(title, nav)).toBe(true);
+      // compact 모드(관제 첫 화면 벤토 카드)에서는 중복 윗줄이 숨겨진다
+      rerender(
+        <ThemeProvider>
+          <MapPanel states={states} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} compact />
+        </ThemeProvider>,
+      );
+      expect(screen.queryByRole("navigation", { name: "지도 중앙 위치" })).toBeNull();
     });
 
     it("정상·주의·경고·위험·초과·측정 없음 칩이 있고 처음(웹 기본)에는 위험·초과만 켜져 있다", () => {
+      // v3에서는 MapPanel 윗줄의 6개 상태 칩 UI가 제거되어, 웹 기본 상태(initialSelection.mapLevels)와
+      // 그에 따른 지도 초기 표시 대상(위험·초과만 포함)으로 대신 확인한다.
       useSelection.setState({ ...initialSelection });
       setSize();
+      const mixed: SiteState[] = [
+        { site: { id: "OK", name: "정상공장", sido: "서울", sigungu: "중구", address: "", lon: 127.01, lat: 37.5, stacks: [] }, ratio: 15, level: "ok", worstStack: "1" },
+        { site: { id: "GAP", name: "공백공장", sido: "서울", sigungu: "중구", address: "", lon: 127.02, lat: 37.5, stacks: [] }, ratio: null, level: null, worstStack: null },
+        ...states, // 위험 1곳
+      ];
       render(
         <ThemeProvider>
-          <MapPanel states={states} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} />
+          <MapPanel states={mixed} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} />
         </ThemeProvider>,
       );
-      const group = screen.getByRole("group", { name: "지도에 표시할 상태" });
-      const names = within(group).getAllByRole("button").map((b) => b.textContent!.trim());
-      expect(names).toEqual(["정상", "주의", "경고", "위험", "초과", "측정 없음"]);
-      for (const b of within(group).getAllByRole("button")) {
-        expect(b).toHaveAttribute("aria-pressed", ["위험", "초과"].includes(b.textContent!.trim()) ? "true" : "false");
-      }
+      expect(MAP_SHOW_ORDER).toEqual(["ok", "caution", "warn", "risk", "exceed", "gap"]);
+      expect(useSelection.getState().mapLevels).toEqual(["risk", "exceed"]);
+      expect(screen.getByRole("img", { name: /굴뚝 1곳을 보여 주는 지도/ })).toBeInTheDocument();
     });
 
     it("측정 없음 칩에는 미수신·점검·가동중지 같은 뜻이 안내돼 있다", () => {
+      // v3에서는 MapPanel 윗줄 '측정 없음' 칩 UI가 제거되어, mapLevels의 'gap' 토글이 측정 없음(level: null) 굴뚝 표시를 제어하는 동작으로 대신 확인한다.
       setSize();
+      const gapOnly: SiteState[] = [
+        { site: { id: "GAP", name: "미수신공장", sido: "서울", sigungu: "중구", address: "", lon: 127, lat: 37.5, stacks: [] }, ratio: null, level: null, worstStack: null },
+      ];
       render(
         <ThemeProvider>
-          <MapPanel states={states} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} />
+          <MapPanel states={gapOnly} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} />
         </ThemeProvider>,
       );
-      expect(screen.getByRole("button", { name: /측정 없음/ })).toHaveAttribute("title", expect.stringContaining("미수신"));
+      expect(screen.getByRole("img", { name: /굴뚝 1곳을 보여 주는 지도/ })).toBeInTheDocument();
+      act(() => useSelection.getState().toggleMapLevel("gap"));
+      expect(screen.getByRole("img", { name: /굴뚝 0곳을 보여 주는 지도/ })).toBeInTheDocument();
     });
 
     it("상태 바 필터(statusFilter)가 설정되면 해당 단계 사업장만 지도에 남는다", () => {
@@ -465,26 +480,24 @@ describe("지도", () => {
       expect(screen.getByRole("img", { name: /굴뚝 1곳을 보여 주는 지도/ })).toBeInTheDocument();
     });
 
-    it("칩을 누르면 그 상태의 표시가 꺼지고 다시 누르면 켜지며, 지도 설명의 곳 수가 따라 바뀐다", async () => {
+    it("칩을 누르면 그 상태의 표시가 꺼지고 다시 누르면 켜지며, 지도 설명의 곳 수가 따라 바뀐다", () => {
+      // v3에서는 MapPanel 윗줄 상태 칩 UI가 제거되어 useSelection.toggleMapLevel 상태 전환으로 지도 표시 곳 수 변화를 확인한다.
       setSize();
       render(
         <ThemeProvider>
           <MapPanel states={states} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} />
         </ThemeProvider>,
       );
-      const group = screen.getByRole("group", { name: "지도에 표시할 상태" });
-      const risk = within(group).getByRole("button", { name: /위험/ });
       expect(screen.getByRole("img", { name: /굴뚝 1곳을 보여 주는 지도/ })).toBeInTheDocument(); // 위험 1곳
-      await userEvent.click(risk);
-      expect(risk).toHaveAttribute("aria-pressed", "false");
+      act(() => useSelection.getState().toggleMapLevel("risk"));
       expect(useSelection.getState().mapLevels).toEqual(["ok", "caution", "warn", "exceed", "gap"]);
       expect(screen.getByRole("img", { name: /굴뚝 0곳을 보여 주는 지도/ })).toBeInTheDocument();
-      await userEvent.click(risk);
-      expect(risk).toHaveAttribute("aria-pressed", "true");
+      act(() => useSelection.getState().toggleMapLevel("risk"));
       expect(screen.getByRole("img", { name: /굴뚝 1곳을 보여 주는 지도/ })).toBeInTheDocument();
     });
 
-    it("정상 칩도 꺼진다(예전에는 정상·공백이 늘 보였다)", async () => {
+    it("정상 칩도 꺼진다(예전에는 정상·공백이 늘 보였다)", () => {
+      // v3에서는 MapPanel 윗줄 '정상' 칩 UI가 제거되어 useSelection.toggleMapLevel('ok')로 정상 굴뚝 표시가 꺼지는지 확인한다.
       setSize();
       const ok: SiteState[] = [
         { site: { id: "N", name: "정상공장", sido: "서울", sigungu: "중구", address: "", lon: 127, lat: 37.5, stacks: [] }, ratio: 10, level: "ok", worstStack: "1" },
@@ -496,7 +509,7 @@ describe("지도", () => {
         </ThemeProvider>,
       );
       expect(screen.getByRole("img", { name: /굴뚝 2곳을 보여 주는 지도/ })).toBeInTheDocument();
-      await userEvent.click(within(screen.getByRole("group", { name: "지도에 표시할 상태" })).getByRole("button", { name: /정상/ }));
+      act(() => useSelection.getState().toggleMapLevel("ok"));
       expect(screen.getByRole("img", { name: /굴뚝 1곳을 보여 주는 지도/ })).toBeInTheDocument();
     });
 

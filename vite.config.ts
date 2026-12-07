@@ -6,10 +6,16 @@ import devData from "./dev-data-plugin.mjs";
 // 빌드 결과물 이름에 해시가 붙는다(Vite 기본) → CloudFront에서 1년 캐시, index.html만 no-cache
 export default defineConfig({
   plugins: [react(), devData()],
+  optimizeDeps: {
+    entries: ["index.html"],
+  },
   server: {
     port: 3000,
     host: "0.0.0.0",
     allowedHosts: true,
+    watch: {
+      ignored: ["**/reference/**"],
+    },
     hmr: (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.DISABLE_HMR !== "true",
   },
   test: {

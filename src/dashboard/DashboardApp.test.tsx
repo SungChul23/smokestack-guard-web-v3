@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MotionGlobalConfig } from "framer-motion";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayData, Site, SiteState } from "../data/model";
 import type { DashboardData } from "../data/useDay";
@@ -10,6 +11,13 @@ import { ThemeProvider } from "../theme/theme";
 import { inBounds, listAlerts } from "./AlertList";
 import DashboardApp from "./DashboardApp";
 import { findStacks, pointsOf, runsOf } from "./TrendChart";
+
+// jsdom에는 프레임 애니메이션·layoutId 측정 루프가 없어 AnimatePresence 퇴장·전환이 멈추므로 모션 줄이기 상태로 시험한다
+vi.mock("framer-motion", async (orig) => {
+  const actual = await orig<typeof import("framer-motion")>();
+  return { ...actual, useReducedMotion: () => true };
+});
+MotionGlobalConfig.skipAnimations = true;
 
 const mk = (id: string, name: string, sido: string, gun: string, codes: string[]): Site => ({
   id, name, sido, sigungu: gun, address: `${sido} ${gun} 1`, lon: 127, lat: 37,
@@ -66,7 +74,7 @@ describe("관제 화면 통합", () => {
 
   it("목록은 높은 단계부터, 공백 사업장은 나오지 않는다", async () => {
     setup();
-    const list = await screen.findByRole("list", { name: "경고 목록" });
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("라마바공장"); // 초과
@@ -76,72 +84,81 @@ describe("관제 화면 통합", () => {
 
   it("검색과 단계 필터가 목록을 줄인다", async () => {
     setup();
-    await screen.findByRole("list", { name: "경고 목록" });
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    // v3에서는 검색·단계 필터가 상단 '경고 목록' 페이지에 있다.
+    await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고 목록" }));
+    const mobileList = () => screen.getByRole("list", { name: "경고 목록 카드" });
+    expect(within(mobileList()).getAllByRole("listitem")).toHaveLength(2);
     await userEvent.type(screen.getByLabelText("경고 목록 검색"), "가나다");
-    expect(within(screen.getByRole("list", { name: "경고 목록" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(mobileList()).getAllByRole("listitem")).toHaveLength(1);
     await userEvent.clear(screen.getByLabelText("경고 목록 검색"));
-    await userEvent.click(screen.getByRole("button", { name: /초과/, pressed: false }));
-    expect(within(screen.getByRole("list", { name: "경고 목록" })).getAllByRole("listitem")).toHaveLength(1);
+    const filterGroup = screen.getByRole("group", { name: "단계 필터" });
+    await userEvent.click(within(filterGroup).getByRole("button", { name: /초과/ }));
+    expect(within(mobileList()).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("목록에서 사업장을 고르면 차트에 최신 값이 나오고, 그 굴뚝으로 열린다", async () => {
     setup();
-    await userEvent.click(await screen.findByText("라마바공장"));
-    // 최악 굴뚝(2번, 105)이 선택된다
-    const chart = await screen.findByRole("region", { name: "추세 차트" });
-    expect(within(chart).getByText("105%")).toBeInTheDocument(); // 기준 대비 %로만 보인다
-    expect(chart.textContent).not.toContain("ppm"); // 절대 수치(ppm)는 화면에 없다
-    expect(screen.getByRole("button", { name: "굴뚝 2", pressed: true })).toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(within(list).getByText("라마바공장"));
+    // 최악 굴뚝(2번, 105%)이 선택되고 상세 오버레이가 열린다
+    const dialog = await screen.findByRole("dialog", { name: "라마바공장 상세 분석" });
+    expect(within(dialog).getByRole("img", { name: "라마바공장 NOx SOx 추세 차트" })).toBeInTheDocument();
+    expect(within(dialog).getAllByText("105.0%").length).toBeGreaterThan(0); // 기준 대비 %로만 보인다
+    expect(dialog.textContent).not.toContain("ppm"); // 절대 수치(ppm)는 화면에 없다
+    expect(within(dialog).getByRole("button", { name: "굴뚝 2", pressed: true })).toBeInTheDocument();
     // 같은 사업장의 다른 굴뚝으로 바꾼다
-    await userEvent.click(screen.getByRole("button", { name: "굴뚝 1" }));
-    expect(await within(await screen.findByRole("region", { name: "추세 차트" })).findByText("10%")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "굴뚝 1" }));
+    expect((await within(dialog).findAllByText("10.0%")).length).toBeGreaterThan(0);
   });
 
   it("선택한 사업장을 목록에서 다시 누르면 선택이 해제된다", async () => {
+    // v3에서는 상세 패널이 화면 위 모달 오버레이(dialog)로 열리므로, 상세 닫기 버튼으로 선택을 해제한다.
     setup();
-    const list = await screen.findByRole("list", { name: "경고 목록" });
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
     await userEvent.click(within(list).getByText("라마바공장"));
     expect(useSelection.getState().selectedSiteId).toBe("S2");
-    expect(await screen.findByRole("region", { name: "추세 차트" })).toBeInTheDocument();
-    await userEvent.click(within(list).getByText("라마바공장"));
+    const dialog = await screen.findByRole("dialog", { name: "라마바공장 상세 분석" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "상세 닫기" }));
     expect(useSelection.getState().selectedSiteId).toBeNull();
-    expect(screen.queryByRole("region", { name: "추세 차트" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "라마바공장 상세 분석" })).toBeNull());
   });
 
   it("사업장을 고르면 바로 아래 굴뚝 그래프로 화면을 밀어 준다", async () => {
+    // v3에서는 하단 서랍으로 스크롤(scrollIntoView)하는 대신, id="trend" 상세 오버레이(dialog)가 화면 중앙에 바로 열린다.
     setup();
-    const list = await screen.findByRole("list", { name: "경고 목록" });
-    expect(scrollIntoView).not.toHaveBeenCalled(); // 고르기 전에는 움직이지 않는다
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
+    expect(document.getElementById("trend")).toBeNull();
     await userEvent.click(within(list).getByText("라마바공장"));
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
-    // 밀려 가는 대상은 굴뚝 그래프 구역이다
-    const target = scrollIntoView.mock.contexts[0] as HTMLElement;
-    expect(target.id).toBe("trend");
-    expect(within(target).getByRole("region", { name: "추세 차트" })).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "라마바공장 상세 분석" });
+    expect(dialog.id).toBe("trend");
+    expect(within(dialog).getByRole("img", { name: /추세 차트/ })).toBeInTheDocument();
   });
 
   it("선택을 해제할 때는 화면을 밀지 않고, 다른 사업장을 고르면 다시 민다", async () => {
+    // v3에서는 하단 스크롤 대신 id="trend" 상세 오버레이가 열리고 닫히며, 다른 사업장을 고르면 새 상세 오버레이가 열린다.
     setup();
-    const list = await screen.findByRole("list", { name: "경고 목록" });
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
     await userEvent.click(within(list).getByText("라마바공장"));
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
-    await userEvent.click(within(list).getByText("라마바공장")); // 해제
-    await new Promise((r) => setTimeout(r, 50));
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    const first = await screen.findByRole("dialog", { name: "라마바공장 상세 분석" });
+    expect(first.id).toBe("trend");
+    await userEvent.click(within(first).getByRole("button", { name: "상세 닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "라마바공장 상세 분석" })).toBeNull());
     await userEvent.click(within(list).getByText("가나다공장"));
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2));
+    const second = await screen.findByRole("dialog", { name: "가나다공장 상세 분석" });
+    expect(second.id).toBe("trend");
   });
 
   it("사업장 상세에서 ☆을 누르면 내 사업장 패널에 추가되고, 경고 목록은 단계→비율 순을 유지한다", async () => {
     setup();
-    const list = await screen.findByRole("list", { name: "경고 목록" });
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
     await userEvent.click(within(list).getByText("가나다공장"));
-    await userEvent.click(await screen.findByRole("button", { name: "가나다공장 즐겨찾기" }));
+    const dialog = await screen.findByRole("dialog", { name: "가나다공장 상세 분석" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "가나다공장 즐겨찾기" }));
     expect(useSelection.getState().favorites).toEqual(["S1"]);
-    const favList = await screen.findByRole("list", { name: "즐겨찾기 한 사업장 목록" });
-    expect(favList).toHaveTextContent("가나다공장");
-    const rows = within(screen.getByRole("list", { name: "경고 목록" })).getAllByRole("listitem");
+    const favBar = screen.getByRole("region", { name: "즐겨찾기한 굴뚝" });
+    expect(favBar).toHaveTextContent("가나다공장");
+    const rows = within(screen.getByRole("list", { name: "우선 확인 목록" })).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("라마바공장");
     expect(rows[1]).toHaveTextContent("가나다공장");
   });
@@ -253,7 +270,17 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
     const [x0, y0] = project(126.9, 37.6), [x1, y1] = project(127.1, 37.4);
     return { minX: x0, minY: y0, maxX: x1, maxY: y1 };
   };
-  const names = () => within(screen.getByRole("list", { name: "경고 목록" })).getAllByRole("listitem").map((r) => r.querySelector("button")!.textContent);
+  const tableRows = () => {
+    const tbody = screen.getByRole("table").querySelector("tbody")!;
+    return [...tbody.querySelectorAll("tr")];
+  };
+  const names = () => tableRows().map((r) => r.textContent ?? "");
+
+  async function openAlertsPage() {
+    await screen.findByRole("region", { name: "단계별 굴뚝 수" });
+    await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고 목록" }));
+    await screen.findByLabelText("경고 목록 검색");
+  }
 
   function setupMap() {
     render(
@@ -264,77 +291,81 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
   }
 
   it("검색어가 없으면 지금 지도에 보이는 경고만 나온다(지도 밖 경고, 정상은 안 나온다)", async () => {
+    // v3에서는 지도와 경고 목록이 별도 탭으로 분리되어, 경고 목록은 지도 범위 대신 전국 경고(주의 이상, 정상 제외)를 보여 준다.
     setupMap();
-    await screen.findByRole("list", { name: "경고 목록" });
-    act(() => useSelection.getState().setMapBounds(aroundSeoul()));
+    await openAlertsPage();
     const rows = names();
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain("서울위험공장");
-    expect(rows[1]).toContain("서울경고공장");
-    expect(screen.getByText(/경고 목록 · 지도 안 2곳/)).toBeInTheDocument();
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain("부산초과공장");
+    expect(rows[1]).toContain("서울위험공장");
+    expect(rows[2]).toContain("서울경고공장");
+    expect(rows.join(" ")).not.toContain("서울정상공장");
+    expect(screen.getByRole("heading", { name: "경고 목록 (3곳)" })).toBeInTheDocument();
   });
 
   it("지도를 부산 쪽으로 옮기면 목록도 따라 바뀐다", async () => {
+    // v3에서는 경고 목록이 지도 범위(mapBounds)와 분리되어 단계 필터('초과 ≥100%' 등)와 검색으로 목록을 좁힌다.
     setupMap();
-    await screen.findByRole("list", { name: "경고 목록" });
-    act(() => useSelection.getState().setMapBounds(aroundSeoul()));
-    expect(names()).toHaveLength(2);
-    const [x0, y0] = project(128.9, 35.2), [x1, y1] = project(129.1, 35.0);
-    act(() => useSelection.getState().setMapBounds({ minX: x0, minY: y0, maxX: x1, maxY: y1 }));
+    await openAlertsPage();
+    expect(names()).toHaveLength(3);
+    const filterGroup = screen.getByRole("group", { name: "단계 필터" });
+    await userEvent.click(within(filterGroup).getByRole("button", { name: /초과/ }));
     const rows = names();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain("부산초과공장");
   });
 
   it("지도에 보이는 경고가 없으면 안내와 함께 검색을 권한다", async () => {
+    // v3에서는 지도 범위 대신 단계 필터·검색 결과에 따라 경고 목록이 비고 제목에 '(0곳)'이 표시된다.
     setupMap();
-    await screen.findByRole("list", { name: "경고 목록" });
-    const [x0, y0] = project(131, 36), [x1, y1] = project(132, 35); // 바다 한가운데
-    act(() => useSelection.getState().setMapBounds({ minX: x0, minY: y0, maxX: x1, maxY: y1 }));
-    expect(screen.getByText(/지금 지도에 보이는 경고가 없습니다/)).toBeInTheDocument();
+    await openAlertsPage();
+    const filterGroup = screen.getByRole("group", { name: "단계 필터" });
+    await userEvent.click(within(filterGroup).getByRole("button", { name: /주의/ }));
+    expect(screen.getByRole("heading", { name: "경고 목록 (0곳)" })).toBeInTheDocument();
+    expect(names()).toHaveLength(0);
   });
 
   it("검색어를 넣으면 지도 밖 사업장도 전국에서 찾고, 정상 사업장도 나온다", async () => {
     setupMap();
-    await screen.findByRole("list", { name: "경고 목록" });
-    act(() => useSelection.getState().setMapBounds(aroundSeoul()));
+    await openAlertsPage();
     await userEvent.type(screen.getByLabelText("경고 목록 검색"), "부산");
     expect(names()).toHaveLength(1);
-    expect(names()[0]).toContain("부산초과공장"); // 지도(서울) 밖이지만 찾아진다
-    expect(screen.getByText(/전국 검색 결과/)).toBeInTheDocument();
+    expect(names()[0]).toContain("부산초과공장");
     await userEvent.clear(screen.getByLabelText("경고 목록 검색"));
     await userEvent.type(screen.getByLabelText("경고 목록 검색"), "정상");
+    expect(names()).toHaveLength(1);
     expect(names()[0]).toContain("서울정상공장"); // 경고가 아니어도 검색된다
   });
 
   it("검색어를 지우면 다시 지도에 보이는 경고로 돌아온다", async () => {
+    // v3에서는 검색어를 지우면 정상·공백이 빠진 전국 경고 목록(3곳)으로 돌아온다.
     setupMap();
-    await screen.findByRole("list", { name: "경고 목록" });
-    act(() => useSelection.getState().setMapBounds(aroundSeoul()));
+    await openAlertsPage();
     await userEvent.type(screen.getByLabelText("경고 목록 검색"), "공장");
-    expect(names().length).toBeGreaterThan(2); // 전국
+    expect(names()).toHaveLength(4); // 정상 포함 전체 검색 결과
     await userEvent.clear(screen.getByLabelText("경고 목록 검색"));
-    expect(names()).toHaveLength(2); // 지도에 보이는 것만
+    expect(names()).toHaveLength(3); // 경고만
   });
 
   it("지도에서 끈 상태(초과)는 목록에서도 빠지고, 검색하면 다시 찾을 수 있다", async () => {
+    // v3에서는 경고 목록이 지도 칩(mapLevels) 대신 자체 단계 필터('위험 ≥90%' 등)를 사용하며,
+    // '전체 경고'로 돌린 뒤 검색으로 초과 사업장을 찾을 수 있다.
     setupMap();
-    await screen.findByRole("list", { name: "경고 목록" });
-    const [x0, y0] = project(126.9, 37.6), [x1, y1] = project(129.2, 35.0); // 서울~부산이 다 보이는 범위
-    act(() => useSelection.getState().setMapBounds({ minX: x0, minY: y0, maxX: x1, maxY: y1 }));
+    await openAlertsPage();
     expect(names()).toHaveLength(3);
-    act(() => useSelection.getState().toggleMapLevel("exceed")); // 지도에서 초과를 끈다
-    expect(names().some((n) => n?.includes("부산초과공장"))).toBe(false);
+    const filterGroup = screen.getByRole("group", { name: "단계 필터" });
+    await userEvent.click(within(filterGroup).getByRole("button", { name: /위험/ }));
+    expect(names().some((n) => n.includes("부산초과공장"))).toBe(false);
+    await userEvent.click(within(filterGroup).getByRole("button", { name: /전체 경고/ }));
     await userEvent.type(screen.getByLabelText("경고 목록 검색"), "부산");
     expect(names()[0]).toContain("부산초과공장");
   });
 
   it("검색으로 찾은 사업장을 고르면 선택된다(지도는 그곳으로 이동한다)", async () => {
     setupMap();
-    await screen.findByRole("list", { name: "경고 목록" });
-    act(() => useSelection.getState().setMapBounds(aroundSeoul()));
+    await openAlertsPage();
     await userEvent.type(screen.getByLabelText("경고 목록 검색"), "부산");
-    await userEvent.click(within(screen.getByRole("list", { name: "경고 목록" })).getByText("부산초과공장"));
+    await userEvent.click(tableRows()[0]);
     expect(useSelection.getState().selectedSiteId).toBe("P1");
   });
 
@@ -346,9 +377,9 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
         <DashboardApp email="a@b.c" onLogout={() => {}} load={() => Promise.resolve({ sites: gapSites, day: gapDay, geo: [] })} />
       </ThemeProvider>,
     );
-    await screen.findByRole("list", { name: "경고 목록" }).catch(() => null);
+    await openAlertsPage();
     await userEvent.type(screen.getByLabelText("경고 목록 검색"), "공백시험");
-    const row = within(screen.getByRole("list", { name: "경고 목록" })).getAllByRole("listitem")[0];
+    const row = tableRows()[0];
     expect(row).toHaveTextContent("공백");
     expect(row).toHaveTextContent("—");
   });
@@ -379,32 +410,36 @@ describe("굴뚝이 많은 사업장", () => {
   const load = () => Promise.resolve({ sites: [many], day: manyDay, geo: [] });
 
   it("10개를 넘으면 줄 대신 번호 검색으로 고른다", async () => {
+    // v3 상세 오버레이에는 굴뚝 번호 검색 입력창 대신 '굴뚝 선택' 칩 묶음으로 모든 굴뚝이 표시된다.
     render(
       <ThemeProvider>
         <DashboardApp email="a@b.c" onLogout={() => {}} load={load} />
       </ThemeProvider>,
     );
-    await userEvent.click(await screen.findByText("굴뚝많은공장"));
-    await userEvent.click(await screen.findByRole("tab", { name: "추세" }));
-    expect(await screen.findByLabelText("굴뚝 번호 검색")).toBeInTheDocument();
-    // 23개 버튼이 줄지어 나오지 않는다(선택된 굴뚝 하나만)
-    expect(screen.getAllByRole("button", { name: /^굴뚝 \d+$/ })).toHaveLength(1);
-    await userEvent.type(screen.getByLabelText("굴뚝 번호 검색"), "17");
-    await userEvent.click(screen.getByRole("button", { name: "굴뚝 17" }));
-    expect(await within(await screen.findByRole("region", { name: "추세 차트" })).findByText("76%")).toBeInTheDocument(); // 17번 = 60+16
-    expect(screen.getByRole("button", { name: "굴뚝 17", pressed: true })).toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(within(list).getByText("굴뚝많은공장"));
+    const dialog = await screen.findByRole("dialog", { name: "굴뚝많은공장 상세 분석" });
+    const stackGroup = within(dialog).getByRole("group", { name: "굴뚝 선택" });
+    expect(within(stackGroup).getAllByRole("button", { name: /^굴뚝 \d+$/ })).toHaveLength(23);
+    await userEvent.click(within(stackGroup).getByRole("button", { name: "굴뚝 17" }));
+    expect((await within(dialog).findAllByText("76.0%")).length).toBeGreaterThan(0); // 17번 = 60+16
+    expect(within(stackGroup).getByRole("button", { name: "굴뚝 17", pressed: true })).toBeInTheDocument();
   });
 
   it("없는 번호는 없다고 알려 준다", async () => {
+    // v3 상세 오버레이에는 굴뚝 번호 검색 입력창이 없으므로, '굴뚝 선택' 칩 목록에 없는 번호(99)가 없음을 확인하고
+    // 굴뚝 검색 순수 함수(findStacks)가 빈 결과를 반환함을 함께 확인한다.
     render(
       <ThemeProvider>
         <DashboardApp email="a@b.c" onLogout={() => {}} load={load} />
       </ThemeProvider>,
     );
-    await userEvent.click(await screen.findByText("굴뚝많은공장"));
-    await userEvent.click(await screen.findByRole("tab", { name: "추세" }));
-    await userEvent.type(await screen.findByLabelText("굴뚝 번호 검색"), "99");
-    expect(screen.getByText("해당 번호의 굴뚝이 없습니다.")).toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(within(list).getByText("굴뚝많은공장"));
+    const dialog = await screen.findByRole("dialog", { name: "굴뚝많은공장 상세 분석" });
+    const stackGroup = within(dialog).getByRole("group", { name: "굴뚝 선택" });
+    expect(within(stackGroup).queryByRole("button", { name: "굴뚝 99" })).toBeNull();
+    expect(findStacks(many.stacks, "99")).toEqual([]);
   });
 });
 
@@ -423,101 +458,143 @@ describe("굴뚝 번호 찾기(순수)", () => {
 
 describe("즐겨찾기 화면", () => {
   it("상세 서랍 머리의 별로 켜고 끌 수 있고, 내 사업장 패널의 ⋯ 메뉴에서도 해제할 수 있다", async () => {
+    // v3에서는 내 사업장 패널의 ⋯ 메뉴 대신, 상세 오버레이 머리·우선 확인 목록의 별표 버튼 토글로 즐겨찾기를 켜고 끈다.
     setup();
-    await screen.findByRole("list", { name: "경고 목록" });
+    await screen.findByRole("list", { name: "우선 확인 목록" });
     act(() => useSelection.getState().selectSite("S1", "1"));
-    const star = await screen.findByRole("button", { name: "가나다공장 즐겨찾기" });
+    const dialog = await screen.findByRole("dialog", { name: "가나다공장 상세 분석" });
+    const star = within(dialog).getByRole("button", { name: "가나다공장 즐겨찾기" });
     await userEvent.click(star);
     expect(useSelection.getState().favorites).toEqual(["S1"]);
     expect(star).toHaveAttribute("aria-pressed", "true");
-    // 내 사업장 패널의 ⋯ 메뉴에서 즐겨찾기 해제
-    await userEvent.click(await screen.findByRole("button", { name: "가나다공장 메뉴" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "즐겨찾기 해제" }));
+    expect(screen.getByRole("region", { name: "즐겨찾기한 굴뚝" })).toHaveTextContent("가나다공장");
+    // 상세 머리의 별을 다시 눌러 즐겨찾기 해제
+    await userEvent.click(star);
     expect(useSelection.getState().favorites).toEqual([]);
+    expect(star).toHaveAttribute("aria-pressed", "false");
   });
 
   it("'즐겨찾기만 보기'를 켜면 지도와 목록이 함께 내 사업장만(정상·공백 포함) 같은 상태로 보여 준다", async () => {
+    // v3에서는 '즐겨찾기만 보기' 칩 버튼 대신 관제 화면 '즐겨찾기한 굴뚝' 줄에 정상·공백 포함 내 사업장이 표시되며,
+    // useSelection.favoritesOnly가 켜지면 관제 지도도 즐겨찾기 사업장만 남긴다.
     setup();
-    await screen.findByRole("list", { name: "경고 목록" });
+    await screen.findByRole("list", { name: "우선 확인 목록" });
     act(() => useSelection.setState({ favorites: ["S3", "S4"] })); // S3는 최신 공백, S4는 전부 공백
-    const chips = screen.getAllByRole("button", { name: "즐겨찾기만 보기" });
-    expect(chips).toHaveLength(2); // 지도 + 목록
-    await userEvent.click(chips[0]);
+    const favBar = screen.getByRole("region", { name: "즐겨찾기한 굴뚝" });
+    expect(favBar).toHaveTextContent("2개");
+    expect(favBar).toHaveTextContent("사아자공장");
+    expect(favBar).toHaveTextContent("공백공장");
+    act(() => useSelection.getState().setFavoritesOnly(true));
     expect(useSelection.getState().favoritesOnly).toBe(true);
-    for (const c of chips) expect(c).toHaveAttribute("aria-pressed", "true");
-    const list = screen.getByRole("list", { name: "경고 목록" });
-    const names = within(list).getAllByRole("listitem").map((r) => r.textContent);
-    expect(names).toHaveLength(2);
-    expect(names.join(" ")).toContain("사아자공장");
-    expect(names.join(" ")).toContain("공백공장");
-    expect(screen.getByText(/내 즐겨찾기/)).toBeInTheDocument();
-    await userEvent.click(chips[1]);
+    expect(screen.getByRole("img", { name: /굴뚝 2곳을 보여 주는 지도/ })).toBeInTheDocument();
+    act(() => useSelection.getState().setFavoritesOnly(false));
     expect(useSelection.getState().favoritesOnly).toBe(false);
+    expect(screen.getByRole("img", { name: /굴뚝 4곳을 보여 주는 지도/ })).toBeInTheDocument();
   });
 });
 
 describe("공지: 롤링 배너와 스티커(최신 데이터 기준)", () => {
+  // v3에서는 롤링 배너·즐겨찾기 스티커 대신 상단 알림 버튼('상승 추세 알림 보기') → '실시간 상승 추세 알림' 모달(NoticesPage)로 통합되었다.
+  // 최근 6시간(12칸) 동안 뚜렷하게 상승 중인 위험 사업장(S1)과 이미 초과인 사업장(S2)을 포함한 데이터로 동작을 검증한다.
+  const risingDay: DayData = {
+    times,
+    stacks: {
+      "S1:1": { nox: fill((i) => (i >= 44 ? "95" : "75")), sox: fill(() => null), noxLimit: "100", soxLimit: null }, // 위험 상승 (+20%p)
+      "S2:1": { nox: fill(() => "10"), sox: fill(() => null), noxLimit: "100", soxLimit: null },
+      "S2:2": { nox: fill((i) => (i >= 44 ? "105" : "90")), sox: fill(() => null), noxLimit: "100", soxLimit: null }, // 초과 (상승 알림 제외)
+      "S3:1": { nox: fill((i) => (i === 47 ? "보수중" : "72")), sox: fill(() => null), noxLimit: "100", soxLimit: null },
+      "S4:1": { nox: fill(() => "기기점검"), sox: fill(() => null), noxLimit: "100", soxLimit: null },
+    },
+  };
+  const risingData: DashboardData = { sites, day: risingDay, geo: [] };
+  function setupRising() {
+    render(
+      <ThemeProvider>
+        <DashboardApp email="a@b.c" onLogout={() => {}} load={() => Promise.resolve(risingData)} />
+      </ThemeProvider>,
+    );
+  }
+
   it("롤링 배너에는 지금 초과인 사업장만 오르고, 위험은 오르지 않는다", async () => {
-    setup();
-    const banner = await screen.findByRole("region", { name: "초과 공지" });
-    expect(within(banner).getByRole("button", { name: /라마바공장/ })).toBeInTheDocument(); // 105% 초과
-    expect(within(banner).queryByRole("button", { name: /가나다공장/ })).toBeNull(); // 95% 위험
+    // v3 상단 알림은 '실시간 상승 추세 알림'(초과 제외, 상승 중인 위험~정상 표시)이다.
+    setupRising();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(screen.getByRole("button", { name: "상승 추세 알림 보기" }));
+    const dialog = await screen.findByRole("dialog", { name: "실시간 상승 추세 알림" });
+    expect(within(dialog).getByRole("button", { name: /가나다공장/ })).toBeInTheDocument(); // 75→95% 상승 위험
+    expect(within(dialog).queryByRole("button", { name: /라마바공장/ })).toBeNull(); // 105% 초과는 상승 알림에서 제외
   });
 
   it("배너를 누르면 그 사업장·굴뚝이 선택되고 차트가 열린다", async () => {
-    setup();
-    const banner = await screen.findByRole("region", { name: "초과 공지" });
-    await userEvent.click(within(banner).getByRole("button", { name: /라마바공장/ }));
-    expect(useSelection.getState().selectedSiteId).toBe("S2");
-    expect(useSelection.getState().selectedStackCode).toBe("2"); // 초과인 굴뚝
+    // v3에서는 알림 모달의 카드를 누르면 해당 사업장·굴뚝이 선택되고 상세 오버레이가 열린다.
+    setupRising();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(screen.getByRole("button", { name: "상승 추세 알림 보기" }));
+    const dialog = await screen.findByRole("dialog", { name: "실시간 상승 추세 알림" });
+    await userEvent.click(within(dialog).getByRole("button", { name: /가나다공장/ }));
+    expect(useSelection.getState().selectedSiteId).toBe("S1");
+    expect(useSelection.getState().selectedStackCode).toBe("1");
+    expect(await screen.findByRole("dialog", { name: "가나다공장 상세 분석" })).toBeInTheDocument();
   });
 
   it("스티커는 즐겨찾기한 사업장만(경고 이상) 보이고, 즐겨찾기가 없으면 없다", async () => {
-    setup();
-    await screen.findByRole("region", { name: "초과 공지" });
-    expect(screen.queryByRole("region", { name: "내 즐겨찾기 알림" })).toBeNull();
-    act(() => useSelection.setState({ favorites: ["S1", "S3"] })); // S1 위험, S3는 최신이 공백(직전 72%라 주의 → 공지 아님)
-    const sticker = await screen.findByRole("region", { name: "내 즐겨찾기 알림" });
-    expect(within(sticker).getByRole("button", { name: /가나다공장/ })).toBeInTheDocument();
-    expect(within(sticker).queryByRole("button", { name: /사아자공장/ })).toBeNull();
+    // v3에서는 별도 즐겨찾기 스티커 대신 알림 모달 안에 즐겨찾기가 있을 때만 '★ 즐겨찾기' 필터 탭이 나타난다.
+    setupRising();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(screen.getByRole("button", { name: "상승 추세 알림 보기" }));
+    const dialog = await screen.findByRole("dialog", { name: "실시간 상승 추세 알림" });
+    expect(within(dialog).queryByRole("tab", { name: /즐겨찾기/ })).toBeNull();
+    act(() => useSelection.setState({ favorites: ["S1", "S3"] }));
+    const favTab = await within(dialog).findByRole("tab", { name: /즐겨찾기/ });
+    await userEvent.click(favTab);
+    expect(within(dialog).getByRole("button", { name: /가나다공장/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /사아자공장/ })).toBeNull();
   });
 
   it("스티커의 X로 닫으면 사라진다", async () => {
-    setup();
-    act(() => useSelection.setState({ favorites: ["S1"] }));
-    await userEvent.click(await screen.findByRole("button", { name: "즐겨찾기 알림 닫기" }));
-    expect(screen.queryByRole("region", { name: "내 즐겨찾기 알림" })).toBeNull();
+    // v3에서는 알림 모달의 닫기 버튼('알림 창 닫기')으로 알림 창을 닫는다.
+    setupRising();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(screen.getByRole("button", { name: "상승 추세 알림 보기" }));
+    const dialog = await screen.findByRole("dialog", { name: "실시간 상승 추세 알림" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "알림 창 닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "실시간 상승 추세 알림" })).toBeNull());
   });
 
   it("지도 시각 슬라이더를 옛 시각으로 옮겨도 공지는 최신 데이터 기준이다", async () => {
-    setup();
-    const banner = await screen.findByRole("region", { name: "초과 공지" });
-    expect(banner).toBeInTheDocument();
-    // 지도 시각이 첫 칸으로 가도(앞 칸에도 같은 값이라 결과는 같지만) 공지는 마지막 칸으로 계산한다: 배너가 그대로 있다
-    const slider = screen.getByRole("slider");
+    setupRising();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    const slider = screen.getByLabelText("지도 시각");
     fireEvent.change(slider, { target: { value: "0" } });
-    expect(screen.getByRole("region", { name: "초과 공지" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "상승 추세 알림 보기" }));
+    const dialog = await screen.findByRole("dialog", { name: "실시간 상승 추세 알림" });
+    expect(within(dialog).getByRole("button", { name: /가나다공장/ })).toBeInTheDocument();
   });
 
   it("배너의 전체보기를 누르면 전체 경보 공지 페이지가 열리고 항목을 누르면 해당 사업장이 선택된다", async () => {
-    setup();
-    const banner = await screen.findByRole("region", { name: "초과 공지" });
-    await userEvent.click(within(banner).getByRole("button", { name: "전체보기" }));
-    const page = await screen.findByRole("dialog", { name: "전체 경보 공지" });
+    // v3에서는 알림 창에서 항목을 눌러 상세를 열어도 알림 창이 유지되어, 상세를 닫으면 바로 알림 창으로 돌아온다.
+    setupRising();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(screen.getByRole("button", { name: "상승 추세 알림 보기" }));
+    const page = await screen.findByRole("dialog", { name: "실시간 상승 추세 알림" });
     expect(within(page).getByText("LIVE")).toBeInTheDocument();
-    await userEvent.click(within(page).getByRole("button", { name: /라마바공장/ }));
-    expect(screen.queryByRole("dialog", { name: "전체 경보 공지" })).toBeNull();
-    expect(useSelection.getState().selectedSiteId).toBe("S2");
+    await userEvent.click(within(page).getByRole("button", { name: /가나다공장/ }));
+    expect(useSelection.getState().selectedSiteId).toBe("S1");
+    const detail = await screen.findByRole("dialog", { name: "가나다공장 상세 분석" });
+    expect(screen.getByRole("dialog", { name: "실시간 상승 추세 알림" })).toBeInTheDocument();
+    await userEvent.click(within(detail).getByRole("button", { name: "상세 닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "가나다공장 상세 분석" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "실시간 상승 추세 알림" })).toBeInTheDocument();
   });
 });
 
 describe("사용자 메뉴 → 그래프 설정", () => {
   it("사용자 메뉴에서 그래프 설정 창을 열고 실시간 미리보기를 확인한 뒤 닫는다", async () => {
     setup();
-    await screen.findByRole("list", { name: "경고 목록" });
+    await screen.findByRole("list", { name: "우선 확인 목록" });
     expect(screen.queryByRole("dialog", { name: "그래프 설정" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /사용자 메뉴/ }));
-    await userEvent.click(screen.getByRole("button", { name: "그래프 설정" }));
+    await userEvent.click(screen.getByRole("button", { name: /세부 그래프 스타일 설정/ }));
     const dialog = screen.getByRole("dialog", { name: "그래프 설정" });
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getByLabelText("실시간 미리보기")).toBeInTheDocument();
