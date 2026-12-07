@@ -5,6 +5,7 @@
 // 이동 계산은 mascotEngine.ts(순수 로직). 이 파일은 화면 표시와 입력만 맡는다.
 // 위치는 React 상태가 아니라 DOM 스타일을 직접 바꾼다(매 프레임 React를 다시 그리지 않는다).
 import { useEffect, useRef } from "react";
+import { useChat } from "./chatStore";
 import * as E from "./mascotEngine";
 import styles from "./Mascot.module.css";
 import { REDUCED_QUERY, useMediaQuery } from "./useMediaQuery";
@@ -28,6 +29,7 @@ const envOf = (size: number): E.Env => ({
 
 export default function Mascot({ visible, onOpen, size = MASCOT_SIZE, rng = Math.random }: Props) {
   const reduced = useMediaQuery(REDUCED_QUERY);
+  const thinking = useChat((s) => s.pending);
   const btnRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLSpanElement>(null);
   const stateRef = useRef<E.MascotState | null>(null);
@@ -166,6 +168,7 @@ export default function Mascot({ visible, onOpen, size = MASCOT_SIZE, rng = Math
         ref={btnRef}
         type="button"
         className={styles.mascot}
+        data-thinking={thinking ? "1" : undefined}
         style={{ ["--mascot-size" as string]: `${size}px` }}
         aria-label="에이전트 열기"
         aria-controls="agent-window"
@@ -182,6 +185,13 @@ export default function Mascot({ visible, onOpen, size = MASCOT_SIZE, rng = Math
         <span ref={bodyRef} className={styles.body}>
           <img src="/mascot.png" alt="" draggable={false} />
         </span>
+        {thinking && (
+          <span className={styles.thinkDots} aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        )}
       </button>
     </div>
   );

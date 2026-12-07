@@ -2,11 +2,18 @@
 // - 자유 이동: 머리(빈 곳)나 왼쪽 위 손잡이를 끌어 어디로든 옮긴다. 방향키로 조금씩, 더블클릭·Home으로 원래 자리.
 // - 자유 크기 조절: 가장자리 4곳 + 모서리 4곳을 끌어 폭·높이를 바꾼다. 방향키로 미세 조절, 가장자리 더블클릭은 그 방향만 기본 크기로.
 // - 위치·크기·모드는 이 브라우저에만 저장한다(localStorage). 계산은 frameGeometry.ts(순수 로직).
-// - 사이드(기본)/전체 모드, Esc는 전체 → 사이드 → 닫기. 폭 640px 이하에서는 전체 시트(이동·크기 조절 없음).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// - 사이드(기본)/전체 모드, Esc는 최근 대화 → 전체 → 사이드 → 닫기. 폭 640px 이하에서는 전체 시트(이동·크기 조절 없음).
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isPreviewMode } from "../preview/mode"; // PREVIEW-ONLY
 import { useSelection } from "../state/selection";
 import AgentMarkdown from "./AgentMarkdown";
+import {
+  COMPOSER_MAX_HEIGHT,
+  charCounterInfo,
+  formatClockTime,
+  formatRelativeTime,
+  waitingCopy,
+} from "./agentUiHelpers";
 import CardLauncher from "./cards/CardLauncher";
 import InlineForm from "./cards/InlineForm";
 import { planFromPreset, planFromServer, type Picked } from "./cards/plan";
@@ -34,7 +41,7 @@ import * as G from "./frameGeometry";
 import { readMode, readRect, writeMode, writeRect, type FrameMode } from "./prefs";
 import { downloadCsv, printReport } from "./reportExport";
 import { chooseStarters, useScene } from "./starters";
-import { WIDE_QUERY, useMediaQuery } from "./useMediaQuery";
+import { REDUCED_QUERY, WIDE_QUERY, useMediaQuery } from "./useMediaQuery";
 import styles from "./AgentWindow.module.css";
 
 /** 입력창 안내 문구: 예시 질문을 돌려 가며 보여 준다(무엇을 물을 수 있는지 알리는 도움말 역할) */
@@ -46,23 +53,48 @@ const PLACEHOLDERS = [
   "예: 어제 운영 요약 보고",
 ];
 const STEP = 16, BIG_STEP = 64;
+const RECENT_CLOSE_MS = 160;
+const NEW_CHAT_TOAST_TEXT = "새 대화를 시작했어요 · 이전 대화는 '최근 대화'에서 열 수 있어요";
 
 const vp = (): G.Viewport => ({
   w: document.documentElement.clientWidth || window.innerWidth,
   h: document.documentElement.clientHeight || window.innerHeight,
 });
 
-// 기다리는 동안 보이는 점자 스피너(80ms마다 한 칸). 움직임을 줄이는 설정이면 멈춘 점 세 개만 보인다.
-const SPIN = ["⠏⠀⠀", "⠋⠁⠀", "⠉⠉⠀", "⠈⠉⠁", "⠀⠉⠉", "⠀⠈⠙", "⠀⠀⠹", "⠀⠀⢸", "⠀⠀⣰", "⠀⢀⣠", "⠀⣀⣀", "⢀⣀⡀", "⣀⣀⠀", "⣄⡀⠀", "⣆⠀⠀", "⡇⠀⠀"];
-function Spinner() {
-  const [i, setI] = useState(0);
-  const still = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+/** 이번 세션에서 새로 도착한 에이전트 답변의 수신 시각(복원·이전 대화는 chatStore에 시각이 없으므로 비워 둔다) */
+const receivedAtMap = new Map<number, number>();
+
+/** 답을 기다리는 동안 말풍선 안에서 점 3개가 차례로 튀고, 경과 시간에 따라 안내 문장을 바꾼다 */
+function ThinkingIndicator({ onStageChange }: { onStageChange?: (copy: string) => void }) {
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const copy = waitingCopy(elapsedSec);
+  const lastCopyRef = useRef("");
+
   useEffect(() => {
-    if (still) return;
-    const t = window.setInterval(() => setI((n) => (n + 1) % SPIN.length), 80);
-    return () => window.clearInterval(t);
-  }, [still]);
-  return <span aria-hidden="true" style={{ fontFamily: "monospace", whiteSpace: "pre" }}>{still ? "···" : SPIN[i]}</span>;
+    setElapsedSec(0);
+    const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (copy !== lastCopyRef.current) {
+      lastCopyRef.current = copy;
+      onStageChange?.(copy);
+    }
+  }, [copy, onStageChange]);
+
+  return (
+    <div className={`${styles.msg} ${styles.agent} ${styles.thinkingMsg}`} role="status">
+      <div className={styles.thinkingRow}>
+        <span className={styles.typingDots} aria-hidden="true">
+          <span className={styles.dot} />
+          <span className={styles.dot} />
+          <span className={styles.dot} />
+        </span>
+        <span className={styles.thinkingText}>{copy}</span>
+      </div>
+    </div>
+  );
 }
 
 const KIND_ICON: Record<string, string> = { regex: "🔵", guardrail: "🛡️", bedrock: "🟠", code: "⚪", db: "🟢", card: "🟣" };
@@ -116,8 +148,22 @@ const GripIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.7" /><circle cx="15" cy="6" r="1.7" /><circle cx="9" cy="12" r="1.7" /><circle cx="15" cy="12" r="1.7" /><circle cx="9" cy="18" r="1.7" /><circle cx="15" cy="18" r="1.7" /></svg>
 );
 
+const CopyIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+
+const CheckIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M5 13l4 4L19 7" />
+  </svg>
+);
+
 export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteContext, prefill = null }: Props) {
   const wide = useMediaQuery(WIDE_QUERY);
+  const reduced = useMediaQuery(REDUCED_QUERY);
   const [mode, setModeState] = useState<FrameMode>(() => readMode());
   const [rect, setRectState] = useState<G.Rect | null>(() => readRect(vp()));
   const [dragging, setDragging] = useState(false);
@@ -126,7 +172,7 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
   const [text, setText] = useState("");
   // 서랍에서 연 굴뚝 이름 제안(회색). 에이전트는 화면 선택을 모른다: 사용자가 받아들인 이름만 질문 글로 간다(spec 325)
   const [ghost, setGhost] = useState<string | null>(null);
-  const pending = useChat((s) => s.pending); // 답을 기다리는 동안 스피너를 보여 준다
+  const pending = useChat((s) => s.pending); // 답을 기다리는 동안 입력 중 표시와 마스코트 생각 동작을 보여 준다
   const rectRef = useRef(rect);
   rectRef.current = rect;
   const modeRef = useRef(mode);
@@ -139,6 +185,48 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  // 스크린리더용 polite 알림(진행 안내·새 답변 도착)
+  const [liveStatus, setLiveStatus] = useState("");
+  const announce = useCallback((msg: string) => {
+    setLiveStatus("");
+    requestAnimationFrame(() => setLiveStatus(msg));
+  }, []);
+
+  // 답변 복사 피드백(1.5초 동안 '복사됨')
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const copyMessage = useCallback((id: number, content: string) => {
+    const markCopied = () => {
+      setCopiedId(id);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedId(null);
+        copyTimerRef.current = null;
+      }, 1500);
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(content).then(markCopied).catch(() => {});
+    }
+  }, []);
+
+  // 새 대화 토스트(2초간 대화 영역 상단에 짧게 표시)
+  const [toastText, setToastText] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((msg: string) => {
+    setToastText(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastText(null);
+      toastTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  // 위로 올려 읽는 중 새 에이전트 답이 도착하면 띄우는 "새 답변 ↓" 알약
+  const [unreadAgentId, setUnreadAgentId] = useState<number | null>(null);
+
+  // 모바일 가상 키보드 대응(visualViewport)
+  const [mobileViewportStyle, setMobileViewportStyle] = useState<CSSProperties | null>(null);
 
   const setRect = (next: G.Rect | null) => {
     rectRef.current = next;
@@ -194,6 +282,79 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     commit(G.resizeByKey(rectRef.current ?? G.defaultRect(vp()), edge, e.key, e.shiftKey ? BIG_STEP : STEP, vp()));
   };
 
+  // 내 최근 대화(spec 323 후속): 서버에 저장된 본인 대화를 골라 이어 간다
+  const [recentOpen, setRecentOpen] = useState(false);
+  const [recentMounted, setRecentMounted] = useState(false);
+  const [recentClosing, setRecentClosing] = useState(false);
+  const recentCloseTimerRef = useRef<number | null>(null);
+  const recentOpenRef = useRef(false);
+  recentOpenRef.current = recentOpen;
+  const [pdfBusy, setPdfBusy] = useState<number | null>(null); // AI 요약을 기다리는 동안(최대 11초) 같은 버튼을 다시 누르지 않게
+  const [recent, setRecent] = useState<RecentConversation[] | null>(null);
+  const [recentLoading, setRecentLoading] = useState(false);
+  const [recentError, setRecentError] = useState(false);
+  const [recentNote, setRecentNote] = useState<string | null>(null);
+
+  const closeRecent = useCallback(() => {
+    if (!recentOpenRef.current) return;
+    setRecentOpen(false);
+    const instant = reduced || import.meta.env.MODE === "test";
+    if (instant) {
+      setRecentClosing(false);
+      setRecentMounted(false);
+      return;
+    }
+    setRecentClosing(true);
+    if (recentCloseTimerRef.current !== null) window.clearTimeout(recentCloseTimerRef.current);
+    recentCloseTimerRef.current = window.setTimeout(() => {
+      setRecentMounted(false);
+      setRecentClosing(false);
+      recentCloseTimerRef.current = null;
+    }, RECENT_CLOSE_MS);
+  }, [reduced]);
+
+  const fetchRecent = useCallback(() => {
+    setRecentLoading(true);
+    setRecentError(false);
+    setRecent(null);
+    setRecentNote(null);
+    listConversations()
+      .then((r) => {
+        setRecentLoading(false);
+        setRecent(r.items);
+        if (!r.enabled) setRecentNote("로컬에서는 대화를 서버에 저장하지 않습니다.");
+        else if (r.items.length === 0) setRecentNote("아직 남은 대화가 없어요");
+        else setRecentNote(null);
+      })
+      .catch(() => {
+        setRecentLoading(false);
+        setRecentError(true);
+        setRecentNote("목록을 불러오지 못했어요.");
+      });
+  }, []);
+
+  const toggleRecent = () => {
+    if (recentOpen) {
+      closeRecent();
+      return;
+    }
+    if (recentCloseTimerRef.current !== null) {
+      window.clearTimeout(recentCloseTimerRef.current);
+      recentCloseTimerRef.current = null;
+    }
+    setRecentClosing(false);
+    setRecentMounted(true);
+    setRecentOpen(true);
+    fetchRecent();
+  };
+
+  const pickRecent = (id: string) => {
+    loadConversation(id).then((ok) => {
+      if (ok) closeRecent();
+      else setRecentNote("이 대화를 불러오지 못했습니다(보존 기간이 지났거나 지워졌을 수 있습니다).");
+    });
+  };
+
   // ── 환경 변화·정리 ───────────────────────────────────────────
   useEffect(() => {
     const onResize = () => { if (rectRef.current) commit(G.clampRect(rectRef.current, vp())); };
@@ -201,45 +362,145 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     return () => window.removeEventListener("resize", onResize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
+      if (recentOpenRef.current) { closeRecent(); return; }
       if (modeRef.current === "full") setMode("side"); else onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
-    inputRef.current?.focus({ preventScroll: true });
+    // 모바일(≤640px)에서는 열자마자 키보드가 자동으로 올라오지 않게 초점을 주지 않는다
+    const isDesktop = typeof window !== "undefined" && !!window.matchMedia?.(WIDE_QUERY).matches;
+    if (isDesktop) inputRef.current?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener("keydown", onKey);
       cleanupRef.current?.();
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (recentCloseTimerRef.current !== null) window.clearTimeout(recentCloseTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [closeRecent]);
 
   // 스크롤: 새 글이 오면 아래로 따라가되, 답의 첫 줄이 대화 영역 위에 닿으면 더 내리지 않는다(긴 표가 와도 답을 처음부터 읽는다).
-  // 사용자가 위로 올려 읽고 있으면(아래에서 떨어져 있으면) 움직이지 않는다.
+  // 사용자가 위로 올려 읽고 있으면(아래에서 떨어져 있으면) 움직이지 않고 새 답변 알림 알약을 띄운다.
   const msgRefs = useRef(new Map<number, HTMLDivElement>());
   const stick = useRef(true);
+  const prevLenRef = useRef(messages.length);
+  const prevLastIdRef = useRef<number | null>(messages[messages.length - 1]?.id ?? null);
+
+  const scrollTargetForMessage = (el: HTMLDivElement, msgId: number, who: "user" | "agent") => {
+    const node = msgRefs.current.get(msgId);
+    const bottom = Math.max(0, el.scrollHeight - el.clientHeight);
+    const top = node && who === "agent"
+      ? node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 12
+      : bottom;
+    return Math.max(0, Math.min(bottom, top));
+  };
+
   const follow = () => {
     const el = logRef.current;
     if (!el || !stick.current) return;
     const last = messages[messages.length - 1];
-    const node = last ? msgRefs.current.get(last.id) : undefined;
-    const bottom = el.scrollHeight - el.clientHeight;
-    const top = node && last?.who === "agent" ? node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 12 : bottom;
-    const want = Math.min(bottom, top);
+    const bottom = Math.max(0, el.scrollHeight - el.clientHeight);
+    const want = last ? scrollTargetForMessage(el, last.id, last.who) : bottom;
     if (want > el.scrollTop) el.scrollTop = want;
   };
+
   const onLogScroll = () => {
     const el = logRef.current;
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    stick.current = nearBottom;
+    if (nearBottom) setUnreadAgentId(null);
   };
+
+  const jumpToUnread = () => {
+    const el = logRef.current;
+    if (!el || unreadAgentId === null) return;
+    const want = scrollTargetForMessage(el, unreadAgentId, "agent");
+    if (typeof el.scrollTo === "function") {
+      el.scrollTo({ top: want, behavior: reduced ? "auto" : "smooth" });
+    } else {
+      el.scrollTop = want;
+    }
+    stick.current = true;
+    setUnreadAgentId(null);
+  };
+
+  // 모바일 가상 키보드 대응: visualViewport 높이와 오프셋을 따라 입력창·마지막 메시지가 가리지 않게 맞춘다
   useEffect(() => {
-    if (messages.length === 0) revealed.clear(); // 새 대화: id가 다시 1부터 시작한다
-    stick.current = true; // 새 질문·새 답이 오면 다시 따라간다
-    follow();
+    if (wide || typeof window === "undefined" || !window.visualViewport) {
+      setMobileViewportStyle(null);
+      return;
+    }
+    const vv = window.visualViewport;
+    const sync = () => {
+      const keyboardVisible = window.innerHeight - vv.height > 80 || vv.offsetTop > 0;
+      if (keyboardVisible) {
+        setMobileViewportStyle({
+          top: `${Math.max(0, vv.offsetTop)}px`,
+          height: `${vv.height}px`,
+          bottom: "auto",
+        });
+        requestAnimationFrame(() => follow());
+      } else {
+        setMobileViewportStyle(null);
+      }
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wide]);
+
+  useEffect(() => {
+    if (messages.length === 0) {
+      revealed.clear(); // 새 대화: id가 다시 1부터 시작한다
+      receivedAtMap.clear();
+      setUnreadAgentId(null);
+      stick.current = true;
+      prevLenRef.current = 0;
+      prevLastIdRef.current = null;
+      return;
+    }
+
+    const last = messages[messages.length - 1];
+    const appended = messages.length > prevLenRef.current || last.id !== prevLastIdRef.current;
+    prevLenRef.current = messages.length;
+    prevLastIdRef.current = last.id;
+
+    if (appended) {
+      if (last.who === "agent" && !last.restored && !receivedAtMap.has(last.id)) {
+        receivedAtMap.set(last.id, Date.now());
+      }
+      if (last.who === "user") {
+        // 사용자가 새 질문을 보낸 경우 항상 따라 내려간다
+        stick.current = true;
+        setUnreadAgentId(null);
+        follow();
+      } else if (last.who === "agent") {
+        if (stick.current) {
+          setUnreadAgentId(null);
+          follow();
+        } else if (!last.restored) {
+          // 위로 올려 읽는 중 새 답변이 도착하면 강제로 내리지 않고 알약을 띄운다
+          setUnreadAgentId(last.id);
+          announce("새 답변이 도착했어요");
+        }
+      }
+    } else if (pending && stick.current) {
+      follow();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length, pending]);
+
   useEffect(() => {
     follow(); // 있던 말풍선만 바뀜(표 다시 보기 등): 아래에 붙어 읽던 중일 때만 따라간다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -288,9 +549,9 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
-    const h = Math.min(el.scrollHeight, 140);
+    const h = Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT);
     el.style.height = `${h}px`;
-    el.style.overflowY = el.scrollHeight > 140 ? "auto" : "hidden";
+    el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT ? "auto" : "hidden";
   };
 
   // 지도에서 고른 굴뚝(카드 폼·첫 화면 카드용). 자유 입력은 서버에 보내지 않는다(spec 325).
@@ -309,30 +570,6 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
   const starters = chooseStarters(scene, new Date().getHours());
   const [starterError, setStarterError] = useState<string | null>(null);
 
-  // 내 최근 대화(spec 323 후속): 서버에 저장된 본인 대화를 골라 이어 간다
-  const [recentOpen, setRecentOpen] = useState(false);
-  const [pdfBusy, setPdfBusy] = useState<number | null>(null); // AI 요약을 기다리는 동안(최대 11초) 같은 버튼을 다시 누르지 않게
-  const [recent, setRecent] = useState<RecentConversation[] | null>(null);
-  const [recentNote, setRecentNote] = useState<string | null>(null);
-  const openRecent = () => {
-    if (recentOpen) { setRecentOpen(false); return; }
-    setRecentOpen(true);
-    setRecent(null);
-    setRecentNote("불러오는 중…");
-    listConversations()
-      .then((r) => {
-        setRecent(r.items);
-        setRecentNote(!r.enabled ? "로컬에서는 대화를 서버에 저장하지 않습니다." : r.items.length ? null : "저장된 대화가 없습니다.");
-      })
-      .catch(() => setRecentNote("목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주십시오."));
-  };
-  const pickRecent = (id: string) => {
-    loadConversation(id).then((ok) => {
-      if (ok) setRecentOpen(false);
-      else setRecentNote("이 대화를 불러오지 못했습니다(보존 기간이 지났거나 지워졌을 수 있습니다).");
-    });
-  };
-
   // 입력창 안내 문구를 몇 초마다 바꾼다(입력 중에는 보이지 않는다)
   const [ph, setPh] = useState(0);
   useEffect(() => {
@@ -350,17 +587,32 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     requestAnimationFrame(grow);
   };
 
+  const handleNewChat = () => {
+    startNewChat();
+    receivedAtMap.clear();
+    setUnreadAgentId(null);
+    if (recentOpenRef.current) closeRecent();
+    showToast(NEW_CHAT_TOAST_TEXT);
+    announce("새 대화를 시작했어요");
+  };
+
   const submit = () => {
     const value = text.trim();
-    if (!value || (CARD_URL && pending)) return; // 답이 오기 전에는 다음 질문을 받지 않는다
+    if (!value || pending) return; // 답이 오기 전에는 다음 질문을 받지 않는다
     setText("");
     setGhost(null); // 제안은 첫 질문까지만(그 뒤는 직전 대화로 이어진다)
     requestAnimationFrame(grow);
+    inputRef.current?.focus({ preventScroll: true });
     sendMessage(value, ctx());
   };
 
+  const counter = charCounterInfo(text.length);
   const moved = active && rect;
-  const style = moved ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, right: "auto", bottom: "auto" } : undefined;
+  const style: CSSProperties | undefined = moved
+    ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, right: "auto", bottom: "auto" }
+    : !wide && mobileViewportStyle
+      ? mobileViewportStyle
+      : undefined;
   const full = mode === "full";
 
   return (
@@ -393,7 +645,16 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
               <GripIcon />
             </button>
           )}
-          <img src="/mascot.png" alt="" width={40} height={40} className={styles.headIcon} />
+          <span className={styles.headMascot} data-thinking={pending ? "1" : undefined}>
+            <img src="/mascot.png" alt="" width={36} height={36} className={styles.headIcon} />
+            {pending && (
+              <span className={styles.mascotDots} aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            )}
+          </span>
           <div className={styles.title} />
           {/* 화면 돌아다니기(마스코트) 스위치: 한 줄을 차지하지 않도록 머리에 둔다. 설명은 마우스를 올리면 보인다 */}
           <label className={styles.roam} title="화면 돌아다니기: 켜면 창을 닫았을 때 마스코트가 화면 가장자리를 돌아다닙니다. 끄면 우하단에 고정됩니다.">
@@ -420,58 +681,93 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
           </button>
           <button
             type="button"
-            className={styles.btn}
+            className={`${styles.btn} ${styles.headerAction}`}
             aria-label="최근 대화"
             aria-expanded={recentOpen}
             title="최근 대화: 서버에 남은 내 대화를 골라 이어 갑니다(보존 1달)"
             disabled={!CARD_URL || pending}
-            onClick={openRecent}
+            onClick={toggleRecent}
           >
             {/* 시계 모양: 지난 대화 */}
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+            <span className={styles.btnLabel}>최근 대화</span>
           </button>
           <button
             type="button"
-            className={styles.btn}
+            className={`${styles.btn} ${styles.headerAction}`}
             aria-label="새 대화 시작"
-            title="새 대화: 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다."
+            title="새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다('최근 대화'에서 다시 열 수 있습니다)."
             disabled={messages.length === 0 && !pending}
-            onClick={startNewChat}
+            onClick={handleNewChat}
           >
             {/* 새 글(종이+연필) 모양: 새로고침(↻)과 헷갈리지 않게 */}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></svg>
+            <span className={styles.btnLabel}>새 대화</span>
           </button>
-          <button type="button" className={styles.btn} aria-label="에이전트 닫기" onClick={onClose}>
+          <button type="button" className={styles.btn} aria-label="에이전트 닫기" title="에이전트 닫기" onClick={onClose}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
-        {recentOpen && (
-          <div className={styles.recent} role="dialog" aria-label="최근 대화">
-            <strong>최근 대화</strong>
-            {recentNote && <p>{recentNote}</p>}
-            {recent && recent.length > 0 && (
+        {recentMounted && (
+          <div
+            className={`${styles.recent} ${recentClosing ? styles.recentClosing : ""}`}
+            role="dialog"
+            aria-label="최근 대화"
+            aria-busy={recentLoading}
+          >
+            <div className={styles.recentHead}>
+              <strong>최근 대화</strong>
+            </div>
+            {recentLoading && (
+              <div className={styles.recentSkeletons} aria-label="최근 대화 불러오는 중">
+                <div className={styles.skelRow}><span className={styles.skelTitle} /><span className={styles.skelMeta} /></div>
+                <div className={styles.skelRow}><span className={styles.skelTitle} /><span className={styles.skelMeta} /></div>
+                <div className={styles.skelRow}><span className={styles.skelTitle} /><span className={styles.skelMeta} /></div>
+              </div>
+            )}
+            {!recentLoading && recentError && (
+              <div className={styles.recentErrorRow}>
+                <p>{recentNote ?? "목록을 불러오지 못했어요."}</p>
+                <button type="button" className={styles.retryBtn} onClick={fetchRecent}>다시 시도</button>
+              </div>
+            )}
+            {!recentLoading && !recentError && recentNote && (
+              <p className={styles.recentEmpty}>{recentNote}</p>
+            )}
+            {!recentLoading && !recentError && recent && recent.length > 0 && (
               <ul>
-                {recent.map((c) => (
-                  <li key={c.conversation_id}>
-                    {/* 지금 대화는 다시 불러오지 않는다: 화면에 떠 있는 표·폼이 '다시 보기' 버튼으로 바뀌기 때문 */}
-                    <button
-                      type="button"
-                      onClick={() => pickRecent(c.conversation_id)}
-                      disabled={c.conversation_id === conversationId}
-                      aria-current={c.conversation_id === conversationId ? "true" : undefined}
-                    >
-                      <span>{c.title}</span>
-                      <small>{c.conversation_id === conversationId ? "지금 대화" : `${c.last_at.slice(5, 16).replace("T", " ")} · ${c.turns}턴`}</small>
-                    </button>
-                  </li>
-                ))}
+                {recent.map((c) => {
+                  const isCurrent = c.conversation_id === conversationId;
+                  return (
+                    <li key={c.conversation_id}>
+                      {/* 지금 대화는 다시 불러오지 않는다: 화면에 떠 있는 표·폼이 '다시 보기' 버튼으로 바뀌기 때문 */}
+                      <button
+                        type="button"
+                        className={isCurrent ? styles.recentActive : undefined}
+                        onClick={() => pickRecent(c.conversation_id)}
+                        disabled={isCurrent}
+                        aria-current={isCurrent ? "true" : undefined}
+                      >
+                        <span className={styles.recentTitle}>{c.title}</span>
+                        <small className={styles.recentMeta}>
+                          {isCurrent ? "지금 대화" : `${formatRelativeTime(c.last_at)} · ${c.turns}턴`}
+                        </small>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
         )}
 
         <div ref={logRef} className={styles.log} role="log" aria-live="polite" onScroll={onLogScroll}>
+          {toastText && (
+            <div className={styles.toastAnchor}>
+              <div className={styles.toast} role="status">{toastText}</div>
+            </div>
+          )}
           <div className={styles.inner}>
             {messages.length === 0 && (
               <div className={styles.welcome}>
@@ -509,98 +805,126 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
                 {starterError && <p className={styles.starterError} role="alert">{starterError}</p>}
               </div>
             )}
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                ref={(el) => { if (el) msgRefs.current.set(m.id, el); else msgRefs.current.delete(m.id); }}
-                className={`${styles.msg} ${m.who === "user" ? styles.user : `${styles.agent} ${styles.notice}`}`}
-              >
-                <Reveal
-                  id={m.id}
-                  text={m.text}
-                  animate={m.who === "agent" && !!m.live && !m.restored}
-                  pre={!!m.live}
-                  markdown={m.who === "agent"}
-                  onProgress={follow}
+            {messages.map((m) => {
+              const recvTs = m.who === "agent" ? receivedAtMap.get(m.id) : undefined;
+              const isCopied = copiedId === m.id;
+              return (
+                <div
+                  key={m.id}
+                  ref={(el) => { if (el) msgRefs.current.set(m.id, el); else msgRefs.current.delete(m.id); }}
+                  className={`${styles.msg} ${m.who === "user" ? styles.user : `${styles.agent} ${styles.notice}`} ${m.restored ? styles.noMotion : ""}`}
                 >
-                  {m.lead?.by === "model" && <small>맨 위 요약은 AI가 아래 결과만 보고 쓴 글입니다. 숫자는 아래 문장과 표로 확인해 주십시오.</small>}
-                  {lawByAi(m) && <small>문서를 찾은 뒤 AI가 요약한 답입니다. 아래 원문 인용으로 확인해 주십시오.</small>}
-                  {m.result?.tool === "period_report" && m.result.status === "ok" && (
-                    <div className={styles.chips}>
-                      <button type="button" className={styles.chip} onClick={() => void downloadCsv(m.result!, CARD_URL, agentHeaders())}>CSV로 받기</button>
-                      <button
-                        type="button"
-                        className={styles.chip}
-                        disabled={pdfBusy === m.id}
-                        onClick={() => { setPdfBusy(m.id); void printReport(m.result!).finally(() => setPdfBusy(null)); }}
-                      >
-                        {pdfBusy === m.id ? "AI 요약 만드는 중…" : "PDF로 받기"}
-                      </button>
+                  {m.who === "agent" && (m.text || recvTs !== undefined) && (
+                    <div className={styles.msgActions}>
+                      {recvTs !== undefined && (
+                        <time className={styles.msgTime} dateTime={new Date(recvTs).toISOString()}>
+                          {formatClockTime(recvTs)}
+                        </time>
+                      )}
+                      {m.text && (
+                        <button
+                          type="button"
+                          className={`${styles.copyBtn} ${isCopied ? styles.copyDone : ""}`}
+                          aria-label={isCopied ? "복사됨" : "답변 복사"}
+                          title={isCopied ? "복사됨" : "답변 글 복사"}
+                          onClick={() => copyMessage(m.id, m.text ?? "")}
+                        >
+                          {isCopied ? <CheckIcon /> : <CopyIcon />}
+                          {isCopied && <span>복사됨</span>}
+                        </button>
+                      )}
                     </div>
                   )}
-                  {m.details?.length ? (
-                    <details className={styles.more}>
-                      <summary>자세히 보기</summary>
-                      <p>{m.details.join("\n")}</p>
-                      {m.result && <ToolTable result={m.result} />}
-                    </details>
-                  ) : (
-                    m.result && <ToolTable result={m.result} />
-                  )}
-                  {m.extra?.map((r, i) => <ToolTable key={i} result={r} />)}
-                  {m.form && (
-                    <InlineForm
-                      card={m.form.card}
-                      args={m.form.args}
-                      missing={m.form.missing}
-                      picked={picked}
-                      onRun={(summary, plan) => postPlan(summary, plan, "model")}
-                      onRephrase={() => rephrase(m.id)}
-                    />
-                  )}
-                  {m.pick && (
-                    <div className={styles.chips}>
-                      {m.pick.options.map((o) => (
-                        <button key={o.id} type="button" className={styles.chip} onClick={() => pickTarget(m.pick as NonNullable<typeof m.pick>, o)}>{o.label}</button>
-                      ))}
-                    </div>
-                  )}
-                  {m.plan && !m.result && (
-                    <details className={styles.more}>
-                      <summary>만든 요청 계획 보기</summary>
-                      <pre style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{JSON.stringify(m.plan, null, 2)}</pre>
-                    </details>
-                  )}
-                  {m.replay && m.replay.state !== "done" && (
-                    <div className={styles.chips}>
-                      <button
-                        type="button"
-                        className={styles.chip}
-                        disabled={m.replay.state === "loading"}
-                        onClick={() => void replayTables(m.id).then(() => msgRefs.current.get(m.id)?.scrollIntoView?.({ block: "nearest" }))}
-                      >
-                        {m.replay.state === "loading" ? "다시 조회하는 중…" : m.replay.state === "error" ? "표 다시 보기(다시 시도)" : "표 다시 보기"}
-                      </button>
-                    </div>
-                  )}
-                  {m.replay?.notes?.length ? <small>{m.replay.notes.join(" ")}</small> : null}
-                  {m.offerCards && (
-                    <div className={styles.chips}>
-                      <button type="button" className={styles.chip} onClick={() => showCards(true)}>카드로 묻기(AI 없이 조회)</button>
-                    </div>
-                  )}
-                  {m.path && <PathView steps={m.path} />}
-                  {m.who === "agent" && !m.live && !m.plan && <small>화면 틀 미리보기입니다. 입력한 내용은 어디로도 전송되지 않습니다.</small>}
-                  {m.next && m.id === messages[messages.length - 1]?.id && !pending && <NextCardView next={m.next} />}
-                </Reveal>
-              </div>
-            ))}
-            {pending && (
-              <div className={`${styles.msg} ${styles.agent}`} role="status">
-                <p>생각중 <Spinner /></p>
-              </div>
-            )}
+                  <Reveal
+                    id={m.id}
+                    text={m.text}
+                    animate={m.who === "agent" && !!m.live && !m.restored}
+                    pre={!!m.live}
+                    markdown={m.who === "agent"}
+                    onProgress={follow}
+                  >
+                    {m.lead?.by === "model" && <small>맨 위 요약은 AI가 아래 결과만 보고 쓴 글입니다. 숫자는 아래 문장과 표로 확인해 주십시오.</small>}
+                    {lawByAi(m) && <small>문서를 찾은 뒤 AI가 요약한 답입니다. 아래 원문 인용으로 확인해 주십시오.</small>}
+                    {m.result?.tool === "period_report" && m.result.status === "ok" && (
+                      <div className={styles.chips}>
+                        <button type="button" className={styles.chip} onClick={() => void downloadCsv(m.result!, CARD_URL, agentHeaders())}>CSV로 받기</button>
+                        <button
+                          type="button"
+                          className={styles.chip}
+                          disabled={pdfBusy === m.id}
+                          onClick={() => { setPdfBusy(m.id); void printReport(m.result!).finally(() => setPdfBusy(null)); }}
+                        >
+                          {pdfBusy === m.id ? "AI 요약 만드는 중…" : "PDF로 받기"}
+                        </button>
+                      </div>
+                    )}
+                    {m.details?.length ? (
+                      <details className={styles.more}>
+                        <summary>자세히 보기</summary>
+                        <p>{m.details.join("\n")}</p>
+                        {m.result && <ToolTable result={m.result} />}
+                      </details>
+                    ) : (
+                      m.result && <ToolTable result={m.result} />
+                    )}
+                    {m.extra?.map((r, i) => <ToolTable key={i} result={r} />)}
+                    {m.form && (
+                      <InlineForm
+                        card={m.form.card}
+                        args={m.form.args}
+                        missing={m.form.missing}
+                        picked={picked}
+                        onRun={(summary, plan) => postPlan(summary, plan, "model")}
+                        onRephrase={() => rephrase(m.id)}
+                      />
+                    )}
+                    {m.pick && (
+                      <div className={styles.chips}>
+                        {m.pick.options.map((o) => (
+                          <button key={o.id} type="button" className={styles.chip} onClick={() => pickTarget(m.pick as NonNullable<typeof m.pick>, o)}>{o.label}</button>
+                        ))}
+                      </div>
+                    )}
+                    {m.plan && !m.result && (
+                      <details className={styles.more}>
+                        <summary>만든 요청 계획 보기</summary>
+                        <pre style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{JSON.stringify(m.plan, null, 2)}</pre>
+                      </details>
+                    )}
+                    {m.replay && m.replay.state !== "done" && (
+                      <div className={styles.chips}>
+                        <button
+                          type="button"
+                          className={styles.chip}
+                          disabled={m.replay.state === "loading"}
+                          onClick={() => void replayTables(m.id).then(() => msgRefs.current.get(m.id)?.scrollIntoView?.({ block: "nearest" }))}
+                        >
+                          {m.replay.state === "loading" ? "다시 조회하는 중…" : m.replay.state === "error" ? "표 다시 보기(다시 시도)" : "표 다시 보기"}
+                        </button>
+                      </div>
+                    )}
+                    {m.replay?.notes?.length ? <small>{m.replay.notes.join(" ")}</small> : null}
+                    {m.offerCards && (
+                      <div className={styles.chips}>
+                        <button type="button" className={styles.chip} onClick={() => showCards(true)}>카드로 묻기(AI 없이 조회)</button>
+                      </div>
+                    )}
+                    {m.path && <PathView steps={m.path} />}
+                    {m.who === "agent" && !m.live && !m.plan && <small>화면 틀 미리보기입니다. 입력한 내용은 어디로도 전송되지 않습니다.</small>}
+                    {m.next && m.id === messages[messages.length - 1]?.id && !pending && <NextCardView next={m.next} />}
+                  </Reveal>
+                </div>
+              );
+            })}
+            {pending && <ThinkingIndicator onStageChange={announce} />}
           </div>
+          {unreadAgentId !== null && (
+            <div className={styles.unreadAnchor}>
+              <button type="button" className={styles.unreadPill} onClick={jumpToUnread}>
+                새 답변 ↓
+              </button>
+            </div>
+          )}
         </div>
 
         <CardLauncher
@@ -632,25 +956,46 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
               ?
             </button>
             <label className={styles.sr} htmlFor="agent-window-input">질문 입력</label>
-            <textarea
-              ref={inputRef}
-              id="agent-window-input"
-              rows={1}
-              maxLength={1000}
-              placeholder={ghost && !text ? `${ghost.trim()} … (Tab으로 넣기)` : PLACEHOLDERS[ph]}
-              value={text}
-              onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
-              onKeyDown={(e) => {
-                if (ghost && !text && (e.key === "Tab" || e.key === "ArrowRight")) { e.preventDefault(); acceptGhost(); return; }
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
-              }}
-            />
-            <button type="submit" className={`${styles.btn} ${styles.send}`} aria-label="보내기" disabled={!!CARD_URL && pending}>
+            <div className={styles.inputWrap}>
+              <textarea
+                ref={inputRef}
+                id="agent-window-input"
+                rows={1}
+                maxLength={1000}
+                className={counter.visible ? styles.hasCounter : undefined}
+                placeholder={ghost && !text ? `${ghost.trim()} … (Tab으로 넣기)` : PLACEHOLDERS[ph]}
+                value={text}
+                onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
+                onKeyDown={(e) => {
+                  if (ghost && !text && (e.key === "Tab" || e.key === "ArrowRight")) { e.preventDefault(); acceptGhost(); return; }
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+                }}
+              />
+              {counter.visible && (
+                <span
+                  className={`${styles.charCounter} ${counter.over ? styles.charCounterOver : ""}`}
+                  aria-live="polite"
+                >
+                  {counter.text}
+                </span>
+              )}
+            </div>
+            <button
+              type="submit"
+              className={`${styles.btn} ${styles.send}`}
+              aria-label="보내기"
+              title={pending ? "답변을 기다리는 중입니다" : "보내기"}
+              disabled={pending}
+            >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5" /><path d="M5 12l7-7 7 7" /></svg>
             </button>
           </div>
           {!CARD_URL && <p className={styles.foot}>모델이 연결되기 전이라 답변은 만들어지지 않습니다.</p>}
         </form>
+
+        <div className={styles.sr} role="status" aria-live="polite" aria-atomic="true">
+          {liveStatus}
+        </div>
 
         {active && G.EDGES.map((edge) => {
           const side = edge.length === 1;
