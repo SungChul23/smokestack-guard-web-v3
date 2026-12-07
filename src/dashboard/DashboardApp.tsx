@@ -13,6 +13,7 @@ import { fetchStackForecasts } from "../forecast/api";
 import { primaryForecastForSite, summarizeForecasts } from "../forecast/forecastLogic";
 import type { StackForecast } from "../forecast/types";
 import { isPreviewMode, PREVIEW_FRESHNESS_OFFSET_MS } from "../preview/mode"; // PREVIEW-ONLY
+import { setSmokeLiveToken } from "../smokeLive/api";
 import { useSelection } from "../state/selection";
 import ChartStylePanel from "./ChartStylePanel";
 import NoticesPage from "./NoticesPage";
@@ -35,7 +36,8 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   const state = useDashboardData(loader, live);
   useEffect(() => {
     setAgentToken(accessToken);
-  }, [accessToken]); // 에이전트 요청에도 같은 로그인 토큰을 붙인다
+    setSmokeLiveToken(accessToken);
+  }, [accessToken]); // 에이전트·실시간 라이브 요청에도 같은 로그인 토큰을 붙인다
   useFavoritesSync(accessToken, live);
 
   const favoriteNotice = useSelection((s) => s.favoriteNotice);

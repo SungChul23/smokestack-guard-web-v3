@@ -1,0 +1,283 @@
+// 메인페이지 "지금 위험·초과 굴뚝" 옆 측정 기준 시각 칩 + 도움말 팝오버
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useReducedMotion } from "framer-motion";
+import { formatSlot } from "../../data/model";
+import styles from "./BentoDashboard.module.css";
+
+export interface DataBasisTimestampProps {
+  /** 마지막으로 반영된 측정 시각 (UTC epoch ms) */
+  measuredMs: number | null;
+  /** 테스트·외부 동기화용 현재 시각 오버라이드 (생략 시 클라이언트 시각을 1분마다 갱신) */
+  nowMs?: number;
+}
+
+const MINUTE_MS = 60_000;
+
+/** 기준 시각과 현재 시각의 차이를 쉬운 상대 시간 문구로 변환한다 (예: "1시간 54분 전") */
+export function formatRelativeElapsed(measuredMs: number | null, nowMs: number): string | null {
+  if (measuredMs === null || !Number.isFinite(measuredMs) || !Number.isFinite(nowMs)) {
+    return null;
+  }
+  const diffMs = nowMs - measuredMs;
+  if (diffMs < -MINUTE_MS) return null;
+
+  const totalMin = Math.max(0, Math.floor(diffMs / MINUTE_MS));
+  if (totalMin < 1) return "방금 전";
+  if (totalMin < 60) return `${totalMin}분 전`;
+
+  const totalHours = Math.floor(totalMin / 60);
+  const remMin = totalMin % 60;
+  if (totalHours < 24) {
+    return remMin > 0 ? `${totalHours}시간 ${remMin}분 전` : `${totalHours}시간 전`;
+  }
+
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}일 ${remHours}시간 전` : `${days}일 전`;
+}
+
+/** 팝오버가 화면 밖으로 잘리지 않도록 뷰포트 안쪽 좌표를 계산한다 */
+export function computePopoverPosition(
+  anchorRect: { top: number; bottom: number; left: number; width: number },
+  viewport: { width: number; height: number },
+  popSize: { width: number; height: number },
+  margin = 12,
+  gap = 10,
+): { top: number; left: number; place: "bottom" | "top" } {
+  const maxW = Math.max(180, viewport.width - margin * 2);
+  const popW = Math.min(popSize.width, maxW);
+  const rawLeft = anchorRect.left + anchorRect.width / 2 - popW / 2;
+  const left = Math.max(margin, Math.min(viewport.width - popW - margin, rawLeft));
+
+  const spaceBelow = viewport.height - anchorRect.bottom - margin;
+  const spaceAbove = anchorRect.top - margin;
+  const place: "bottom" | "top" =
+    spaceBelow >= popSize.height + gap || spaceBelow >= spaceAbove ? "bottom" : "top";
+  const top =
+    place === "bottom"
+      ? Math.max(margin, Math.min(viewport.height - popSize.height - margin, anchorRect.bottom + gap))
+      : Math.max(margin, anchorRect.top - popSize.height - gap);
+
+  return { top, left, place };
+}
+
+const supportsFineHover = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+export default function DataBasisTimestamp({ measuredMs, nowMs }: DataBasisTimestampProps) {
+  const reduced = useReducedMotion();
+  const popoverId = useId();
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const [clientNowMs, setClientNowMs] = useState<number>(() => Date.now());
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; place: "bottom" | "top" }>({
+    top: 0,
+    left: 0,
+    place: "bottom",
+  });
+
+  // 상대 시간을 1분마다 자동 갱신
+  useEffect(() => {
+    if (nowMs !== undefined) return;
+    setClientNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setClientNowMs(Date.now());
+    }, MINUTE_MS);
+    return () => window.clearInterval(id);
+  }, [nowMs]);
+
+  const effectiveNowMs = nowMs ?? clientNowMs;
+  const slotText = measuredMs !== null ? formatSlot(measuredMs) : "—";
+  const relativeText = formatRelativeElapsed(measuredMs, effectiveNowMs);
+  const open = pinned || hovered;
+
+  const updatePosition = useCallback(() => {
+    const btn = btnRef.current;
+    if (!btn || typeof window === "undefined") return;
+    const rect = btn.getBoundingClientRect();
+    const popW = popRef.current?.offsetWidth || Math.min(340, window.innerWidth - 24);
+    const popH = popRef.current?.offsetHeight || 220;
+    setCoords(
+      computePopoverPosition(
+        rect,
+        { width: window.innerWidth, height: window.innerHeight },
+        { width: popW, height: popH },
+      ),
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const raf = requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setPinned(false);
+        setHovered(false);
+        btnRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setPinned(false);
+      setHovered(false);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const cancelHoverClose = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const scheduleHoverClose = () => {
+    if (pinned) return;
+    cancelHoverClose();
+    closeTimerRef.current = window.setTimeout(() => setHovered(false), 120);
+  };
+
+  return (
+    <div className={styles.totalHeadingRow}>
+      <span className={styles.totalLabel}>지금 위험·초과 굴뚝</span>
+
+      <div className={styles.basisGroup}>
+        <span className={styles.basisChip} data-testid="data-basis-chip">
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={styles.basisClockIcon}
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9.5" />
+            <path d="M12 7v5l3.2 2" />
+          </svg>
+          <span className={styles.basisPrefix}>측정 기준</span>
+          <time
+            className={styles.basisTime}
+            dateTime={measuredMs !== null ? new Date(measuredMs).toISOString() : undefined}
+          >
+            {slotText}
+          </time>
+          {relativeText && (
+            <>
+              <span className={styles.basisSep} aria-hidden="true">
+                ·
+              </span>
+              <span className={styles.basisAgo}>{relativeText}</span>
+            </>
+          )}
+        </span>
+
+        <button
+          ref={btnRef}
+          type="button"
+          className={styles.basisHelpBtn}
+          aria-label="데이터 기준 시각 설명"
+          aria-expanded={open}
+          aria-controls={open ? popoverId : undefined}
+          aria-haspopup="dialog"
+          onClick={(e) => {
+            e.stopPropagation();
+            cancelHoverClose();
+            setPinned((prev) => {
+              const next = !prev;
+              if (!next) setHovered(false);
+              return next;
+            });
+          }}
+          onMouseEnter={() => {
+            if (!supportsFineHover()) return;
+            cancelHoverClose();
+            setHovered(true);
+          }}
+          onMouseLeave={scheduleHoverClose}
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="12" y1="16" x2="12" y2="11" />
+            <circle cx="12" cy="7.5" r="0.8" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+      </div>
+
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={popRef}
+            id={popoverId}
+            role="dialog"
+            aria-label="왜 현재 시각이 아닌가요?"
+            className={styles.basisHelpPopover}
+            data-place={coords.place}
+            data-reduced={reduced ? "true" : undefined}
+            style={{ top: coords.top, left: coords.left }}
+            onMouseEnter={cancelHoverClose}
+            onMouseLeave={scheduleHoverClose}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.basisHelpTitle}>왜 현재 시각이 아닌가요?</div>
+            <ul className={styles.basisHelpList}>
+              <li>
+                이 시각은 지금 시각이 아니라, 굴뚝 측정 데이터가 마지막으로 반영된 시각입니다.
+              </li>
+              <li>
+                측정값이 화면에 반영되기까지 시간이 걸려서, 화면의 값은 지금보다 최소 약 70분
+                이전 상태입니다. 실제 시차는 상황에 따라 이보다 더 길어질 수 있습니다.
+              </li>
+              <li>&quot;위험·초과&quot; 판정은 이 기준 시각의 데이터를 바탕으로 합니다.</li>
+            </ul>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

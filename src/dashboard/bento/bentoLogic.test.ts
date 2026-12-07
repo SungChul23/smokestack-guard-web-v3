@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { DayData, Site, SiteState } from "../../data/model";
 import {
+  BRIEFING_TOPICS,
+  CAROUSEL_INTERVAL_MS,
+  buildBriefingData,
+  buildBriefingQuestionPools,
   buildFavoriteStackEntries,
   buildPollutantPoints,
   computeFreshnessMetrics,
@@ -9,6 +13,7 @@ import {
   gaugeArcPoint,
   nextCarouselIndex,
   paginateItems,
+  pickRandomBriefingCitations,
   resolveNonOverlappingLabels,
   stepIndexByKey,
 } from "./bentoLogic";
@@ -125,11 +130,54 @@ describe("bentoLogic 순수 함수", () => {
   });
 
   it("5초 캐러셀 인덱스를 앞뒤로 순환 이동한다", () => {
+    expect(CAROUSEL_INTERVAL_MS).toBe(5000);
     expect(nextCarouselIndex(0, 5, 1)).toBe(1);
     expect(nextCarouselIndex(4, 5, 1)).toBe(0);
     expect(nextCarouselIndex(0, 5, -1)).toBe(4);
     expect(nextCarouselIndex(2, 5, -1)).toBe(1);
     expect(nextCarouselIndex(0, 0, 1)).toBe(0);
+  });
+
+  it("AI 브리핑 예시 질문 풀은 핸드북 없이 상황·예측·법령 3개 주제로 구성되고 직전 항목을 피해 랜덤 순환한다", () => {
+    const siteExceed: Site = {
+      id: "EX1",
+      name: "태백화력",
+      sido: "강원",
+      sigungu: "태백시",
+      address: "",
+      lon: 129,
+      lat: 37,
+      stacks: [{ key: "EX1:2", code: "2" }],
+    };
+    const states: SiteState[] = [{ site: siteExceed, ratio: 112, level: "exceed", worstStack: "2" }];
+
+    const briefing = buildBriefingData(states, [], []);
+    expect(briefing.citations.map((c) => c.short)).toEqual(["상황", "예측", "법령"]);
+
+    const pools = buildBriefingQuestionPools(states, [], []);
+    for (const topic of BRIEFING_TOPICS) {
+      expect(pools[topic].length).toBeGreaterThanOrEqual(4);
+      for (const item of pools[topic]) {
+        expect(item.short).toBe(topic);
+        expect(item.title).not.toContain("핸드북");
+        expect(item.question).not.toContain("핸드북");
+      }
+    }
+    expect(pools["상황"].some((item) => item.title.includes("태백화력"))).toBe(true);
+
+    const first = pickRandomBriefingCitations(pools, [], () => 0);
+    expect(first.map((c) => c.short)).toEqual(["상황", "예측", "법령"]);
+
+    const second = pickRandomBriefingCitations(pools, first.map((c) => c.id), () => 0);
+    expect(second.map((c) => c.short)).toEqual(["상황", "예측", "법령"]);
+    for (let i = 0; i < 3; i++) {
+      expect(second[i].id).not.toBe(first[i].id);
+    }
+
+    const third = pickRandomBriefingCitations(pools, second.map((c) => c.id), () => 0.99);
+    for (let i = 0; i < 3; i++) {
+      expect(third[i].id).not.toBe(second[i].id);
+    }
   });
 
   it("추세 분석 사업장 목록에서 방향키(위/아래/Home/End) 이동 인덱스를 계산한다", () => {

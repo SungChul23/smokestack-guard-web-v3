@@ -1,0 +1,751 @@
+/* 실시간 연기 라이브 모니터 (CCTV 탭 상단).
+   기존 tokens.css 변수(--bg, --panel, --panel-solid, --border, --text, --accent 등)를 그대로 따라
+   다크·라이트 테마 모두에서 일관된 대비와 가독성(최소 13px)을 유지한다. */
+
+.monitorSection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 24px 18px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+/* ── 상단 헤더 ── */
+.monitorHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.headerLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.monitorTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.015em;
+}
+
+.headerMeta {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.monoText {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 상태 배지 (4가지 상태: 색 + 명시적 텍스트) */
+.liveBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid var(--border-strong);
+}
+
+.liveBadge[data-state="live"] {
+  background: rgba(61, 220, 132, 0.14);
+  border-color: rgba(61, 220, 132, 0.45);
+  color: #4ade80;
+}
+
+.liveBadge[data-state="preparing"] {
+  background: rgba(245, 200, 66, 0.14);
+  border-color: rgba(245, 200, 66, 0.45);
+  color: #facc15;
+}
+
+.liveBadge[data-state="paused"] {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.38);
+  color: #cbd5e1;
+}
+
+.liveBadge[data-state="error"] {
+  background: rgba(224, 75, 53, 0.16);
+  border-color: rgba(224, 75, 53, 0.48);
+  color: #f87171;
+}
+
+:global(:root[data-theme="light"]) .liveBadge[data-state="live"] {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(22, 163, 74, 0.36);
+  color: #15803d;
+}
+
+:global(:root[data-theme="light"]) .liveBadge[data-state="preparing"] {
+  background: rgba(202, 138, 4, 0.12);
+  border-color: rgba(202, 138, 4, 0.36);
+  color: #a16207;
+}
+
+:global(:root[data-theme="light"]) .liveBadge[data-state="paused"] {
+  background: rgba(100, 116, 139, 0.12);
+  border-color: rgba(100, 116, 139, 0.32);
+  color: #475569;
+}
+
+:global(:root[data-theme="light"]) .liveBadge[data-state="error"] {
+  background: rgba(220, 38, 38, 0.1);
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #b91c1c;
+}
+
+/* 현재 연기 면적 지표 */
+.areaMetricBox {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-radius: var(--r-card);
+  background: var(--panel-elevated);
+  border: 1px solid var(--border);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.areaMetricBox[data-active="true"] {
+  border-color: rgba(251, 146, 60, 0.65);
+  background: rgba(234, 88, 12, 0.12);
+}
+
+.areaMetricLabelRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.areaMetricLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.activeTag {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fb923c;
+  white-space: nowrap;
+}
+
+.idleTag {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+:global(:root[data-theme="light"]) .activeTag {
+  color: #c2410c;
+}
+
+.areaMetricValue {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.areaMetricBox[data-active="true"] .areaMetricValue {
+  color: #fdba74;
+}
+
+:global(:root[data-theme="light"]) .areaMetricBox[data-active="true"] .areaMetricValue {
+  color: #c2410c;
+}
+
+/* ── 본문 2열 레이아웃: 왼쪽(영상+5분 그래프) + 오른쪽(경보 목록) ── */
+.monitorGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(340px, 430px);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.mediaCol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* 16:9 영상 자리 */
+.videoStage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 440px;
+  border-radius: var(--r-panel);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #0b1016;
+}
+
+.videoStage[data-state="paused"] {
+  background: #333842;
+}
+
+.playerWrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+}
+
+.playerVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background: #000000;
+}
+
+.muteBtn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 14, 20, 0.8);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.muteBtn:hover {
+  background: rgba(20, 28, 40, 0.94);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.muteBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 영상 대체 상태 오버레이 (준비 중 / 일시 중지 / 연결 실패 / 미리보기 / 미지원) */
+.videoOverlayState {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: #f1f5f9;
+  background: radial-gradient(circle at 50% 42%, rgba(30, 41, 59, 0.72), rgba(9, 13, 19, 0.96));
+}
+
+.videoOverlayState[data-state="paused"] {
+  background: linear-gradient(180deg, #3f4550 0%, #2f343d 100%);
+  color: #f3f4f6;
+}
+
+.previewNoticeIcon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+}
+
+.videoStateTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.4;
+}
+
+.videoStateSub {
+  margin: 0;
+  font-size: 14px;
+  color: #cbd5e1;
+  max-width: 420px;
+  line-height: 1.5;
+}
+
+.spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #facc15;
+  animation: liveSpin 0.9s linear infinite;
+}
+
+@keyframes liveSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.retryBtn {
+  margin-top: 4px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: var(--r-btn);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.retryBtn:hover {
+  background: var(--accent-hover);
+}
+
+.retryBtn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* ── 최근 5분 면적 그래프 ── */
+.chartCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.chartHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.subHeading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.chartLegend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.legendLine {
+  width: 14px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: #fb923c;
+}
+
+.legendBand {
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+  background: rgba(251, 146, 60, 0.22);
+  border: 1px solid rgba(251, 146, 60, 0.42);
+}
+
+.chartSvg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.chartPlotBg {
+  fill: rgba(11, 15, 20, 0.62);
+}
+
+:global(:root[data-theme="light"]) .chartPlotBg {
+  fill: #f1f5f9;
+}
+
+.chartAlertBand {
+  fill: rgba(251, 146, 60, 0.2);
+}
+
+:global(:root[data-theme="light"]) .chartAlertBand {
+  fill: rgba(234, 88, 12, 0.14);
+}
+
+.chartGridLine {
+  stroke: rgba(148, 163, 184, 0.2);
+  stroke-width: 1;
+}
+
+:global(:root[data-theme="light"]) .chartGridLine {
+  stroke: rgba(100, 116, 139, 0.22);
+}
+
+.chartTick {
+  fill: var(--text-2);
+  font-size: 15px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.chartEmpty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* ── 오른쪽 경보 목록 (최신 20건) ── */
+.eventsPanel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.eventsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.eventsCount {
+  font-size: 13.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.eventsList {
+  flex: 1 1 0;
+  min-height: 260px;
+  max-height: 580px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.eventsEmpty {
+  margin: 28px 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.eventItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel-elevated);
+}
+
+.eventItem[data-ongoing="true"] {
+  border-color: rgba(251, 146, 60, 0.62);
+  background: rgba(234, 88, 12, 0.1);
+}
+
+.eventMain {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.eventTopLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eventOngoingLabel {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fb923c;
+  white-space: nowrap;
+}
+
+:global(:root[data-theme="light"]) .eventOngoingLabel {
+  color: #c2410c;
+}
+
+.eventReasonLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.eventClock {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.eventStatsRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.eventStatsRow strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.eventPeakText {
+  color: #fb923c !important;
+}
+
+:global(:root[data-theme="light"]) .eventPeakText {
+  color: #c2410c !important;
+}
+
+.thumbBtn {
+  flex: none;
+  width: 84px;
+  height: 48px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  background: #0f172a;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.thumbBtn:hover {
+  transform: scale(1.03);
+  border-color: var(--accent);
+}
+
+.thumbBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.thumbImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.thumbEmpty {
+  flex: none;
+  width: 84px;
+  height: 48px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ── 하단 고정 안내 문구 ── */
+.monitorFooter {
+  font-size: 13px;
+  color: var(--text-2);
+  padding: 2px 4px 0;
+}
+
+/* ── 경보 사진 확대 라이트박스 ── */
+.lightboxBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(0, 0, 0, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.lightboxDialog {
+  width: min(760px, 100%);
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-panel);
+  overflow: hidden;
+  box-shadow: var(--shadow-panel);
+}
+
+.lightboxHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lightboxMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lightboxMeta strong {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.lightboxCloseBtn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--border-strong);
+  background: var(--panel-elevated);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lightboxCloseBtn:hover {
+  border-color: var(--accent);
+}
+
+.lightboxCloseBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lightboxImg {
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  object-fit: contain;
+  display: block;
+  background: #0b1016;
+}
+
+/* ── 반응형 ── */
+@media (max-width: 1120px) {
+  .monitorGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .videoStage {
+    max-height: none;
+  }
+  .eventsList {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 360px;
+  }
+}
+
+@media (max-width: 760px) {
+  .monitorSection {
+    padding: 12px 10px 14px;
+    gap: 10px;
+  }
+  .monitorHeader {
+    padding: 12px 14px;
+  }
+  .monitorTitle {
+    font-size: 18px;
+  }
+  .areaMetricBox {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .areaMetricValue {
+    font-size: 24px;
+  }
+  .videoStateTitle {
+    font-size: 15.5px;
+  }
+  .videoStateSub {
+    font-size: 13.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

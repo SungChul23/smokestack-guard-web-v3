@@ -165,7 +165,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "cctv-view",
     nav: "cctv",
-    selectors: ['[data-tour="cctv-view"]'],
+    selectors: ['[data-tour="cctv-live-monitor"]', '[data-tour="cctv-view"]'],
     title: "CCTV",
     description:
       "굴뚝 영상에서 연기를 감지한 구간과 면적 변화를 타임라인과 이벤트 로그로 확인하는 화면이에요. 지금은 시연용 화면이에요.",

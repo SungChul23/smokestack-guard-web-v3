@@ -202,6 +202,9 @@ export function paginateItems<T>(
   };
 }
 
+/** 우선 확인 5개 굴뚝 캐러셀 · AI 브리핑 예시 질문 자동 순환 공통 주기 (5초) */
+export const CAROUSEL_INTERVAL_MS = 5000;
+
 /** 5초 자동 순환 캐러셀의 다음/이전 인덱스 순환 계산 */
 export function nextCarouselIndex(current: number, length: number, step = 1): number {
   if (length <= 0) return 0;
@@ -295,21 +298,186 @@ export function buildPollutantPoints(
   return out;
 }
 
+export type BriefingTopic = "상황" | "예측" | "법령";
+
+export const BRIEFING_TOPICS: readonly BriefingTopic[] = ["상황", "예측", "법령"];
+
 export interface BriefingCitation {
   id: string;
-  short: string;
+  short: BriefingTopic;
   title: string;
   question: string;
 }
+
+export type BriefingQuestionPools = Record<BriefingTopic, BriefingCitation[]>;
 
 export interface BriefingData {
   lead: string;
   highlight: string;
   tail: string;
   citations: BriefingCitation[];
+  questionPools: BriefingQuestionPools;
 }
 
-/** AI 브리핑 요약 카드 문구 및 근거 칩(법령·핸드북) 생성 */
+/** 상황 · 예측 · 법령 3개 주제별 AI 예시 질문 풀 생성 */
+export function buildBriefingQuestionPools(
+  states: readonly SiteState[],
+  forecasts: readonly StackForecast[],
+  risingNotices: readonly Notice[],
+): BriefingQuestionPools {
+  const imminent = forecasts.filter(isImminentRiskHighlight);
+  const topExceed = states.find((s) => s.level === "exceed");
+  const topRising = risingNotices[0];
+
+  const statusPool: BriefingCitation[] = [
+    {
+      id: "status-exceed-now",
+      short: "상황",
+      title: "지금 초과 굴뚝 현황",
+      question: "지금 배출허용기준을 초과한 굴뚝 목록을 알려줘",
+    },
+    {
+      id: "status-near-90",
+      short: "상황",
+      title: "기준 90% 이상 굴뚝",
+      question: "현재 기준 90% 이상 위험·근접 구간 굴뚝을 보여줘",
+    },
+    topExceed
+      ? {
+          id: "status-top-exceed-site",
+          short: "상황",
+          title: `${topExceed.site.name} 지금 값`,
+          question: `${topExceed.site.name} ${topExceed.worstStack ?? "1"}번 굴뚝 지금 측정값과 추세를 알려줘`,
+        }
+      : {
+          id: "status-today-peak",
+          short: "상황",
+          title: "오늘 최댓값 상위 굴뚝",
+          question: "오늘 배출 비율 최댓값이 높은 굴뚝 순위를 알려줘",
+        },
+    {
+      id: "status-region-compare",
+      short: "상황",
+      title: "지역별 초과·위험 비교",
+      question: "시도별 현재 초과·위험 사업장 현황을 비교해 줘",
+    },
+    {
+      id: "status-missing-3h",
+      short: "상황",
+      title: "최근 3시간 미수신 굴뚝",
+      question: "최근 3시간 동안 측정값이 들어오지 않은 굴뚝이 있어?",
+    },
+  ];
+
+  const forecastPool: BriefingCitation[] = [
+    {
+      id: "pred-priority",
+      short: "예측",
+      title: "60분 진입 예상 우선순위",
+      question: "지금 60분 내 위험 구간 진입 예상 굴뚝은 무엇부터 봐야 해?",
+    },
+    {
+      id: "pred-high-prob",
+      short: "예측",
+      title: "위험 진입 확률 높은 곳",
+      question: "60분 뒤 위험 진입 확률이 높은 굴뚝과 주요 판단 근거를 알려줘",
+    },
+    imminent[0]
+      ? {
+          id: "pred-top-imminent-site",
+          short: "예측",
+          title: `${imminent[0].facility_name} 예측 근거`,
+          question: `${imminent[0].facility_name} ${imminent[0].stack_no}번 굴뚝의 60분 예측 근거를 자세히 설명해 줘`,
+        }
+      : topRising
+        ? {
+            id: "pred-top-rising-site",
+            short: "예측",
+            title: `${topRising.name} 상승 전망`,
+            question: `${topRising.name} 굴뚝의 최근 상승 추세와 60분 뒤 전망을 알려줘`,
+          }
+        : {
+            id: "pred-rising-check",
+            short: "예측",
+            title: "급상승 굴뚝 추세 점검",
+            question: "최근 3시간 동안 급상승 중인 굴뚝의 60분 뒤 전망을 알려줘",
+          },
+    {
+      id: "pred-nox-sox-compare",
+      short: "예측",
+      title: "NOx·SOx 진입 우려 비교",
+      question: "NOx와 SOx 중 60분 내 위험 구간 진입 우려가 큰 굴뚝을 비교해 줘",
+    },
+    {
+      id: "pred-preemptive-summary",
+      short: "예측",
+      title: "1시간 내 선제 점검 요약",
+      question: "향후 1시간 안에 선제 점검이 필요한 굴뚝과 권장 조치를 정리해 줘",
+    },
+  ];
+
+  const lawPool: BriefingCitation[] = [
+    {
+      id: "law-32",
+      short: "법령",
+      title: "대기환경보전법 제32조",
+      question: "배출허용기준 초과 시 대기환경보전법 제32조상 조치 절차를 알려줘",
+    },
+    {
+      id: "law-exceed-action",
+      short: "법령",
+      title: "배출허용기준 초과 처분",
+      question: "배출허용기준을 초과했을 때 행정처분과 개선명령 절차를 알려줘",
+    },
+    {
+      id: "law-charge-table4",
+      short: "법령",
+      title: "초과부과금 산정 기준",
+      question: "대기환경보전법 시행령 별표 4 초과부과금 산정 기준을 알려줘",
+    },
+    {
+      id: "law-fine-table15",
+      short: "법령",
+      title: "TMS 과태료 부과 기준",
+      question: "대기환경보전법 시행령 별표 15 과태료 부과 기준을 알려줘",
+    },
+    {
+      id: "law-tms-inspection",
+      short: "법령",
+      title: "측정기기 정도검사 주기",
+      question: "굴뚝 자동측정기기(TMS) 정도검사와 자체개선 계획서 규정을 알려줘",
+    },
+  ];
+
+  return {
+    상황: statusPool,
+    예측: forecastPool,
+    법령: lawPool,
+  };
+}
+
+/** 상황 · 예측 · 법령 각 주제에서 직전 항목을 피해 1개씩 랜덤 선택 */
+export function pickRandomBriefingCitations(
+  pools: BriefingQuestionPools,
+  previousIds: readonly string[] = [],
+  rng: () => number = Math.random,
+): BriefingCitation[] {
+  const prevSet = new Set(previousIds);
+  return BRIEFING_TOPICS.map((topic) => {
+    const list = pools[topic];
+    if (list.length === 0) {
+      return { id: `${topic}-empty`, short: topic, title: `${topic} 질문`, question: `${topic} 관련 내용을 알려줘` };
+    }
+    const candidates = list.length > 1 ? list.filter((item) => !prevSet.has(item.id)) : list;
+    const source = candidates.length > 0 ? candidates : list;
+    const raw = rng();
+    const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999, raw)) : 0;
+    const idx = Math.floor(clamped * source.length);
+    return source[idx] ?? source[0];
+  });
+}
+
+/** AI 브리핑 요약 카드 문구 및 예시 질문(상황·예측·법령) 생성 */
 export function buildBriefingData(
   states: readonly SiteState[],
   forecasts: readonly StackForecast[],
@@ -338,30 +506,14 @@ export function buildBriefingData(
     tail = " 상태입니다. 30분 주기 TMS 측정값과 1시간 예측을 계속 추적하고 있습니다.";
   }
 
+  const questionPools = buildBriefingQuestionPools(states, forecasts, risingNotices);
+
   return {
     lead,
     highlight,
     tail,
-    citations: [
-      {
-        id: "law-32",
-        short: "법령",
-        title: "대기환경보전법 제32조",
-        question: "배출허용기준 초과 시 대기환경보전법상 조치 절차를 알려줘",
-      },
-      {
-        id: "tms-hb",
-        short: "핸드북",
-        title: "TMS 운영관리 핸드북",
-        question: "TMS 30분 평균치 상승 시 현장 점검 체크리스트를 알려줘",
-      },
-      {
-        id: "pred-guide",
-        short: "예측",
-        title: "60분 진입 대응 가이드",
-        question: "지금 60분 내 위험 진입 예상 굴뚝은 무엇부터 봐야 해?",
-      },
-    ],
+    citations: BRIEFING_TOPICS.map((topic) => questionPools[topic][0]),
+    questionPools,
   };
 }
 

@@ -25,6 +25,7 @@ import { ALERT_LEVELS, labelOf, type LevelKey } from "../../logic/status";
 import MapPanel from "../../map/MapPanel";
 import { MAP_MODES, readMapMode, writeMapMode, type MapMode } from "../../map/naver/mode";
 import SmokeWallView from "../../smoke/SmokeWallView";
+import LiveMonitor from "../../smokeLive/LiveMonitor";
 import { useSelection } from "../../state/selection";
 import { useTheme } from "../../theme/theme";
 import CoachTour from "../../tour/CoachTour";
@@ -35,6 +36,7 @@ import { AlertIcon, CloseIcon, SearchIcon, StarIcon } from "../icons";
 import type { Notice } from "../notices";
 import { shortRegion } from "../siteMetrics";
 import AiForecastCard from "./AiForecastCard";
+import DataBasisTimestamp from "./DataBasisTimestamp";
 import StackChips from "./StackChips";
 import {
   AnimatedNumber,
@@ -44,13 +46,16 @@ import {
   WatchlistSparkline,
 } from "./BentoCharts";
 import {
+  CAROUSEL_INTERVAL_MS,
   buildBriefingData,
   buildFavoriteStackEntries,
   computeFreshnessMetrics,
   computeRiskExceedDelta,
   nextCarouselIndex,
   paginateItems,
+  pickRandomBriefingCitations,
   stepIndexByKey,
+  type BriefingCitation,
 } from "./bentoLogic";
 import styles from "./BentoDashboard.module.css";
 
@@ -398,7 +403,7 @@ export default function BentoDashboard({
     const id = window.setInterval(() => {
       setHeroSlideDir(1);
       setHeroSlideIdx((prev) => nextCarouselIndex(prev, heroCarouselStates.length, 1));
-    }, 5000);
+    }, CAROUSEL_INTERVAL_MS);
     return () => window.clearInterval(id);
   }, [nav, selectedSiteId, heroPaused, heroCarouselStates.length]);
 
@@ -536,6 +541,48 @@ export default function BentoDashboard({
     () => buildBriefingData(states, forecasts, risingNotices),
     [states, forecasts, risingNotices],
   );
+
+  const briefingPoolsRef = useRef(briefing.questionPools);
+  briefingPoolsRef.current = briefing.questionPools;
+  const [briefingPaused, setBriefingPaused] = useState(false);
+  const [briefingTick, setBriefingTick] = useState(0);
+  const [briefingCitations, setBriefingCitations] = useState<BriefingCitation[]>(() =>
+    pickRandomBriefingCitations(briefing.questionPools),
+  );
+
+  // 데이터 갱신 시 현재 표시 중인 예시 질문의 최신 사업장명 등을 동기화
+  useEffect(() => {
+    setBriefingCitations((prev) =>
+      prev.map((item) => {
+        const pool = briefing.questionPools[item.short];
+        return pool.find((p) => p.id === item.id) ?? pool[0] ?? item;
+      }),
+    );
+  }, [briefing.questionPools]);
+
+  // 5초마다(우선 확인 5개 굴뚝 캐러셀과 동일 주기) 상황·예측·법령 예시 질문 랜덤 순환
+  useEffect(() => {
+    if (!ready || nav !== "overview" || selectedSiteId || agentOpen || briefingPaused) return;
+    const id = window.setInterval(() => {
+      setBriefingCitations((prev) =>
+        pickRandomBriefingCitations(
+          briefingPoolsRef.current,
+          prev.map((c) => c.id),
+        ),
+      );
+      setBriefingTick((t) => t + 1);
+    }, CAROUSEL_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [ready, nav, selectedSiteId, agentOpen, briefingPaused]);
+
+  const openAgentWithQuestion = (question: string) => {
+    prefillSeqRef.current += 1;
+    setAgentPrefill({
+      text: question,
+      seq: prefillSeqRef.current,
+    });
+    onAgentOpenChange(true);
+  };
 
   // 60분 진입 예상 등급별 집계 (숫자 % 대신 등급 높음·보통·낮음)
   const gradeCounts = useMemo(() => {
@@ -969,9 +1016,10 @@ export default function BentoDashboard({
                         {/* 좌측: 위험·초과 큰 숫자 + 4단계 안쪽 칸 */}
                         <div className={styles.heroKpiCol}>
                           <div className={styles.totalBlock}>
-                            <span className={styles.totalLabel}>
-                              지금 위험·초과 굴뚝 · {ready.day.times[slot] ? formatSlot(ready.day.times[slot]) : "—"}
-                            </span>
+                            <DataBasisTimestamp
+                              measuredMs={ready.day.times[slot] ?? null}
+                              nowMs={freshnessNowMs}
+                            />
                             <div className={styles.totalNumberRow}>
                               <span className={styles.bigHeroNum}>
                                 <AnimatedNumber value={riskDelta?.current ?? 0} fromZero delay={0.08} duration={0.9} />
@@ -1452,17 +1500,55 @@ export default function BentoDashboard({
                             {briefing.tail}
                           </p>
 
-                          <div className={styles.citationRow}>
-                            {briefing.citations.map((c) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                className={styles.citationChip}
-                                onClick={() => onAgentOpenChange(true)}
-                              >
-                                <span className={styles.citationTag}>{c.short}</span>
-                                <span>{c.title}</span>
-                              </button>
+                          <div
+                            className={styles.citationRow}
+                            data-testid="briefing-citations"
+                            onMouseEnter={() => setBriefingPaused(true)}
+                            onMouseLeave={() => setBriefingPaused(false)}
+                            onFocus={() => setBriefingPaused(true)}
+                            onBlur={(e) => {
+                              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                                setBriefingPaused(false);
+                              }
+                            }}
+                          >
+                            {briefingCitations.map((c, idx) => (
+                              <div key={c.short} className={styles.citationSlot}>
+                                <AnimatePresence initial={false}>
+                                  <motion.button
+                                    key={`${c.short}-${c.id}-${briefingTick}`}
+                                    type="button"
+                                    className={styles.citationChip}
+                                    aria-label={`${c.short} 예시 질문: ${c.title}`}
+                                    title={c.question}
+                                    initial={reduced ? false : { opacity: 0, y: "100%", rotateX: -58 }}
+                                    animate={{ opacity: 1, y: "0%", rotateX: 0 }}
+                                    exit={
+                                      reduced
+                                        ? undefined
+                                        : { opacity: 0, y: "-100%", rotateX: 58, pointerEvents: "none" }
+                                    }
+                                    transition={
+                                      reduced
+                                        ? { duration: 0 }
+                                        : {
+                                            duration: 0.36,
+                                            delay: idx * 0.05,
+                                            ease: [0.22, 1, 0.36, 1],
+                                          }
+                                    }
+                                    onClick={() => openAgentWithQuestion(c.question)}
+                                  >
+                                    <span className={styles.citationTag} data-topic={c.short}>
+                                      {c.short}
+                                    </span>
+                                    <span className={styles.citationTitle}>{c.title}</span>
+                                    <span className={styles.citationArrow} aria-hidden="true">
+                                      ›
+                                    </span>
+                                  </motion.button>
+                                </AnimatePresence>
+                              </div>
                             ))}
                           </div>
                         </div>
@@ -1871,10 +1957,21 @@ export default function BentoDashboard({
                   </div>
                 )}
 
-                {/* ═══════ 5. CCTV (영상 연기 탐지) 페이지 ═══════ */}
+                {/* ═══════ 5. CCTV (실시간 라이브 + 녹화 시연) 페이지 ═══════ */}
                 {nav === "cctv" && (
-                  <div className={styles.bentoCard} data-tour="cctv-view" style={{ flex: 1, padding: 0, overflow: "hidden", minHeight: 540 }}>
-                    <SmokeWallView />
+                  <div className={`${styles.bentoCard} ${styles.cctvTabWrap}`} data-tour="cctv-view">
+                    <LiveMonitor />
+                    <section className={styles.cctvRecordedSection} aria-label="녹화 시연">
+                      <div className={styles.cctvRecordedHeader}>
+                        <h2 className={styles.cctvRecordedTitle}>녹화 시연</h2>
+                        <span className={styles.cctvRecordedSub}>
+                          샘플 카메라 3대(CAM 01~03) · 클릭 시 상세 타임라인 분석
+                        </span>
+                      </div>
+                      <div className={styles.cctvRecordedBody}>
+                        <SmokeWallView />
+                      </div>
+                    </section>
                   </div>
                 )}
               </motion.div>
