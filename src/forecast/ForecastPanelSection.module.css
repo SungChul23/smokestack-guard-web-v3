@@ -532,6 +532,12 @@
   color: var(--lv-warn);
   border-color: color-mix(in srgb, var(--lv-warn) 48%, transparent);
 }
+.stageTag[data-ai-warning="true"] {
+  color: var(--lv-warn);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--lv-warn) 78%, transparent);
+  background: color-mix(in srgb, var(--lv-warn) 14%, var(--bg));
+}
 .stageTag[data-stage="위험"] {
   color: var(--lv-risk);
   border-color: color-mix(in srgb, var(--lv-risk) 52%, transparent);

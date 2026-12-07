@@ -32,12 +32,12 @@ export interface StackForecast {
   measured_at: string; // "2026-12-01T16:30:00" (KST)
   ratio_pct: number | null; // 측정 비율
   stage: ForecastStage;
-  rule: string; // "current_caution", "insufficient_history", "status_not_ok" ...
+  rule: string; // "normal" | "current_caution" | "model_entry" | "observation_invalid" ...
   history_ratio: (number | null)[]; // 최근 6칸, 오래된 것 → 최신 측정
   entry_prob_60m: number | null; // 분류 확률 (이미 위험·초과이면 null)
   threshold: number | null; // 분류 임계값
   pred_ratio_60m: number | null; // 회귀 예상 비율
-  model_id: string | null; // "S3-C"
+  model_id: string | null; // "S5.1-C"
   history_cohort: HistoryCohort | null;
   shap_top3: ShapFactor[]; // 없으면 []
   last_outcome: ForecastOutcome | null;

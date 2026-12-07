@@ -342,6 +342,10 @@
   color: var(--muted);
   white-space: nowrap;
 }
+.levelLabel[data-ai-warning="true"] {
+  color: var(--lv-warn);
+  font-weight: 700;
+}
 
 .bodyCol {
   min-width: 0;

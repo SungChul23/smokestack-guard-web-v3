@@ -16,8 +16,11 @@ import {
   type SiteState,
 } from "../../data/model";
 import {
+  aiWarningDescription,
   findStackForecastPair,
+  isAiWarning,
   isAlreadyInRisk,
+  primaryForecastForSite,
   riskGradeOf,
 } from "../../forecast/forecastLogic";
 import type { ForecastSummary, StackForecast } from "../../forecast/types";
@@ -598,22 +601,22 @@ export default function BentoDashboard({
     return { high, mid, low };
   }, [forecasts]);
 
-  // 경고 목록 탭별 건수 집계 (검색어가 있으면 검색 결과 기준)
+  // 경고 목록 탭별 건수 집계 (검색어가 있으면 검색 결과 기준, 60분 진입 예상은 실측 정상 굴뚝도 포함)
   const alertTabCounts = useMemo(() => {
     const q = alertSearch.trim().toLowerCase();
-    const base = (q ? states : sortedAlerts).filter((st) => {
-      if (!q) return true;
-      return (
-        st.site.name.toLowerCase().includes(q) ||
-        st.site.sido.toLowerCase().includes(q) ||
-        st.site.sigungu.toLowerCase().includes(q) ||
-        st.site.address.toLowerCase().includes(q) ||
-        st.site.id.toLowerCase().includes(q)
-      );
-    });
+    const matchesSearch = (st: SiteState) =>
+      !q ||
+      st.site.name.toLowerCase().includes(q) ||
+      st.site.sido.toLowerCase().includes(q) ||
+      st.site.sigungu.toLowerCase().includes(q) ||
+      st.site.address.toLowerCase().includes(q) ||
+      st.site.id.toLowerCase().includes(q);
+    const base = (q ? states : sortedAlerts).filter(matchesSearch);
     const counts = { all: base.length, imminent: 0, exceed: 0, risk: 0, warn: 0, caution: 0 };
+    for (const st of states) {
+      if (imminentRiskIds.has(st.site.id) && matchesSearch(st)) counts.imminent++;
+    }
     for (const st of base) {
-      if (imminentRiskIds.has(st.site.id)) counts.imminent++;
       if (st.level === "exceed") counts.exceed++;
       else if (st.level === "risk") counts.risk++;
       else if (st.level === "warn") counts.warn++;
@@ -625,7 +628,7 @@ export default function BentoDashboard({
   // 경고 목록 페이지 필터링
   const filteredAlertPageRows = useMemo(() => {
     const q = alertSearch.trim().toLowerCase();
-    const base = q ? states : sortedAlerts;
+    const base = q || alertLevelFilter === "imminent" ? states : sortedAlerts;
     return base.filter((st) => {
       if (alertLevelFilter === "imminent") {
         if (!imminentRiskIds.has(st.site.id)) return false;
@@ -861,114 +864,149 @@ export default function BentoDashboard({
             </button>
 
             <div className={styles.profileMenuWrap} ref={profileRef}>
-              <button
+              <motion.button
                 type="button"
                 className={styles.profilePill}
                 data-tour="profile-menu"
+                data-open={profileOpen ? "true" : undefined}
                 aria-label={`사용자 메뉴 (${displayName}님)`}
                 aria-expanded={profileOpen}
+                whileHover={reduced ? undefined : { y: -1 }}
+                whileTap={reduced ? undefined : { scale: 0.95 }}
+                transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 28 }}
                 onClick={() => setProfileOpen((v) => !v)}
               >
-                <span className={styles.avatarCircle} aria-hidden="true">
+                <motion.span
+                  className={styles.avatarCircle}
+                  aria-hidden="true"
+                  animate={reduced ? undefined : { scale: profileOpen ? 1.06 : 1 }}
+                  transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 22 }}
+                >
                   {initial}
-                </span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                </motion.span>
+                <motion.svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                  animate={reduced ? undefined : { rotate: profileOpen ? 180 : 0 }}
+                  transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 24 }}
+                >
                   <path d="m6 9 6 6 6-6" />
-                </svg>
-              </button>
+                </motion.svg>
+              </motion.button>
 
-              {profileOpen && (
-                <div className={styles.profileDropdown} role="menu" aria-label="프로필 및 설정">
-                  <div className={styles.profileUserHead}>
-                    <span className={styles.avatarCircle} aria-hidden="true">
-                      {initial}
-                    </span>
-                    <div className={styles.profileUserInfo}>
-                      <div className={styles.profileUserName}>{displayName}님</div>
-                      {email && <div className={styles.profileUserEmail}>{email}</div>}
+              <AnimatePresence>
+                {profileOpen && (
+                  <motion.div
+                    key="profile-dropdown"
+                    className={styles.profileDropdown}
+                    role="menu"
+                    aria-label="프로필 및 설정"
+                    style={{ transformOrigin: "top right" }}
+                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.96 }}
+                    transition={
+                      reduced
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 440, damping: 30, mass: 0.8 }
+                    }
+                  >
+                    <div className={styles.profileUserHead}>
+                      <span className={styles.avatarCircle} aria-hidden="true">
+                        {initial}
+                      </span>
+                      <div className={styles.profileUserInfo}>
+                        <div className={styles.profileUserName}>{displayName}님</div>
+                        {email && <div className={styles.profileUserEmail}>{email}</div>}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className={styles.profileDivider} />
+                    <div className={styles.profileDivider} />
 
-                  <div className={styles.profileSectionTitle}>설정</div>
+                    <div className={styles.profileSectionTitle}>설정</div>
 
-                  <div className={styles.profileSettingBlock}>
-                    <div className={styles.profileSettingLabel}>테마 모드</div>
-                    <div className={styles.profileThemeGrid} role="group" aria-label="테마 선택">
-                      {(
-                        [
-                          { key: "dark", label: "다크" },
-                          { key: "light", label: "라이트" },
-                          { key: "system", label: "시스템" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          className={styles.profileSegBtn}
-                          aria-pressed={preference === opt.key}
-                          onClick={() => setPreference(opt.key)}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                    <div className={styles.profileSettingBlock}>
+                      <div className={styles.profileSettingLabel}>테마 모드</div>
+                      <div className={styles.profileThemeGrid} role="group" aria-label="테마 선택">
+                        {(
+                          [
+                            { key: "dark", label: "다크" },
+                            { key: "light", label: "라이트" },
+                            { key: "system", label: "시스템" },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            className={styles.profileSegBtn}
+                            aria-pressed={preference === opt.key}
+                            onClick={() => setPreference(opt.key)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className={styles.profileSettingRow}>
-                    <span className={styles.profileSettingLabel}>화면 애니메이션</span>
+                    <div className={styles.profileSettingRow}>
+                      <span className={styles.profileSettingLabel}>화면 애니메이션</span>
+                      <button
+                        type="button"
+                        className={styles.profileToggleBtn}
+                        aria-pressed={effectsEnabled}
+                        onClick={() => setEffectsEnabled(!effectsEnabled)}
+                      >
+                        {effectsEnabled ? "켜짐" : "꺼짐"}
+                      </button>
+                    </div>
+
                     <button
                       type="button"
-                      className={styles.profileToggleBtn}
-                      aria-pressed={effectsEnabled}
-                      onClick={() => setEffectsEnabled(!effectsEnabled)}
+                      className={styles.profileActionBtn}
+                      onClick={() => {
+                        setProfileOpen(false);
+                        onOpenChartSettings();
+                      }}
                     >
-                      {effectsEnabled ? "켜짐" : "꺼짐"}
+                      <span>세부 그래프 스타일 설정</span>
+                      <span aria-hidden="true">→</span>
                     </button>
-                  </div>
 
-                  <button
-                    type="button"
-                    className={styles.profileActionBtn}
-                    onClick={() => {
-                      setProfileOpen(false);
-                      onOpenChartSettings();
-                    }}
-                  >
-                    <span>세부 그래프 스타일 설정</span>
-                    <span aria-hidden="true">→</span>
-                  </button>
+                    <button
+                      type="button"
+                      className={styles.profileActionBtn}
+                      onClick={startTour}
+                    >
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+                        </svg>
+                        <span>튜토리얼 보기</span>
+                      </span>
+                      <span aria-hidden="true">→</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    className={styles.profileActionBtn}
-                    onClick={startTour}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10" />
-                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-                      </svg>
-                      <span>튜토리얼 보기</span>
-                    </span>
-                    <span aria-hidden="true">→</span>
-                  </button>
+                    <div className={styles.profileDivider} />
 
-                  <div className={styles.profileDivider} />
-
-                  <button
-                    type="button"
-                    className={styles.profileLogoutBtn}
-                    onClick={() => {
-                      setProfileOpen(false);
-                      onLogout();
-                    }}
-                  >
-                    로그아웃
-                  </button>
-                </div>
-              )}
+                    <button
+                      type="button"
+                      className={styles.profileLogoutBtn}
+                      onClick={() => {
+                        setProfileOpen(false);
+                        onLogout();
+                      }}
+                    >
+                      로그아웃
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </header>
@@ -1393,32 +1431,42 @@ export default function BentoDashboard({
                         <div className={styles.priorityList} role="list" aria-label="우선 확인 목록">
                           {top5Alerts.length > 0 ? (
                             top5Alerts.map((st) => {
-                              const lv = st.level;
-                              const fc = forecastBySiteId.get(st.site.id);
-                              const grade = fc ? riskGradeOf(fc) : null;
-                              const isFav = favorites.includes(st.site.id);
-                              return (
-                                <div key={st.site.id} className={styles.priorityRowWrap} role="listitem">
-                                  <motion.button
-                                    type="button"
-                                    className={styles.priorityRow}
-                                    whileHover={reduced ? undefined : { y: -1 }}
-                                    whileTap={reduced ? undefined : { scale: 0.985 }}
-                                    onClick={(e) => openSiteDetail(st.site.id, st.worstStack, e.currentTarget)}
-                                  >
-                                    <span className={styles.prioritySiteCol}>
-                                      <span className={styles.priorityName}>{st.site.name}</span>
-                                      <span className={styles.priorityMeta}>
-                                        {shortRegion(st.site)} · 굴뚝 {st.worstStack ?? "1"}
-                                        {grade ? ` · 진입 ${grade}` : ""}
-                                      </span>
-                                    </span>
-                                    {lv && (
-                                      <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
-                                        <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
-                                        {labelOf(lv)}
-                                      </span>
-                                    )}
+                                      const lv = st.level;
+                                      const fc = forecastBySiteId.get(st.site.id);
+                                      const grade = fc ? riskGradeOf(fc) : null;
+                                      const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
+                                      const isFav = favorites.includes(st.site.id);
+                                      return (
+                                        <div key={st.site.id} className={styles.priorityRowWrap} role="listitem">
+                                          <motion.button
+                                            type="button"
+                                            className={styles.priorityRow}
+                                            whileHover={reduced ? undefined : { y: -1 }}
+                                            whileTap={reduced ? undefined : { scale: 0.985 }}
+                                            onClick={(e) => openSiteDetail(st.site.id, st.worstStack, e.currentTarget)}
+                                          >
+                                            <span className={styles.prioritySiteCol}>
+                                              <span className={styles.priorityName}>{st.site.name}</span>
+                                              <span className={styles.priorityMeta}>
+                                                {shortRegion(st.site)} · 굴뚝 {st.worstStack ?? "1"}
+                                                {grade ? ` · 진입 ${grade}` : ""}
+                                              </span>
+                                            </span>
+                                            {aiWarn && fc ? (
+                                              <span
+                                                className={styles.stageTag}
+                                                data-ai-warning="true"
+                                                title={aiWarningDescription(fc)}
+                                              >
+                                                <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
+                                                경고 · AI 예측
+                                              </span>
+                                            ) : lv ? (
+                                              <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
+                                                <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
+                                                {labelOf(lv)}
+                                              </span>
+                                            ) : null}
                                     <span className={styles.priorityRatio}>
                                       {st.ratio !== null ? `${Math.round(st.ratio)}%` : "—"}
                                     </span>
@@ -1701,6 +1749,7 @@ export default function BentoDashboard({
                                 const lv = st.level;
                                 const fc = forecastBySiteId.get(st.site.id);
                                 const grade = fc ? riskGradeOf(fc) : null;
+                                const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
                                 const isFav = favorites.includes(st.site.id);
                                 return (
                                   <tr
@@ -1716,7 +1765,16 @@ export default function BentoDashboard({
                                     </td>
                                     <td style={{ color: "var(--text-2)" }}>{shortRegion(st.site)}</td>
                                     <td>
-                                      {lv ? (
+                                      {aiWarn && fc ? (
+                                        <span
+                                          className={styles.stageTag}
+                                          data-ai-warning="true"
+                                          title={aiWarningDescription(fc)}
+                                        >
+                                          <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
+                                          경고 · AI 예측
+                                        </span>
+                                      ) : lv ? (
                                         <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
                                           <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
                                           {labelOf(lv)}
@@ -1782,6 +1840,7 @@ export default function BentoDashboard({
                           const lv = st.level;
                           const fc = forecastBySiteId.get(st.site.id);
                           const grade = fc ? riskGradeOf(fc) : null;
+                          const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
                           const isFav = favorites.includes(st.site.id);
                           return (
                             <div key={st.site.id} className={styles.alertMobileCard} role="listitem">
@@ -1793,12 +1852,21 @@ export default function BentoDashboard({
                                 >
                                   <div className={styles.alertMobileTitleRow}>
                                     <span className={styles.alertMobileName}>{st.site.name}</span>
-                                    {lv && (
+                                    {aiWarn && fc ? (
+                                      <span
+                                        className={styles.stageTag}
+                                        data-ai-warning="true"
+                                        title={aiWarningDescription(fc)}
+                                      >
+                                        <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
+                                        경고 · AI 예측
+                                      </span>
+                                    ) : lv ? (
                                       <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
                                         <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
                                         {labelOf(lv)}
                                       </span>
-                                    )}
+                                    ) : null}
                                   </div>
                                   <div className={styles.alertMobileSub}>
                                     {shortRegion(st.site)} · 굴뚝 {code}
@@ -2007,12 +2075,40 @@ export default function BentoDashboard({
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{selectedSite.name}</h2>
-                      {selectedState?.level && (
-                        <span className={styles.stageTag} style={{ color: LEVEL_COLORS[selectedState.level] }}>
-                          <span className={styles.stageDot} style={{ background: LEVEL_COLORS[selectedState.level] }} />
-                          {labelOf(selectedState.level)}
-                        </span>
-                      )}
+                      {(() => {
+                        const detailPrimaryFc = primaryForecastForSite(
+                          forecasts,
+                          selectedSite.id,
+                          activeDetailStackCode,
+                        );
+                        const detailAiWarn = Boolean(
+                          detailPrimaryFc &&
+                            isAiWarning(detailPrimaryFc) &&
+                            selectedState?.level !== "risk" &&
+                            selectedState?.level !== "exceed",
+                        );
+                        if (detailAiWarn && detailPrimaryFc) {
+                          return (
+                            <span
+                              className={styles.stageTag}
+                              data-ai-warning="true"
+                              title={aiWarningDescription(detailPrimaryFc)}
+                            >
+                              <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
+                              경고 · AI 예측
+                            </span>
+                          );
+                        }
+                        if (selectedState?.level) {
+                          return (
+                            <span className={styles.stageTag} style={{ color: LEVEL_COLORS[selectedState.level] }}>
+                              <span className={styles.stageDot} style={{ background: LEVEL_COLORS[selectedState.level] }} />
+                              {labelOf(selectedState.level)}
+                            </span>
+                          );
+                        }
+                        return null;
+                      })()}
                     </div>
                     <div className={styles.cardSub}>
                       {selectedSite.address || shortRegion(selectedSite)} · 굴뚝 {activeDetailStackCode}

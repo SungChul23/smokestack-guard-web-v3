@@ -150,4 +150,41 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     expect(screen.getByText("위험선(90%)까지 남은 폭")).toBeInTheDocument();
     expect(screen.getByText("29%p")).toBeInTheDocument();
   });
+
+  it("rule === model_entry일 때 '경고 · AI 예측' 배지와 사유 문구를 표시하고 current_warn에는 표시하지 않는다", () => {
+    const modelEntry = makeForecast({
+      item: "sox",
+      ratio_pct: 45.0,
+      stage: "경고",
+      rule: "model_entry",
+      entry_prob_60m: 0.4,
+      threshold: 0.318,
+    });
+    const { rerender } = render(
+      <AiForecastCard siteKey="PV-17:1" forecastPair={{ nox: null, sox: modelEntry }} />,
+    );
+
+    const badge = screen.getByText("경고 · AI 예측");
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute(
+      "title",
+      "지금 45.0%지만 AI가 60분 안에 기준의 90% 진입을 예측했습니다",
+    );
+    expect(
+      screen.getByText("지금 45.0%지만 AI가 60분 안에 기준의 90% 진입을 예측했습니다"),
+    ).toBeInTheDocument();
+
+    const measuredWarn = makeForecast({
+      item: "sox",
+      ratio_pct: 84.0,
+      stage: "경고",
+      rule: "current_warn",
+      entry_prob_60m: 0.29,
+      threshold: 0.318,
+    });
+    rerender(
+      <AiForecastCard siteKey="PV-07:2" forecastPair={{ nox: null, sox: measuredWarn }} />,
+    );
+    expect(screen.queryByText("경고 · AI 예측")).not.toBeInTheDocument();
+  });
 });

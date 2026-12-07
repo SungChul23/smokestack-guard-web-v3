@@ -2,15 +2,15 @@
 // 집계:
 // - AI 예측 적용: 10곳 (SOx 분류 활성, 현재 < 90%)
 // - 준비 중: 4건 (NOx 분류 모델 준비 중, 현재 < 90%)
-// - 판단 보류: 2건 (점검 중, 이력 부족)
-// - 이미 위험 구간(>=90%): 남해석유화학 104.2% 초과 등 (entry_prob_60m = null, shap_top3 = [])
-// - 곧 위험 구간 진입 예상(현재 정상·주의 + 확률 >= 임계값): 2곳 (온산그린에너지 45.0% 정상 + 포항합금소재 75.0% 주의)
+// - 판단 보류: 2건 (측정 이상 observation_invalid)
+// - 이미 위험 구간(>=90%): 남해석유화학 104.0% 초과 등 (entry_prob_60m = null, shap_top3 = [])
+// - 곧 위험 구간 진입 예상(실측 < 80% + AI 진입 예측 model_entry): 2곳 (온산그린에너지 45.0% + 포항합금소재 75.0%)
 import type { StackForecast } from "./types";
 
 const MEASURED_AT = "2026-12-01T16:30:00";
 
 export const SAMPLE_FORECASTS: readonly StackForecast[] = [
-  // ── 1) 곧 위험 구간 진입 예상 대표 사례 #1: 현재 45.0% 정상인데 확률 0.40 (임계 0.318 초과 → 강조) ──
+  // ── 1) 곧 위험 구간 진입 예상 대표 사례 #1: 현재 45.0%인데 확률 0.40 >= 0.318 → 경고(model_entry) ──
   {
     site_id: "PV-17",
     stack_key: "울산광역시|온산그린에너지(주)|1",
@@ -20,8 +20,8 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     item: "sox",
     measured_at: MEASURED_AT,
     ratio_pct: 45.0,
-    stage: "정상",
-    rule: "current_normal",
+    stage: "경고",
+    rule: "model_entry",
     history_ratio: [58.0, 88.2, 77.4, 41.2, 31.2, 45.0],
     entry_prob_60m: 0.4,
     threshold: 0.318,
@@ -40,7 +40,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     },
   },
 
-  // ── 2) 곧 위험 구간 진입 예상 #2: 주의(75.0%), 부분 이력(결측 2칸), 확률 0.36 (임계 0.318 초과 → 강조) ──
+  // ── 2) 곧 위험 구간 진입 예상 #2: 현재 75.0%, 부분 이력(결측 2칸), 확률 0.36 >= 0.318 → 경고(model_entry) ──
   {
     site_id: "PV-10",
     stack_key: "경상북도|포항합금소재(주)|1",
@@ -50,8 +50,8 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     item: "sox",
     measured_at: MEASURED_AT,
     ratio_pct: 75.0,
-    stage: "주의",
-    rule: "current_caution",
+    stage: "경고",
+    rule: "model_entry",
     history_ratio: [60.2, null, 68.5, null, 72.8, 75.0],
     entry_prob_60m: 0.36,
     threshold: 0.318,
@@ -70,7 +70,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     },
   },
 
-  // ── 3) 경고(80.0%) + 확률 0.46 + 회귀 예상 92.4% (+12.4%p) ──
+  // ── 3) 경고(80.0%) + 확률 0.46 >= 0.318 → 규칙 4 우선으로 model_entry + 회귀 예상 92.4% (+12.4%p) ──
   {
     site_id: "PV-06",
     stack_key: "울산광역시|다라화학(주)|1",
@@ -81,7 +81,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 80.0,
     stage: "경고",
-    rule: "current_warning",
+    rule: "model_entry",
     history_ratio: [66.2, 69.5, 72.1, 75.0, 77.8, 80.0],
     entry_prob_60m: 0.46,
     threshold: 0.318,
@@ -100,7 +100,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     },
   },
 
-  // ── 4) 경고(84.0%), 확률 0.29 (보통) + 회귀 예상 88.4% (+4.4%p) ──
+  // ── 4) 경고(84.0%), 확률 0.29 (보통) + 회귀 예상 88.4% (+4.4%p) → 실측 경고(current_warn) ──
   {
     site_id: "PV-07",
     stack_key: "전라남도|광양특수강(주)|2",
@@ -111,7 +111,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 84.0,
     stage: "경고",
-    rule: "current_warning",
+    rule: "current_warn",
     history_ratio: [81.2, 82.0, 83.4, 83.8, 84.2, 84.0],
     entry_prob_60m: 0.29,
     threshold: 0.318,
@@ -227,7 +227,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 52.3,
     stage: "정상",
-    rule: "current_normal",
+    rule: "normal",
     history_ratio: [49.8, 50.6, 51.2, 51.8, 52.0, 52.3],
     entry_prob_60m: 0.08,
     threshold: 0.318,
@@ -257,7 +257,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 31.4,
     stage: "정상",
-    rule: "current_normal",
+    rule: "normal",
     history_ratio: [33.0, 32.8, 32.1, 31.9, 31.6, 31.4],
     entry_prob_60m: 0.04,
     threshold: 0.318,
@@ -287,7 +287,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 3.0,
     stage: "정상",
-    rule: "current_normal",
+    rule: "normal",
     history_ratio: [3.4, 3.6, 3.2, 3.1, 2.9, 3.0],
     entry_prob_60m: 0.002,
     threshold: 0.318,
@@ -317,7 +317,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 54.0,
     stage: "정상",
-    rule: "model_pending",
+    rule: "normal",
     history_ratio: [51.2, 52.0, 52.6, 53.1, 53.6, 54.0],
     entry_prob_60m: null,
     threshold: null,
@@ -337,7 +337,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 66.0,
     stage: "정상",
-    rule: "model_pending",
+    rule: "normal",
     history_ratio: [62.4, 63.1, 64.0, 64.8, 65.5, 66.0],
     entry_prob_60m: null,
     threshold: null,
@@ -357,7 +357,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 87.0,
     stage: "경고",
-    rule: "model_pending",
+    rule: "current_warn",
     history_ratio: [81.5, 82.6, 83.9, 85.0, 86.1, 87.0],
     entry_prob_60m: null,
     threshold: null,
@@ -377,7 +377,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 82.0,
     stage: "경고",
-    rule: "model_pending",
+    rule: "current_warn",
     history_ratio: [77.8, 78.6, 79.4, 80.2, 81.1, 82.0],
     entry_prob_60m: null,
     threshold: null,
@@ -388,7 +388,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     last_outcome: null,
   },
 
-  // ── 15~16) 판단 보류 2건 (점검 중, 이력 부족) ──
+  // ── 15~16) 판단 보류 2건 (측정 이상 observation_invalid) ──
   {
     site_id: "PV-14",
     stack_key: "경상북도|영일만열에너지(주)|1",
@@ -399,7 +399,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: null,
     stage: "판단 보류",
-    rule: "status_not_ok",
+    rule: "observation_invalid",
     history_ratio: [41.0, 40.2, null, null, null, null],
     entry_prob_60m: null,
     threshold: null,
@@ -419,7 +419,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: null,
     stage: "판단 보류",
-    rule: "insufficient_history",
+    rule: "observation_invalid",
     history_ratio: [null, null, null, null, 35.6, null],
     entry_prob_60m: null,
     threshold: null,
@@ -441,7 +441,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 104.0,
     stage: "초과",
-    rule: "already_in_risk",
+    rule: "current_exceed",
     history_ratio: [112.0, 119.0, 116.0, 111.0, 107.0, 104.0],
     entry_prob_60m: null,
     threshold: null,
@@ -461,7 +461,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 114.0,
     stage: "초과",
-    rule: "already_in_risk",
+    rule: "current_exceed",
     history_ratio: [89.0, 94.0, 99.0, 105.0, 110.0, 114.0],
     entry_prob_60m: null,
     threshold: null,
@@ -481,7 +481,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 95.0,
     stage: "위험",
-    rule: "already_in_risk",
+    rule: "current_danger",
     history_ratio: [88.5, 90.2, 91.6, 92.8, 94.1, 95.0],
     entry_prob_60m: null,
     threshold: null,
@@ -501,7 +501,7 @@ export const SAMPLE_FORECASTS: readonly StackForecast[] = [
     measured_at: MEASURED_AT,
     ratio_pct: 92.0,
     stage: "위험",
-    rule: "already_in_risk",
+    rule: "current_danger",
     history_ratio: [84.2, 86.0, 87.9, 89.4, 90.8, 92.0],
     entry_prob_60m: null,
     threshold: null,

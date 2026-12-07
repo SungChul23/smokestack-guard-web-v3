@@ -8,7 +8,7 @@ import { labelOf, type LevelKey } from "../logic/status";
 import { project, rankOf } from "../map/geometry";
 import { showKeyOf } from "../map/mapFilter";
 import { formatDistanceKm, sitesWithinRadius } from "../map/nearby";
-import { formatProbPct, riskGradeOf } from "../forecast/forecastLogic";
+import { aiWarningDescription, formatProbPct, isAiWarning, riskGradeOf } from "../forecast/forecastLogic";
 import type { StackForecast } from "../forecast/types";
 import { useSelection, type MapBounds, type MapShowKey } from "../state/selection";
 import styles from "./AlertList.module.css";
@@ -188,6 +188,9 @@ export default function AlertList({
     const fc = forecastBySiteId?.get(s.site.id) ?? null;
     const isImminent = Boolean(imminentRiskIds?.has(s.site.id));
     const fcGrade = isImminent && fc ? riskGradeOf(fc) : null;
+    const aiWarn = Boolean(fc && isAiWarning(fc) && level !== "risk" && level !== "exceed");
+    const displayLevel = aiWarn ? "warn" : level;
+    const aiWarnDesc = aiWarn && fc ? aiWarningDescription(fc) : undefined;
 
     return (
       <button
@@ -196,9 +199,14 @@ export default function AlertList({
         onClick={() => (picked ? clearSelection() : selectSite(s.site.id, s.worstStack))}
         aria-current={picked ? "true" : undefined}
       >
-        <span className={styles.markCol}>
-          <LevelMark level={level} size={20} />
-          <span className={styles.levelLabel}>{s.level ? labelOf(s.level) : "측정 없음"}</span>
+        <span className={styles.markCol} title={aiWarnDesc}>
+          <LevelMark level={displayLevel} size={20} />
+          <span
+            className={styles.levelLabel}
+            data-ai-warning={aiWarn ? "true" : undefined}
+          >
+            {aiWarn ? "경고 · AI" : s.level ? labelOf(s.level) : "측정 없음"}
+          </span>
         </span>
 
         <span className={styles.bodyCol}>
@@ -208,7 +216,13 @@ export default function AlertList({
             <span className={styles.region}>{distanceLabel ? `${distanceLabel} · ${region}` : region}</span>
           </span>
           <span className={styles.subLine}>
-            {isImminent && fcGrade ? (
+            {aiWarn && fc ? (
+              <span className={styles.forecastTag} title={aiWarnDesc}>
+                <span aria-hidden="true">⚠</span>
+                <span>경고 · AI 예측</span>
+                <span className={styles.forecastProb}>{formatProbPct(fc.entry_prob_60m)}</span>
+              </span>
+            ) : isImminent && fcGrade ? (
               <span className={styles.forecastTag}>
                 <span aria-hidden="true">⚠</span>
                 <span>위험 진입 {fcGrade}</span>

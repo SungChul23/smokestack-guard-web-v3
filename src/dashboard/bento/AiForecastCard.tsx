@@ -7,9 +7,11 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatFactorValue, getFeatureLabel } from "../../forecast/featureLabels";
 import {
+  aiWarningDescription,
   formatDeltaPp,
   formatRatioPct,
   holdReasonLabel,
+  isAiWarning,
   isAlreadyInRisk,
   isImminentRiskHighlight,
   predDelta,
@@ -364,6 +366,8 @@ export default function AiForecastCard({
   const g = riskGradeOf(fc);
   const delta = predDelta(fc);
   const alreadyRisk = isAlreadyInRisk(fc);
+  const aiWarn = isAiWarning(fc);
+  const aiWarnDesc = aiWarn ? aiWarningDescription(fc) : null;
   const probPct =
     !alreadyRisk && fc.stage !== "판단 보류" && fc.entry_prob_60m !== null
       ? Math.round(fc.entry_prob_60m * 100)
@@ -454,7 +458,18 @@ export default function AiForecastCard({
                 <div className={styles.aiFlowMetric}>
                   <div className={styles.aiStatBlock}>
                     <span className={styles.aiStatLabel} style={{ color: itemColor }}>
-                      현재 실측 ({fc.item === "nox" ? "NOx" : "SOx"}) · {fc.stage}
+                      <span>현재 실측 ({fc.item === "nox" ? "NOx" : "SOx"}) · </span>
+                      {aiWarn ? (
+                        <span
+                          className={styles.aiWarnStageChip}
+                          title={aiWarnDesc ?? undefined}
+                          data-ai-warning="true"
+                        >
+                          경고 · AI 예측
+                        </span>
+                      ) : (
+                        <span>{fc.stage}</span>
+                      )}
                     </span>
                     {fc.ratio_pct !== null ? (
                       <TransitionMetric
@@ -517,9 +532,11 @@ export default function AiForecastCard({
                     <span className={styles.aiGradeHeroPill}>예측 준비 중</span>
                   )}
                   <span className={styles.cardSub}>
-                    {probPct !== null
-                      ? `60분 내 위험 구간(90%) 진입 확률 ${probPct}%`
-                      : "법정 위험 기준 90% 도달 예측"}
+                    {aiWarnDesc
+                      ? aiWarnDesc
+                      : probPct !== null
+                        ? `60분 내 위험 구간(90%) 진입 확률 ${probPct}%`
+                        : "법정 위험 기준 90% 도달 예측"}
                   </span>
                 </div>
               </div>

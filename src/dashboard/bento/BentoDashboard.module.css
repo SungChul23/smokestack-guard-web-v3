@@ -245,10 +245,22 @@
   color: var(--text);
   font: inherit;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-out);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 .profilePill:hover {
   border-color: var(--border-strong);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+.profilePill[data-open="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.profilePill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .avatarCircle {
@@ -1664,6 +1676,13 @@
   font-weight: 700;
   white-space: nowrap;
 }
+.stageTag[data-ai-warning="true"] {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--lv-warn) 78%, transparent);
+  background: color-mix(in srgb, var(--lv-warn) 14%, transparent);
+  color: var(--lv-warn);
+}
 
 .stageDot {
   width: 8px;
@@ -2821,9 +2840,26 @@
 }
 
 .aiStatLabel {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
+}
+
+.aiWarnStageChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--lv-warn) 78%, transparent);
+  background: color-mix(in srgb, var(--lv-warn) 15%, transparent);
+  color: var(--lv-warn);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .aiStatNum {

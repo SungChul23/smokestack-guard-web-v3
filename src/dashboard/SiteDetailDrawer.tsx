@@ -27,8 +27,10 @@ import {
   type DetailTabKey,
 } from "./siteMetrics";
 import {
+  aiWarningDescription,
   findStackForecastPair,
   formatForecastWindow,
+  isAiWarning,
   primaryForecastForSite,
 } from "../forecast/forecastLogic";
 import { ForecastBasicStrip, ForecastExpandedAnalysis } from "../forecast/ForecastPanelSection";
@@ -150,7 +152,16 @@ export default function SiteDetailDrawer({
   const latestSlotText = day.times[slot] !== undefined ? formatSlot(day.times[slot]) : "";
   const measuredClock = latestSlotText.includes(" ") ? latestSlotText.split(" ")[1] : latestSlotText;
   const measuredLabel = measuredClock ? `${measuredClock} 측정` : "";
-  const levelText = state.level ? labelOf(state.level) : "측정 없음";
+  const isAiWarnHeader = Boolean(
+    primaryForecast &&
+      isAiWarning(primaryForecast) &&
+      state.level !== "risk" &&
+      state.level !== "exceed",
+  );
+  const aiWarnHeaderDesc =
+    isAiWarnHeader && primaryForecast ? aiWarningDescription(primaryForecast) : undefined;
+  const displayLevel = isAiWarnHeader ? "warn" : (state.level ?? "gap");
+  const levelText = isAiWarnHeader ? "경고 · AI 예측" : state.level ? labelOf(state.level) : "측정 없음";
   const worstRatioText = detail.ratio !== null ? formatPct(detail.ratio) : "—";
   const worstPollutantText = pollutantName(detail.pollutant);
   const preview = isPreviewMode(); // PREVIEW-ONLY
@@ -257,8 +268,13 @@ export default function SiteDetailDrawer({
       <header className={styles.head}>
         <div className={styles.headTop}>
           <h3 className={styles.siteName}>{site.name}</h3>
-          <span className={styles.levelBadge} data-level={state.level ?? "gap"}>
-            <LevelMark level={state.level ?? "gap"} size={16} />
+          <span
+            className={styles.levelBadge}
+            data-level={displayLevel}
+            data-ai-warning={isAiWarnHeader ? "true" : undefined}
+            title={aiWarnHeaderDesc}
+          >
+            <LevelMark level={displayLevel} size={16} />
             <span>{levelText}</span>
             {detail.ratio !== null && (
               <strong className={styles.levelRatio}>{detail.ratio.toFixed(1)}%</strong>
@@ -331,17 +347,19 @@ export default function SiteDetailDrawer({
         {tab === "overview" && (
           <div className={styles.overview}>
             <div className={styles.kpiGrid}>
-              <div className={styles.kpiCard} data-level={state.level ?? "gap"}>
+              <div className={styles.kpiCard} data-level={displayLevel} title={aiWarnHeaderDesc}>
                 <span className={styles.kpiLabel}>현재 단계 · 최고 비율</span>
                 <div className={styles.kpiMain}>
-                  <LevelMark level={state.level ?? "gap"} size={24} />
+                  <LevelMark level={displayLevel} size={24} />
                   <span className={styles.kpiLevel}>{levelText}</span>
                   <span className={styles.kpiNum}>{worstRatioText}</span>
                 </div>
                 <span className={styles.kpiSub}>
-                  {detail.stackCode
-                    ? `굴뚝 ${detail.stackCode} · ${worstPollutantText}`
-                    : "유효 측정값 없음"}
+                  {aiWarnHeaderDesc
+                    ? aiWarnHeaderDesc
+                    : detail.stackCode
+                      ? `굴뚝 ${detail.stackCode} · ${worstPollutantText}`
+                      : "유효 측정값 없음"}
                 </span>
               </div>
 
@@ -436,6 +454,19 @@ export default function SiteDetailDrawer({
                   const isCur = r.code === activeStack;
                   const noxPair = formatPpmPair(r.nox.value, r.nox.limit);
                   const soxPair = formatPpmPair(r.sox.value, r.sox.limit);
+                  const stackFc = primaryForecastForSite(forecasts, site.id, r.code);
+                  const stackAiWarn = Boolean(
+                    stackFc &&
+                      isAiWarning(stackFc) &&
+                      r.worstLevel !== "risk" &&
+                      r.worstLevel !== "exceed",
+                  );
+                  const rowLevel = stackAiWarn ? "warn" : (r.worstLevel ?? "gap");
+                  const rowLevelLabel = stackAiWarn
+                    ? "경고 · AI 예측"
+                    : r.worstLevel
+                      ? labelOf(r.worstLevel)
+                      : "측정 없음";
                   return (
                     <tr
                       key={r.key}
@@ -480,9 +511,13 @@ export default function SiteDetailDrawer({
                         )}
                       </td>
                       <td className={styles.levelCell}>
-                        <span className={styles.tableBadge}>
-                          <LevelMark level={r.worstLevel ?? "gap"} size={15} />
-                          <span>{r.worstLevel ? labelOf(r.worstLevel) : "측정 없음"}</span>
+                        <span
+                          className={styles.tableBadge}
+                          data-ai-warning={stackAiWarn ? "true" : undefined}
+                          title={stackAiWarn && stackFc ? aiWarningDescription(stackFc) : undefined}
+                        >
+                          <LevelMark level={rowLevel} size={15} />
+                          <span>{rowLevelLabel}</span>
                         </span>
                       </td>
                     </tr>

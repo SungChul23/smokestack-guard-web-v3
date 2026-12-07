@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aiWarningDescription,
   buildHistoryTimeLabels,
   featureLabel,
   findStackForecastPair,
@@ -9,7 +10,9 @@ import {
   formatLastOutcomeText,
   formatProbPct,
   formatRatioPct,
+  holdReasonDetail,
   holdReasonLabel,
+  isAiWarning,
   isAlreadyInRisk,
   isImminentRiskHighlight,
   isRiskPredicted,
@@ -35,19 +38,29 @@ describe("forecastLogic", () => {
 
   it("identifies already-in-risk stacks (>=90%) and suppresses entry probability & highlight", () => {
     const exceedRow = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-03")!;
+    const dangerRow = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-04")!;
     expect(exceedRow.ratio_pct).toBe(104.0);
+    expect(exceedRow.rule).toBe("current_exceed");
     expect(exceedRow.entry_prob_60m).toBeNull();
     expect(exceedRow.shap_top3).toEqual([]);
     expect(isAlreadyInRisk(exceedRow)).toBe(true);
+    expect(isAiWarning(exceedRow)).toBe(false);
     expect(isRiskPredicted(exceedRow)).toBe(false);
     expect(isImminentRiskHighlight(exceedRow)).toBe(false);
     expect(riskGradeOf(exceedRow)).toBeNull();
+
+    expect(dangerRow.ratio_pct).toBe(95.0);
+    expect(dangerRow.rule).toBe("current_danger");
+    expect(isAlreadyInRisk(dangerRow)).toBe(true);
+    expect(isAiWarning(dangerRow)).toBe(false);
+    expect(isImminentRiskHighlight(dangerRow)).toBe(false);
 
     // Even if a synthetic row had prob set while ratio >= 90%, guard still suppresses it
     const synthetic: StackForecast = {
       ...exceedRow,
       ratio_pct: 91.2,
       stage: "위험",
+      rule: "current_danger",
       entry_prob_60m: 0.85,
       threshold: 0.318,
     };
@@ -56,31 +69,62 @@ describe("forecastLogic", () => {
     expect(riskGradeOf(synthetic)).toBeNull();
   });
 
-  it("highlights ONLY 정상·주의 stacks with entry probability >= threshold", () => {
+  it("distinguishes v2 model_entry warnings and highlights only ratio < 80% early warnings", () => {
     const onsan = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-17" && r.item === "sox")!;
     const pohang = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-10" && r.item === "sox")!;
     const dara = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-06" && r.item === "sox")!;
+    const gwangyang = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-07" && r.item === "sox")!;
     const siheung = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-33" && r.item === "sox")!;
 
-    // 45% 정상 + prob 0.40 -> representative imminent risk highlight
+    // 45% + model_entry → AI warning & imminent risk highlight
+    expect(onsan.stage).toBe("경고");
+    expect(onsan.rule).toBe("model_entry");
+    expect(isAiWarning(onsan)).toBe(true);
     expect(isRiskPredicted(onsan)).toBe(true);
     expect(isImminentRiskHighlight(onsan)).toBe(true);
     expect(riskGradeOf(onsan)).toBe("높음");
+    expect(aiWarningDescription(onsan)).toBe(
+      "지금 45.0%지만 AI가 60분 안에 기준의 90% 진입을 예측했습니다",
+    );
 
-    // 75% 주의 + prob 0.36 -> imminent risk highlight
+    // 75% + model_entry → AI warning & imminent risk highlight
+    expect(pohang.stage).toBe("경고");
+    expect(pohang.rule).toBe("model_entry");
+    expect(isAiWarning(pohang)).toBe(true);
     expect(isRiskPredicted(pohang)).toBe(true);
     expect(isImminentRiskHighlight(pohang)).toBe(true);
     expect(riskGradeOf(pohang)).toBe("높음");
 
-    // 80% 경고 + prob 0.46 -> risk predicted, but NOT normal/caution early-warning highlight
+    // 80% + model_entry → AI warning (rule 4 precedes rule 5), but ratio >= 80 so NOT early-warning highlight
+    expect(dara.stage).toBe("경고");
+    expect(dara.rule).toBe("model_entry");
+    expect(isAiWarning(dara)).toBe(true);
     expect(isRiskPredicted(dara)).toBe(true);
     expect(isImminentRiskHighlight(dara)).toBe(false);
     expect(riskGradeOf(dara)).toBe("높음");
 
-    // 3% 정상 + prob 0.002 -> 낮음
+    // 84% + current_warn (prob < threshold) → measured warning, NOT AI warning
+    expect(gwangyang.stage).toBe("경고");
+    expect(gwangyang.rule).toBe("current_warn");
+    expect(isAiWarning(gwangyang)).toBe(false);
+    expect(isImminentRiskHighlight(gwangyang)).toBe(false);
+    expect(riskGradeOf(gwangyang)).toBe("보통");
+
+    // 3% 정상 + normal + prob 0.002 → 낮음
+    expect(siheung.rule).toBe("normal");
+    expect(isAiWarning(siheung)).toBe(false);
     expect(isRiskPredicted(siheung)).toBe(false);
     expect(isImminentRiskHighlight(siheung)).toBe(false);
     expect(riskGradeOf(siheung)).toBe("낮음");
+
+    // Legacy historical record: stage 정상 + rule normal + prob >= threshold still highlights
+    const legacyRow: StackForecast = {
+      ...onsan,
+      stage: "정상",
+      rule: "normal",
+    };
+    expect(isAiWarning(legacyRow)).toBe(false);
+    expect(isImminentRiskHighlight(legacyRow)).toBe(true);
   });
 
   it("assigns 보통 grade when probability is between 50% and 100% of threshold", () => {
@@ -124,14 +168,18 @@ describe("forecastLogic", () => {
     ).toBe("직전 예측: 진입 안 함 → 실제 76.0%, 맞춤");
   });
 
-  it("maps Korean feature labels, units, hold reasons, and stack NOx/SOx pairs", () => {
+  it("maps Korean feature labels, units, v2 & legacy hold reasons, and stack NOx/SOx pairs", () => {
     expect(featureLabel("ratio_rolling_max_3h")).toBe("최근 3시간 최고");
     expect(featureLabel("ratio_diff_30m")).toBe("30분 변화");
     expect(featureLabel("headroom_pct")).toBe("기준까지 여유");
     expect(formatFeatureValue(13.8, "%p")).toBe("+13.8%p");
     expect(formatFeatureValue(5, "회")).toBe("5회");
-    expect(holdReasonLabel("status_not_ok")).toBe("점검 중");
+    expect(holdReasonLabel("observation_invalid")).toBe("측정 이상");
+    expect(holdReasonLabel("status_not_ok")).toBe("측정 이상");
     expect(holdReasonLabel("insufficient_history")).toBe("이력 부족");
+    expect(holdReasonLabel("comm_error")).toBe("통신 불량");
+    expect(holdReasonDetail("observation_invalid")).toContain("점검·교정·미수신");
+    expect(holdReasonDetail("status_not_ok")).toBe(holdReasonDetail("observation_invalid"));
 
     const pair = findStackForecastPair(SAMPLE_FORECASTS, "PV-17", "1");
     expect(pair.sox?.entry_prob_60m).toBe(0.4);

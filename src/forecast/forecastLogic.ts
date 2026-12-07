@@ -38,8 +38,9 @@ export function featureLabel(feature: string): string {
 
 export function holdReasonLabel(rule: string): string {
   switch (rule) {
+    case "observation_invalid":
     case "status_not_ok":
-      return "점검 중";
+      return "측정 이상";
     case "insufficient_history":
       return "이력 부족";
     case "comm_error":
@@ -51,8 +52,9 @@ export function holdReasonLabel(rule: string): string {
 
 export function holdReasonDetail(rule: string): string {
   switch (rule) {
+    case "observation_invalid":
     case "status_not_ok":
-      return "계측기 점검·보정 상태가 보고되어 비율 산정과 1시간 뒤 예측을 보류했습니다.";
+      return "계측기 점검·교정·미수신 등으로 측정값이 정상이 아니어서 판정과 1시간 뒤 예측을 보류했습니다.";
     case "insufficient_history":
       return "최근 3시간 유효 이력이 부족해 1시간 뒤 위험 진입 여부를 산출할 수 없습니다.";
     case "comm_error":
@@ -75,12 +77,26 @@ export function isRiskPredicted(row: StackForecast): boolean {
   return row.entry_prob_60m >= row.threshold;
 }
 
+/** AI 분류 모델의 진입 예측(rule === "model_entry")으로 경고 단계가 된 경우 */
+export function isAiWarning(row: StackForecast): boolean {
+  return row.rule === "model_entry";
+}
+
+/** AI 예측으로 경고 단계가 된 굴뚝의 상세 설명 문구 */
+export function aiWarningDescription(row: StackForecast): string {
+  return `지금 ${formatRatioPct(row.ratio_pct)}지만 AI가 60분 안에 기준의 90% 진입을 예측했습니다`;
+}
+
 /**
  * 지도·목록·상단 요약 강조 대상:
- * "현재 정상·주의 단계인데 1시간 내 위험 진입이 예측되는" 굴뚝만 강조한다.
- * 이미 경고·위험·초과인 굴뚝은 기존 단계 색으로 구분한다.
+ * "실측이 아직 경고선(80%) 미만인데 1시간 내 위험(90%) 진입이 예측되는" 굴뚝만 강조한다.
+ * v2에서는 rule === "model_entry"로 stage가 "경고"로 올라가므로 ratio_pct < 80으로 판별하고,
+ * 옛 데이터(stage가 정상·주의로 남은 레코드)도 함께 호환한다.
  */
 export function isImminentRiskHighlight(row: StackForecast): boolean {
+  if (row.rule === "model_entry") {
+    return row.ratio_pct !== null && Number.isFinite(row.ratio_pct) && row.ratio_pct < 80;
+  }
   if (row.stage !== "정상" && row.stage !== "주의") return false;
   return isRiskPredicted(row);
 }

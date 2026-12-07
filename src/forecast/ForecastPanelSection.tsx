@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import ForecastChart from "./ForecastChart";
 import { formatFactorValue, getFeatureLabel } from "./featureLabels";
 import {
+  aiWarningDescription,
   formatDeltaPp,
   formatForecastWindow,
   formatLastOutcomeText,
@@ -14,6 +15,7 @@ import {
   formatRatioPct,
   holdReasonDetail,
   holdReasonLabel,
+  isAiWarning,
   isAlreadyInRisk,
   isImminentRiskHighlight,
   predDelta,
@@ -88,6 +90,7 @@ export function ForecastBasicStrip({ primary, pair, onExpand }: BasicStripProps)
   const isHold = primary.stage === "판단 보류";
   const grade = riskGradeOf(primary);
   const highlight = isImminentRiskHighlight(primary);
+  const aiWarn = isAiWarning(primary);
   const { targetTime } = formatForecastWindow(primary.measured_at);
 
   const pendingOther: ForecastItem | null =
@@ -114,6 +117,16 @@ export function ForecastBasicStrip({ primary, pair, onExpand }: BasicStripProps)
           <span className={styles.holdText}>판단 보류 · {holdReasonLabel(primary.rule)}</span>
         ) : grade ? (
           <>
+            {aiWarn && (
+              <span
+                className={styles.stageTag}
+                data-stage="경고"
+                data-ai-warning="true"
+                title={aiWarningDescription(primary)}
+              >
+                경고 · AI 예측
+              </span>
+            )}
             <span className={styles.basicLabel}>위험 진입</span>
             <span className={styles.gradeBadge} data-grade={grade}>
               {highlight && <span aria-hidden="true">⚠</span>}
@@ -279,6 +292,8 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
   const isHold = active.stage === "판단 보류";
   const grade = riskGradeOf(active);
   const highlight = isImminentRiskHighlight(active);
+  const aiWarn = isAiWarning(active);
+  const aiWarnDesc = aiWarn ? aiWarningDescription(active) : null;
   const activeItemLabel = active.item === "sox" ? "SOx" : "NOx";
   const deltaPp = predDelta(active);
   const deltaText = formatDeltaPp(deltaPp);
@@ -312,9 +327,11 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
     ? `${win.measuredLabel} 기준 이미 90% 이상이라 진입 확률 대신 실시간 추세를 집중 관제합니다.`
     : isHold
       ? holdReasonDetail(active.rule)
-      : grade && active.entry_prob_60m !== null && active.threshold !== null
-        ? `${win.targetTime}까지 ${activeItemLabel} 기준 90% 도달 가능성을 예측했습니다.`
-        : `해당 항목의 1시간 예측이 연결되면 확률과 주요 요인이 자동으로 표시됩니다.`;
+      : aiWarnDesc
+        ? aiWarnDesc
+        : grade && active.entry_prob_60m !== null && active.threshold !== null
+          ? `${win.targetTime}까지 ${activeItemLabel} 기준 90% 도달 가능성을 예측했습니다.`
+          : `해당 항목의 1시간 예측이 연결되면 확률과 주요 요인이 자동으로 표시됩니다.`;
 
   // 지난 예측 채점 문구에서 중복되는 뒤쪽 ", 맞춤" 등 제거
   const outcomeCleanText = active.last_outcome
@@ -383,8 +400,13 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
             <span className={styles.verdictItemTag} data-item={active.item}>
               {activeItemLabel}
             </span>
-            <span className={styles.stageTag} data-stage={active.stage}>
-              현재 {active.stage}
+            <span
+              className={styles.stageTag}
+              data-stage={active.stage}
+              data-ai-warning={aiWarn ? "true" : undefined}
+              title={aiWarnDesc ?? undefined}
+            >
+              {aiWarn ? "경고 · AI 예측" : `현재 ${active.stage}`}
             </span>
           </div>
 

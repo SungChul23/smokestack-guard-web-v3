@@ -162,6 +162,12 @@
 .levelBadge[data-level="risk"] {
   border-color: color-mix(in srgb, var(--lv-risk) 45%, var(--border));
 }
+.levelBadge[data-ai-warning="true"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--lv-warn) 72%, var(--border));
+  background: color-mix(in srgb, var(--lv-warn) 12%, var(--bg));
+  color: var(--lv-warn);
+}
 
 .levelRatio {
   margin-left: 2px;
