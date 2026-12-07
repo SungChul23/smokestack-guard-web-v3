@@ -189,7 +189,6 @@ const LEVEL_COLORS: Record<LevelKey, string> = {
   exceed: "var(--lv-exceed)",
 };
 
-const SPRING_DETAIL = { type: "spring" as const, stiffness: 300, damping: 30 };
 
 export interface BentoDashboardProps {
   email?: string;
@@ -265,7 +264,11 @@ export default function BentoDashboard({
   const [profileOpen, setProfileOpen] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>(() => readMapMode());
   const [tickNow, setTickNow] = useState(() => Date.now());
-  const [detailSourcePrefix, setDetailSourcePrefix] = useState<string>("site-row");
+  const [detailOrigin, setDetailOrigin] = useState<{ dx: number; dy: number; seq: number }>({
+    dx: 0,
+    dy: 28,
+    seq: 0,
+  });
   const [agentPrefill, setAgentPrefill] = useState<AgentPrefill | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [showFirstVisit, setShowFirstVisit] = useState(() => !hasSeenTourPrompt());
@@ -478,8 +481,23 @@ export default function BentoDashboard({
   const activeDetailStackCode =
     selectedStackCode ?? selectedState?.worstStack ?? selectedSite?.stacks[0]?.code ?? "1";
 
-  const openSiteDetail = (siteId: string, stackCode?: string | null, sourcePrefix = "site-row") => {
-    setDetailSourcePrefix(sourcePrefix);
+  const openSiteDetail = (
+    siteId: string,
+    stackCode?: string | null,
+    sourceEl?: HTMLElement | null,
+  ) => {
+    let nextDx = 0;
+    let nextDy = 28;
+    if (sourceEl && typeof window !== "undefined") {
+      const rect = sourceEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const rawDx = rect.left + rect.width / 2 - window.innerWidth / 2;
+        const rawDy = rect.top + rect.height / 2 - window.innerHeight / 2;
+        nextDx = Math.max(-360, Math.min(360, rawDx));
+        nextDy = Math.max(-240, Math.min(240, rawDy));
+      }
+    }
+    setDetailOrigin((prev) => ({ dx: nextDx, dy: nextDy, seq: prev.seq + 1 }));
     setHeroSiteId(siteId);
     selectSite(siteId, stackCode ?? undefined);
   };
@@ -1095,7 +1113,7 @@ export default function BentoDashboard({
                                 defaultPollutant="both"
                                 height={156}
                                 onOpenDetail={() =>
-                                  openSiteDetail(activeHeroState.site.id, activeHeroState.worstStack, "hero-chart")
+                                  openSiteDetail(activeHeroState.site.id, activeHeroState.worstStack)
                                 }
                               />
                             </motion.div>
@@ -1140,15 +1158,14 @@ export default function BentoDashboard({
                               >
                                 {favPagination.slice.map((w) => {
                                   const col = LEVEL_COLORS[w.level];
-                                  const isWatchOpened = selectedSite?.id === w.siteId && detailSourcePrefix === "watch";
                                   return (
                                     <motion.button
                                       key={w.siteId}
-                                      layout
-                                      layoutId={isWatchOpened ? undefined : `watch-${w.siteId}`}
                                       type="button"
                                       className={styles.watchItem}
-                                      onClick={() => openSiteDetail(w.siteId, w.stackCode, "watch")}
+                                      whileHover={reduced ? undefined : { y: -1 }}
+                                      whileTap={reduced ? undefined : { scale: 0.97 }}
+                                      onClick={(e) => openSiteDetail(w.siteId, w.stackCode, e.currentTarget)}
                                     >
                                       <span
                                         className={styles.watchAvatar}
@@ -1186,7 +1203,7 @@ export default function BentoDashboard({
                                   key={`m-${w.siteId}`}
                                   type="button"
                                   className={styles.watchItem}
-                                  onClick={() => openSiteDetail(w.siteId, w.stackCode, "watch")}
+                                  onClick={(e) => openSiteDetail(w.siteId, w.stackCode, e.currentTarget)}
                                 >
                                   <span
                                     className={styles.watchAvatar}
@@ -1331,14 +1348,14 @@ export default function BentoDashboard({
                               const fc = forecastBySiteId.get(st.site.id);
                               const grade = fc ? riskGradeOf(fc) : null;
                               const isFav = favorites.includes(st.site.id);
-                              const isOpened = selectedSite?.id === st.site.id && detailSourcePrefix === "site-row";
                               return (
                                 <div key={st.site.id} className={styles.priorityRowWrap} role="listitem">
                                   <motion.button
-                                    layoutId={isOpened ? undefined : `site-row-${st.site.id}`}
                                     type="button"
                                     className={styles.priorityRow}
-                                    onClick={() => openSiteDetail(st.site.id, st.worstStack, "site-row")}
+                                    whileHover={reduced ? undefined : { y: -1 }}
+                                    whileTap={reduced ? undefined : { scale: 0.985 }}
+                                    onClick={(e) => openSiteDetail(st.site.id, st.worstStack, e.currentTarget)}
                                   >
                                     <span className={styles.prioritySiteCol}>
                                       <span className={styles.priorityName}>{st.site.name}</span>
@@ -1602,7 +1619,7 @@ export default function BentoDashboard({
                                   <tr
                                     key={st.site.id}
                                     className={styles.alertTableRow}
-                                    onClick={() => openSiteDetail(st.site.id, code, "alert-row")}
+                                    onClick={(e) => openSiteDetail(st.site.id, code, e.currentTarget)}
                                   >
                                     <td>
                                       <div style={{ fontWeight: 600 }}>{st.site.name}</div>
@@ -1685,7 +1702,7 @@ export default function BentoDashboard({
                                 <button
                                   type="button"
                                   className={styles.alertMobileMainBtn}
-                                  onClick={() => openSiteDetail(st.site.id, code, "alert-row")}
+                                  onClick={(e) => openSiteDetail(st.site.id, code, e.currentTarget)}
                                 >
                                   <div className={styles.alertMobileTitleRow}>
                                     <span className={styles.alertMobileName}>{st.site.name}</span>
@@ -1710,7 +1727,7 @@ export default function BentoDashboard({
                               <button
                                 type="button"
                                 className={styles.alertMobileMetrics}
-                                onClick={() => openSiteDetail(st.site.id, code, "alert-row")}
+                                onClick={(e) => openSiteDetail(st.site.id, code, e.currentTarget)}
                               >
                                 <span className={styles.alertMobileMetricPill}>
                                   <span style={{ color: "var(--text-2)" }}>NOx</span>
@@ -1875,28 +1892,30 @@ export default function BentoDashboard({
           )}
         </main>
 
-        {/* ── [7] 공유 layoutId 굴뚝 상세 오버레이 (배경 블러 8px + spring 300/30) ── */}
-        <AnimatePresence>
-          {ready && selectedSite && (
-            <motion.div
-              className={styles.detailBackdrop}
-              initial={reduced ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={reduced ? undefined : { opacity: 0 }}
-              transition={{ duration: reduced ? 0 : 0.2 }}
-              onClick={(e) => {
-                if (e.target === e.currentTarget) clearSelection();
-              }}
+        {/* ── [7] 클릭 위치 기준 GPU 팝아웃 굴뚝 상세 오버레이 ── */}
+        {ready && selectedSite && (
+          <div
+            key={`detail-backdrop-${selectedSite.id}-${detailOrigin.seq}`}
+            className={`${styles.detailBackdrop} ${reduced ? "" : styles.detailBackdropIn}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) clearSelection();
+            }}
+          >
+            <aside
+              id="trend"
+              style={
+                reduced
+                  ? undefined
+                  : ({
+                      "--origin-x": `${Math.round(detailOrigin.dx * 0.4)}px`,
+                      "--origin-y": `${Math.round(detailOrigin.dy * 0.4)}px`,
+                    } as React.CSSProperties)
+              }
+              className={`${styles.detailOverlayCard} ${reduced ? "" : styles.detailCardPopIn}`}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${selectedSite.name} 상세 분석`}
             >
-              <motion.aside
-                id="trend"
-                layoutId={reduced ? undefined : `${detailSourcePrefix}-${selectedSite.id}`}
-                transition={SPRING_DETAIL}
-                className={styles.detailOverlayCard}
-                role="dialog"
-                aria-modal="true"
-                aria-label={`${selectedSite.name} 상세 분석`}
-              >
                 <div className={styles.detailOverlayHead}>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -1996,10 +2015,9 @@ export default function BentoDashboard({
                     forecastPair={detailForecastPair}
                   />
                 </div>
-              </motion.aside>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </aside>
+          </div>
+        )}
 
         {/* ── 빠른 검색 모달 (Ctrl+K) ── */}
         <AnimatePresence>
@@ -2049,9 +2067,9 @@ export default function BentoDashboard({
                       key={st.site.id}
                       type="button"
                       className={styles.priorityRow}
-                      onClick={() => {
+                      onClick={(e) => {
                         setSearchOpen(false);
-                        openSiteDetail(st.site.id, st.worstStack, "search-row");
+                        openSiteDetail(st.site.id, st.worstStack, e.currentTarget);
                       }}
                     >
                       <span className={styles.prioritySiteCol}>

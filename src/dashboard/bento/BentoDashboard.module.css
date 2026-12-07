@@ -1368,11 +1368,10 @@
   text-align: left;
   cursor: pointer;
   min-width: 0;
-  transition: background 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+  transition: background 160ms var(--ease-out), border-color 160ms var(--ease-out);
 }
 .watchItem:hover {
   border-color: var(--border-strong);
-  transform: translateY(-1px);
 }
 
 .watchAvatar {
@@ -1510,10 +1509,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  transition: border-color 160ms var(--ease-out);
 }
 .priorityRow:hover {
-  transform: translateY(-1px);
   border-color: var(--border-strong);
 }
 
@@ -2258,16 +2256,43 @@
 /* ═══════════════════════════════════════════
    [7] 굴뚝 상세 오버레이 (layoutId 모핑 + 배경 블러 8px)
    ═══════════════════════════════════════════ */
+@keyframes detailBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes detailCardPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--origin-x, 0px), var(--origin-y, 20px), 0) scale(0.88);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .detailBackdrop {
   position: fixed;
   inset: 0;
   z-index: 95;
   background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   display: grid;
   place-items: center;
   padding: 24px;
+}
+
+.detailBackdropIn {
+  animation: detailBackdropIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .detailOverlayCard {
@@ -2280,6 +2305,10 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.detailCardPopIn {
+  animation: detailCardPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .detailOverlayHead {
@@ -3582,6 +3611,10 @@
   .watchItem:hover,
   .circleBtn:hover {
     transform: none !important;
+  }
+  .detailBackdropIn,
+  .detailCardPopIn {
+    animation: none !important;
   }
 }
 

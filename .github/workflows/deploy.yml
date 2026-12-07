@@ -92,3 +92,4 @@ jobs:
 
       - name: Invalidate index.html
         run: aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/index.html" "/"
+        

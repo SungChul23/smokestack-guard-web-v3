@@ -280,11 +280,14 @@ export default function AiForecastCard({
   }>({ ratio: null, pred: null, probPct: null });
 
   const innerRef = useRef<HTMLDivElement>(null);
+  const tabSwitchedRef = useRef<boolean>(false);
   const [contentHeight, setContentHeight] = useState<number | "auto">("auto");
 
   useEffect(() => {
     setSelectedItem(null);
     setSlideDir(1);
+    tabSwitchedRef.current = false;
+    setContentHeight("auto");
     prevMetricsRef.current = { ratio: null, pred: null, probPct: null };
   }, [siteKey]);
 
@@ -299,8 +302,9 @@ export default function AiForecastCard({
     return sox ?? nox;
   }, [forecastPair, selectedItem]);
 
-  // 물질마다 패널 높이가 달라져도 덜컥거리지 않게 ResizeObserver로 부드럽게 높이 전환
+  // 물질 탭을 바꿀 때만 패널 높이를 부드럽게 전환 (초기 열림 시 불필요한 높이 점프 방지)
   useEffect(() => {
+    if (!tabSwitchedRef.current) return;
     const el = innerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const obs = new ResizeObserver((entries) => {
@@ -316,6 +320,11 @@ export default function AiForecastCard({
     const currIdx = availableItems.indexOf(primaryForecast.item);
     const nextIdx = availableItems.indexOf(nextItem);
     setSlideDir(nextIdx >= currIdx ? 1 : -1);
+    if (!tabSwitchedRef.current && innerRef.current) {
+      const currentH = Math.ceil(innerRef.current.getBoundingClientRect().height);
+      if (currentH > 0) setContentHeight(currentH);
+    }
+    tabSwitchedRef.current = true;
     prevMetricsRef.current = {
       ratio: primaryForecast.ratio_pct,
       pred: primaryForecast.pred_ratio_60m,
