@@ -409,8 +409,8 @@ describe("굴뚝이 많은 사업장", () => {
   };
   const load = () => Promise.resolve({ sites: [many], day: manyDay, geo: [] });
 
-  it("10개를 넘으면 줄 대신 번호 검색으로 고른다", async () => {
-    // v3 상세 오버레이에는 굴뚝 번호 검색 입력창 대신 '굴뚝 선택' 칩 묶음으로 모든 굴뚝이 표시된다.
+  it("10개를 넘으면 번호순 10개 묶음 단추로 고른다", async () => {
+    // v3 상세 오버레이에는 굴뚝 번호 검색 입력창 대신 '굴뚝 선택' 칩을 번호순 10개씩 묶어 보인다(12-07).
     render(
       <ThemeProvider>
         <DashboardApp email="a@b.c" onLogout={() => {}} load={load} />
@@ -419,8 +419,12 @@ describe("굴뚝이 많은 사업장", () => {
     const list = await screen.findByRole("list", { name: "우선 확인 목록" });
     await userEvent.click(within(list).getByText("굴뚝많은공장"));
     const dialog = await screen.findByRole("dialog", { name: "굴뚝많은공장 상세 분석" });
+    // 12-07: 10개가 넘으면 번호순 10개씩 묶음 단추(StackChips). 처음에는 고른 굴뚝(가장 높은 23번)이 든 21~23 묶음
+    expect(within(dialog).getByRole("group", { name: "굴뚝 번호 묶음(전체 23개)" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "21~23", pressed: true })).toBeInTheDocument();
+    expect(within(within(dialog).getByRole("group", { name: "굴뚝 선택" })).getAllByRole("button", { name: /^굴뚝 \d+$/ }).map((b) => b.textContent)).toEqual(["굴뚝 21", "굴뚝 22", "굴뚝 23"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "11~20" }));
     const stackGroup = within(dialog).getByRole("group", { name: "굴뚝 선택" });
-    expect(within(stackGroup).getAllByRole("button", { name: /^굴뚝 \d+$/ })).toHaveLength(23);
     await userEvent.click(within(stackGroup).getByRole("button", { name: "굴뚝 17" }));
     expect((await within(dialog).findAllByText("76.0%")).length).toBeGreaterThan(0); // 17번 = 60+16
     expect(within(stackGroup).getByRole("button", { name: "굴뚝 17", pressed: true })).toBeInTheDocument();

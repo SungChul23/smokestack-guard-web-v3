@@ -2358,6 +2358,34 @@
   border-color: transparent;
 }
 
+/* 굴뚝이 10개를 넘으면 번호 묶음(StackChips) */
+.stackChipGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stackGroupBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.stackGroupBtn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.stackGroupBtn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .primaryActionBtn {
   display: inline-flex;
   align-items: center;

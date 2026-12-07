@@ -18,19 +18,23 @@ const day: DayData = {
     "A:2": series(["46", "점검중"]), // 마지막 숫자 46 → 92% 근접(문구 칸은 건너뛴다)
     "B:1": series(["20"]), // 40%
     "C:1": series([]), // 값 없음
-    "D:1": { ...series([]), nox: ["70", ...Array(49).fill(null)] }, // 24시간보다 오래된 값만 → 세지 않는다
+    "D:1": { ...series([]), nox: ["70", ...Array(49).fill(null)] }, // 하루 전 값만 → 세지 않는다
+    "E:1": series(["70", ...Array(6).fill(null)]), // 3시간 전 값(6칸 전)만 → 세지 않는다(12-07: '지금' = 최근 3시간)
+    "F:1": series(["46", ...Array(5).fill(null)]), // 2시간 30분 전 값 → 92% 근접으로 센다
   },
 };
 
-describe("숫자: 굴뚝별 최근 24시간 안 마지막 NOx 값의 기준 대비", () => {
-  it("문구 칸은 건너뛰고 24시간보다 오래된 값은 쓰지 않는다", () => {
+describe("숫자: 굴뚝별 최근 3시간 안 마지막 NOx 값의 기준 대비", () => {
+  it("문구 칸은 건너뛰고 3시간보다 오래된 값은 쓰지 않는다", () => {
     expect(latestNoxRatio(day, "A:2")).toBeCloseTo(92);
     expect(latestNoxRatio(day, "D:1")).toBeNull();
+    expect(latestNoxRatio(day, "E:1")).toBeNull();
+    expect(latestNoxRatio(day, "F:1")).toBeCloseTo(92);
     expect(latestNoxRatio(day, "없음")).toBeNull();
   });
 
   it("초과 ≥100%, 근접 90~100% 미만(서버 attention period=latest와 같은 정의)", () => {
-    expect(countNow(day)).toEqual({ exceed: 1, near: 1 });
+    expect(countNow(day)).toEqual({ exceed: 1, near: 2 });
   });
 });
 

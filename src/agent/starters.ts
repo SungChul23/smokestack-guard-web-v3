@@ -1,5 +1,6 @@
 // 채팅 첫 화면 카드 3장 고르기(카드노출_추천방향 2장)와 그 숫자. 모델·추가 조회 없이 지도가 이미 가진 자료로 정한다.
-// - 숫자는 카드가 실행될 때와 같은 정의로 센다: 굴뚝마다 최근 24시간 안 마지막 NOx 값의 기준 대비(서버 attention period=latest).
+// - 숫자는 카드가 실행될 때와 같은 정의로 센다: 굴뚝마다 최근 3시간 안 마지막 NOx 값의 기준 대비(서버 period=latest, core.LATEST_HOURS).
+//   2026-12-07: 24시간 → 3시간. 지도·상단 공지(notices.STALE_SLOTS 6칸)와 같게(화면 '초과 7'인데 에이전트 '13곳', 20시간 전 값이 '지금 초과').
 //   초과 ≥100%, 근접 90%~100% 미만. 같은 정의로 셀 수 없는 카드(미수신 등)에는 숫자를 붙이지 않는다.
 // - 고른 굴뚝의 상태: high(기준 90% 이상) · missing(최근 3시간 값 없음) · normal. 지도·서랍과 같은 최근 값(latestRatio)으로 본다.
 import { create } from "zustand";
@@ -10,14 +11,14 @@ import { DRAWER_CARDS, STARTERS, type PresetDef } from "./cards/catalog";
 export type StackState = "high" | "missing" | "normal";
 export interface NowCounts { exceed: number; near: number }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW_MS = 3 * 60 * 60 * 1000; // '지금' = 최근 3시간(서버 core.LATEST_HOURS와 같다)
 
-/** 굴뚝의 최근 24시간 안 마지막 NOx 값의 기준 대비(%). 값이 없으면 null */
+/** 굴뚝의 최근 3시간 안 마지막 NOx 값의 기준 대비(%). 값이 없으면 null */
 export function latestNoxRatio(day: DayData, stackKey: string): number | null {
   const s = day.stacks[stackKey];
   const last = day.times.length - 1;
   if (!s || last < 0) return null;
-  for (let i = last; i >= 0 && day.times[last] - day.times[i] < DAY_MS; i--) {
+  for (let i = last; i >= 0 && day.times[last] - day.times[i] < NOW_MS; i--) {
     const r = ratioOf(s.nox[i] ?? null, s.noxLimit);
     if (r !== null) return r;
   }

@@ -35,6 +35,7 @@ import { AlertIcon, CloseIcon, SearchIcon, StarIcon } from "../icons";
 import type { Notice } from "../notices";
 import { shortRegion } from "../siteMetrics";
 import AiForecastCard from "./AiForecastCard";
+import StackChips from "./StackChips";
 import {
   AnimatedNumber,
   FreshnessMeter,
@@ -692,7 +693,7 @@ export default function BentoDashboard({
     }
     prefillSeqRef.current += 1;
     setAgentPrefill({
-      text: `${selectedSite.name} 굴뚝 ${activeDetailStackCode} `,
+      text: `${selectedSite.name} ${activeDetailStackCode}번 굴뚝 `, // 입력칸 미리 쓰기는 '사업장 N번 굴뚝'(12-07)
       seq: prefillSeqRef.current,
     });
     onAgentOpenChange(true);
@@ -1810,19 +1811,8 @@ export default function BentoDashboard({
                             30분 주기 실측 추세 · 1시간 뒤 예측
                           </span>
                         </div>
-                        <div className={styles.stackChipBar}>
-                          {trendState.site.stacks.slice(0, 6).map((st) => (
-                            <button
-                              key={st.key}
-                              type="button"
-                              className={styles.stackChip}
-                              aria-pressed={trendStackCode === st.code}
-                              onClick={() => setTrendStackCode(st.code)}
-                            >
-                              굴뚝 {st.code}
-                            </button>
-                          ))}
-                        </div>
+                        {/* 앞 6개만 보이던 것을 번호 묶음으로(12-07: 7번째부터는 고를 수 없었다) */}
+                        <StackChips stacks={trendState.site.stacks} active={trendStackCode} onSelect={setTrendStackCode} />
                       </div>
 
                       <PollutantTrendChart
@@ -1959,19 +1949,7 @@ export default function BentoDashboard({
                 <div className={styles.detailOverlayBody}>
                   {/* 굴뚝 선택 칩 */}
                   {selectedSite.stacks.length > 1 && (
-                    <div className={styles.stackChipBar} role="group" aria-label="굴뚝 선택">
-                      {selectedSite.stacks.map((st) => (
-                        <button
-                          key={st.key}
-                          type="button"
-                          className={styles.stackChip}
-                          aria-pressed={activeDetailStackCode === st.code}
-                          onClick={() => selectSite(selectedSite.id, st.code)}
-                        >
-                          굴뚝 {st.code}
-                        </button>
-                      ))}
-                    </div>
+                    <StackChips stacks={selectedSite.stacks} active={activeDetailStackCode} onSelect={(code) => selectSite(selectedSite.id, code)} />
                   )}
 
                   {/* 상태별 빠른 카드 1장 (초과·근접≥90% 또는 3시간 결측일 때만 표시, 정상이면 없음) */}
