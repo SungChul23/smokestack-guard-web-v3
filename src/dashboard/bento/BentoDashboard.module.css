@@ -1993,16 +1993,17 @@
 }
 
 .citationRow {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  /* 12-08: 주제별 2개씩 6개(상황·상황·예측·예측·법령·법령). 카드가 좁아 한 줄에 하나 */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
   min-width: 0;
 }
 
 .citationSlot {
   position: relative;
   width: 100%;
-  height: 38px;
+  height: 34px;
   perspective: 540px;
   overflow: hidden;
   border-radius: 999px;

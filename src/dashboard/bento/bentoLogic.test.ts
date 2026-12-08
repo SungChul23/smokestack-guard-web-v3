@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DayData, Site, SiteState } from "../../data/model";
+import type { StackForecast } from "../../forecast/types";
 import {
   BRIEFING_TOPICS,
   CAROUSEL_INTERVAL_MS,
@@ -173,12 +174,13 @@ describe("bentoLogic 순수 함수", () => {
     };
     const states: SiteState[] = [{ site: siteExceed, ratio: 112, level: "exceed", worstStack: "2" }];
 
+    const six = ["상황", "상황", "예측", "예측", "법령", "법령"];
     const briefing = buildBriefingData(states, [], []);
-    expect(briefing.citations.map((c) => c.short)).toEqual(["상황", "예측", "법령"]);
+    expect(briefing.citations.map((c) => c.short)).toEqual(six);
 
     const pools = buildBriefingQuestionPools(states, [], []);
     for (const topic of BRIEFING_TOPICS) {
-      expect(pools[topic].length).toBeGreaterThanOrEqual(4);
+      expect(pools[topic].length).toBeGreaterThanOrEqual(4); // 직전 2개를 피하고도 2개를 고를 수 있게
       for (const item of pools[topic]) {
         expect(item.short).toBe(topic);
         expect(item.title).not.toContain("핸드북");
@@ -186,20 +188,29 @@ describe("bentoLogic 순수 함수", () => {
       }
     }
     expect(pools["상황"].some((item) => item.title.includes("태백화력"))).toBe(true);
+    expect(pools["상황"].some((item) => item.question.includes("강원 지역"))).toBe(true);
 
     const first = pickRandomBriefingCitations(pools, [], () => 0);
-    expect(first.map((c) => c.short)).toEqual(["상황", "예측", "법령"]);
+    expect(first.map((c) => c.short)).toEqual(six);
+    expect(new Set(first.map((c) => c.id)).size).toBe(6); // 같은 질문이 두 번 나오지 않는다
 
     const second = pickRandomBriefingCitations(pools, first.map((c) => c.id), () => 0);
-    expect(second.map((c) => c.short)).toEqual(["상황", "예측", "법령"]);
-    for (let i = 0; i < 3; i++) {
-      expect(second[i].id).not.toBe(first[i].id);
-    }
+    expect(second.map((c) => c.short)).toEqual(six);
+    for (const c of second) expect(first.map((x) => x.id)).not.toContain(c.id);
 
     const third = pickRandomBriefingCitations(pools, second.map((c) => c.id), () => 0.99);
-    for (let i = 0; i < 3; i++) {
-      expect(third[i].id).not.toBe(second[i].id);
-    }
+    expect(new Set(third.map((c) => c.id)).size).toBe(6);
+    for (const c of third) expect(second.map((x) => x.id)).not.toContain(c.id);
+  });
+
+  it("AI 브리핑 예측 질문은 실제 예측 굴뚝·지역으로 만든다(12-08)", () => {
+    const fc = (name: string, no: string, region: string, item: "nox" | "sox") =>
+      ({ facility_name: name, stack_no: no, region, item, stage: "경고", rule: "model_entry", ratio_pct: 70, entry_prob_60m: 0.8, threshold: 0.4 }) as unknown as StackForecast;
+    const pools = buildBriefingQuestionPools([], [fc("울산정유", "5", "울산 울주군", "nox"), fc("포항제철", "12", "경북 포항시", "sox")], []);
+    const qs = pools["예측"].map((c) => c.question);
+    expect(qs.some((q) => q.includes("울산정유 5번 굴뚝"))).toBe(true);
+    expect(qs.some((q) => q.includes("포항제철 12번 굴뚝"))).toBe(true);
+    expect(qs.some((q) => q.startsWith("울산 지역"))).toBe(true);
   });
 
   it("추세 분석 사업장 목록에서 방향키(위/아래/Home/End) 이동 인덱스를 계산한다", () => {

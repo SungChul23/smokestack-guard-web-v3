@@ -578,12 +578,15 @@ export default function BentoDashboard({
 
   // 데이터 갱신 시 현재 표시 중인 예시 질문의 최신 사업장명 등을 동기화
   useEffect(() => {
-    setBriefingCitations((prev) =>
-      prev.map((item) => {
+    setBriefingCitations((prev) => {
+      const used = new Set<string>();
+      return prev.map((item) => {
         const pool = briefing.questionPools[item.short];
-        return pool.find((p) => p.id === item.id) ?? pool[0] ?? item;
-      }),
-    );
+        const next = pool.find((p) => p.id === item.id) ?? pool.find((p) => !used.has(p.id)) ?? item;
+        used.add(next.id);
+        return next;
+      });
+    });
   }, [briefing.questionPools]);
 
   // 5초마다(우선 확인 5개 굴뚝 캐러셀과 동일 주기) 상황·예측·법령 예시 질문 랜덤 순환
@@ -1645,10 +1648,10 @@ export default function BentoDashboard({
                             }}
                           >
                             {briefingCitations.map((c, idx) => (
-                              <div key={c.short} className={styles.citationSlot}>
+                              <div key={`slot-${idx}`} className={styles.citationSlot}>
                                 <AnimatePresence initial={false}>
                                   <motion.button
-                                    key={`${c.short}-${c.id}-${briefingTick}`}
+                                    key={`${idx}-${c.id}-${briefingTick}`}
                                     type="button"
                                     className={styles.citationChip}
                                     aria-label={`${c.short} 예시 질문: ${c.title}`}

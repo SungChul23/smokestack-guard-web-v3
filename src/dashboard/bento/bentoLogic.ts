@@ -395,43 +395,79 @@ export function buildBriefingQuestionPools(
   forecasts: readonly StackForecast[],
   risingNotices: readonly Notice[],
 ): BriefingQuestionPools {
+  // 12-08: 질문은 모두 에이전트 카드로 답할 수 있는 것만(실제 사업장·굴뚝 번호, RAG에 있는 법령 문서).
   const imminent = forecasts.filter(isImminentRiskHighlight);
   const topExceed = topExceedState(states);
   const topRising = risingNotices[0];
+  const stackLabel = (name: string, code: string | null | undefined) => (code ? `${name} ${code}번 굴뚝` : `${name} 굴뚝`);
+
+  // 위험(90~100%) 중 가장 높은 곳: 경고 원인 카드
+  let topRisk: SiteState | undefined;
+  for (const st of states) {
+    if (st.level !== "risk") continue;
+    if (!topRisk || (st.ratio ?? 0) > (topRisk.ratio ?? 0)) topRisk = st;
+  }
+  // 위험·초과 사업장이 가장 많은 시도: 지역 질문
+  const bySido = new Map<string, number>();
+  for (const st of states) {
+    if ((st.level === "risk" || st.level === "exceed") && st.site.sido) bySido.set(st.site.sido, (bySido.get(st.site.sido) ?? 0) + 1);
+  }
+  const hotSido = [...bySido.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const imminentSido = imminent[0]?.region.split(" ")[0];
+  const soxImminent = imminent.find((f) => f.item === "sox");
 
   const statusPool: BriefingCitation[] = [
     {
       id: "status-exceed-now",
       short: "상황",
-      title: "지금 초과 굴뚝 현황",
+      title: "지금 초과 굴뚝 목록",
       question: "지금 배출허용기준을 초과한 굴뚝 목록을 알려줘",
     },
     {
       id: "status-near-90",
       short: "상황",
       title: "기준 90% 이상 굴뚝",
-      question: "현재 기준 90% 이상 위험·근접 구간 굴뚝을 보여줘",
+      question: "지금 기준 대비 90% 이상인 굴뚝을 높은 순으로 보여줘",
     },
     topExceed
       ? {
           id: "status-top-exceed-site",
           short: "상황",
           title: `${topExceed.site.name} 지금 값`,
-          question: topExceed.worstStack
-            ? `${topExceed.site.name} ${topExceed.worstStack}번 굴뚝 지금 측정값과 추세를 알려줘`
-            : `${topExceed.site.name} 지금 측정값과 추세를 알려줘`,
+          question: `${stackLabel(topExceed.site.name, topExceed.worstStack)} 지금 측정값과 추세를 알려줘`,
         }
       : {
           id: "status-today-peak",
           short: "상황",
           title: "오늘 최댓값 상위 굴뚝",
-          question: "오늘 배출 비율 최댓값이 높은 굴뚝 순위를 알려줘",
+          question: "오늘 기준 대비 최댓값이 높은 굴뚝 5곳을 알려줘",
+        },
+    ...(topRisk
+      ? [{
+          id: "status-top-risk-cause",
+          short: "상황" as const,
+          title: `${topRisk.site.name} 경고 원인`,
+          question: `${stackLabel(topRisk.site.name, topRisk.worstStack)}에 왜 경고가 떴는지 원인을 알려줘`,
+        }]
+      : []),
+    hotSido
+      ? {
+          id: "status-hot-region",
+          short: "상황",
+          title: `${hotSido} 위험·초과 굴뚝`,
+          question: `${hotSido} 지역에서 지금 기준을 넘었거나 가까운 굴뚝을 알려줘`,
+        }
+      : {
+          id: "status-region-compare",
+          short: "상황",
+          title: "지역별 초과·위험 비교",
+          question: "시도별 지금 초과·위험 굴뚝 수를 비교해 줘",
         },
     {
-      id: "status-region-compare",
+      id: "status-overnight",
       short: "상황",
-      title: "지역별 초과·위험 비교",
-      question: "시도별 현재 초과·위험 사업장 현황을 비교해 줘",
+      title: "밤사이 새로 초과한 곳",
+      question: "어제 18시 이후 새로 기준을 넘은 굴뚝을 알려줘",
     },
     {
       id: "status-missing-3h",
@@ -445,48 +481,61 @@ export function buildBriefingQuestionPools(
     {
       id: "pred-priority",
       short: "예측",
-      title: "AI 사전 예측 우선순위",
-      question: "지금 AI 사전 예측(60분 안 위험 구간 진입 가능성) 굴뚝은 무엇부터 봐야 해?",
-    },
-    {
-      id: "pred-high-prob",
-      short: "예측",
-      title: "위험 진입 가능성 높은 곳",
-      question: "60분 안 위험 구간 진입 가능성이 높은 굴뚝과 주요 판단 근거를 알려줘",
+      title: "60분 안 위험 진입 예상",
+      question: "AI 예측으로 60분 안에 위험 구간(기준 90%)에 들어갈 것 같은 굴뚝을 알려줘",
     },
     imminent[0]
       ? {
           id: "pred-top-imminent-site",
           short: "예측",
           title: `${imminent[0].facility_name} 예측 근거`,
-          question: `${imminent[0].facility_name} ${imminent[0].stack_no}번 굴뚝의 60분 예측 근거를 자세히 설명해 줘`,
+          question: `${stackLabel(imminent[0].facility_name, imminent[0].stack_no)}의 AI 판정과 60분 예측 근거를 설명해 줘`,
         }
       : topRising
         ? {
             id: "pred-top-rising-site",
             short: "예측",
             title: `${topRising.name} 상승 전망`,
-            question: topRising.stackCode
-              ? `${topRising.name} ${topRising.stackCode}번 굴뚝의 최근 상승 추세와 60분 뒤 전망을 알려줘`
-              : `${topRising.name} 굴뚝의 최근 상승 추세와 60분 뒤 전망을 알려줘`,
+            question: `${stackLabel(topRising.name, topRising.stackCode)}의 최근 상승 추세와 60분 뒤 전망을 알려줘`,
           }
         : {
             id: "pred-rising-check",
             short: "예측",
-            title: "급상승 굴뚝 추세 점검",
-            question: "최근 3시간 동안 급상승 중인 굴뚝의 60분 뒤 전망을 알려줘",
+            title: "급상승 굴뚝 전망",
+            question: "최근 3시간 동안 빠르게 오른 굴뚝의 60분 뒤 전망을 알려줘",
           },
+    ...(imminent[1]
+      ? [{
+          id: "pred-second-imminent-site",
+          short: "예측" as const,
+          title: `${imminent[1].facility_name} 60분 전망`,
+          question: `${stackLabel(imminent[1].facility_name, imminent[1].stack_no)}이 60분 안에 위험 구간에 들어갈 확률은 얼마야?`,
+        }]
+      : []),
+    imminentSido
+      ? {
+          id: "pred-region",
+          short: "예측",
+          title: `${imminentSido} 곧 넘을 굴뚝`,
+          question: `${imminentSido} 지역에서 60분 안에 위험 구간에 들어갈 것 같은 굴뚝을 알려줘`,
+        }
+      : {
+          id: "pred-nox-sox-compare",
+          short: "예측",
+          title: "NOx·SOx 진입 우려 비교",
+          question: "NOx와 SOx 중 60분 안 위험 구간 진입 우려가 큰 굴뚝을 비교해 줘",
+        },
     {
-      id: "pred-nox-sox-compare",
+      id: "pred-sox",
       short: "예측",
-      title: "NOx·SOx 진입 우려 비교",
-      question: "NOx와 SOx 중 60분 내 위험 구간 진입 우려가 큰 굴뚝을 비교해 줘",
+      title: soxImminent ? `SOx 진입 예상 · ${soxImminent.facility_name}` : "SOx 곧 넘을 굴뚝",
+      question: "황산화물(SOx) 기준으로 60분 안에 위험 구간에 들어갈 것 같은 굴뚝을 알려줘",
     },
     {
-      id: "pred-preemptive-summary",
+      id: "pred-decision-warn",
       short: "예측",
-      title: "1시간 내 선제 점검 요약",
-      question: "향후 1시간 안에 선제 점검이 필요한 굴뚝과 권장 조치를 정리해 줘",
+      title: "AI 판정 '경고' 굴뚝",
+      question: "지금 AI 판정이 경고 이상인 굴뚝과 그 이유를 알려줘",
     },
   ];
 
@@ -498,10 +547,10 @@ export function buildBriefingQuestionPools(
       question: "배출허용기준 초과 시 대기환경보전법 제33조(개선명령)·제34조(조업정지)·제35조(배출부과금) 절차를 알려줘",
     },
     {
-      id: "law-exceed-action",
+      id: "law-penalty-table36",
       short: "법령",
-      title: "배출허용기준 초과 처분",
-      question: "배출허용기준을 초과했을 때 행정처분과 개선명령 절차를 알려줘",
+      title: "초과 위반 횟수별 행정처분",
+      question: "대기환경보전법 시행규칙 별표 36에서 배출허용기준 초과 1차·2차 위반 행정처분 기준을 알려줘",
     },
     {
       id: "law-charge-table4",
@@ -510,10 +559,22 @@ export function buildBriefingQuestionPools(
       question: "대기환경보전법 시행령 별표 4 초과부과금 산정 기준을 알려줘",
     },
     {
+      id: "law-limits-table8",
+      short: "법령",
+      title: "NOx·SOx 배출허용기준",
+      question: "대기환경보전법 시행규칙 별표 8에서 질소산화물·황산화물 배출허용기준을 알려줘",
+    },
+    {
       id: "law-fine-table15",
       short: "법령",
       title: "TMS 과태료 부과 기준",
       question: "대기환경보전법 시행령 별표 15 과태료 부과 기준을 알려줘",
+    },
+    {
+      id: "law-invalid-data",
+      short: "법령",
+      title: "TMS 무효자료 선별 기준",
+      question: "TMS 관제센터 규정 별표 1의 무효자료 선별 기준을 알려줘",
     },
     {
       id: "law-tms-inspection",
@@ -530,25 +591,37 @@ export function buildBriefingQuestionPools(
   };
 }
 
-/** 상황 · 예측 · 법령 각 주제에서 직전 항목을 피해 1개씩 랜덤 선택 */
+/** 한 주제에서 보여 줄 질문 수(12-08: 3개 → 주제별 2개씩 6개) */
+export const BRIEFING_PER_TOPIC = 2;
+
+/** 상황 · 예측 · 법령 각 주제에서 직전 항목을 피해 2개씩(서로 다르게) 랜덤 선택. 순서는 상황·상황·예측·예측·법령·법령 */
 export function pickRandomBriefingCitations(
   pools: BriefingQuestionPools,
   previousIds: readonly string[] = [],
   rng: () => number = Math.random,
+  perTopic: number = BRIEFING_PER_TOPIC,
 ): BriefingCitation[] {
   const prevSet = new Set(previousIds);
-  return BRIEFING_TOPICS.map((topic) => {
-    const list = pools[topic];
-    if (list.length === 0) {
-      return { id: `${topic}-empty`, short: topic, title: `${topic} 질문`, question: `${topic} 관련 내용을 알려줘` };
-    }
-    const candidates = list.length > 1 ? list.filter((item) => !prevSet.has(item.id)) : list;
-    const source = candidates.length > 0 ? candidates : list;
+  const pick = (src: BriefingCitation[]) => {
     const raw = rng();
     const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999, raw)) : 0;
-    const idx = Math.floor(clamped * source.length);
-    return source[idx] ?? source[0];
-  });
+    return src.splice(Math.floor(clamped * src.length), 1)[0];
+  };
+  const out: BriefingCitation[] = [];
+  for (const topic of BRIEFING_TOPICS) {
+    const list = pools[topic];
+    if (list.length === 0) {
+      out.push({ id: `${topic}-empty`, short: topic, title: `${topic} 질문`, question: `${topic} 관련 내용을 알려줘` });
+      continue;
+    }
+    const fresh = list.filter((item) => !prevSet.has(item.id));
+    const seen = list.filter((item) => prevSet.has(item.id));
+    const chosen: BriefingCitation[] = [];
+    while (chosen.length < perTopic && fresh.length > 0) chosen.push(pick(fresh));
+    while (chosen.length < perTopic && seen.length > 0) chosen.push(pick(seen));
+    out.push(...chosen);
+  }
+  return out;
 }
 
 /** AI 브리핑 요약 카드 문구 및 예시 질문(상황·예측·법령) 생성 */
@@ -587,7 +660,7 @@ export function buildBriefingData(
     lead,
     highlight,
     tail,
-    citations: BRIEFING_TOPICS.map((topic) => questionPools[topic][0]),
+    citations: BRIEFING_TOPICS.flatMap((topic) => questionPools[topic].slice(0, BRIEFING_PER_TOPIC)),
     questionPools,
   };
 }
