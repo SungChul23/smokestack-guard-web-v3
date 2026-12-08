@@ -74,7 +74,7 @@ export function computeRiskExceedDelta(
   const delta = current - previous;
   const direction: "up" | "down" | "flat" = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
   const badgeText =
-    delta === 0 ? "변동 없음" : `${Math.abs(delta)}곳`;
+    delta === 0 ? "30분 전과 같음" : `30분 전보다 ${Math.abs(delta)}곳`;
   return { current, previous, delta, direction, badgeText };
 }
 

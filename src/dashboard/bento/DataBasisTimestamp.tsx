@@ -1,4 +1,4 @@
-// 메인페이지 "지금 위험·초과 굴뚝" 옆 측정 기준 시각 칩 + 도움말 팝오버
+// 메인페이지 "지금 위험·초과 사업장" 옆 측정 기준 시각 칩 + 도움말 팝오버
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "framer-motion";
@@ -10,7 +10,7 @@ export interface DataBasisTimestampProps {
   measuredMs: number | null;
   /** 테스트·외부 동기화용 현재 시각 오버라이드 (생략 시 클라이언트 시각을 1분마다 갱신) */
   nowMs?: number;
-  /** 히어로 제목줄에 단독 칩으로 배치할 때 앞의 '지금 위험·초과 굴뚝' 문구를 생략 */
+  /** 히어로 제목줄에 단독 칩으로 배치할 때 앞의 '지금 위험·초과 사업장' 문구를 생략 */
   hideHeading?: boolean;
   /** 히어로 상단 강조 크기(데스크톱 16px, 모바일 전체 폭 17px) */
   prominent?: boolean;
@@ -258,7 +258,7 @@ export default function DataBasisTimestamp({
 
   return (
     <div className={hideHeading ? styles.basisSoloWrap : styles.totalHeadingRow}>
-      {!hideHeading && <span className={styles.totalLabel}>지금 위험·초과 굴뚝</span>}
+      {!hideHeading && <span className={styles.totalLabel}>지금 위험·초과 사업장</span>}
 
       {chipGroup}
 

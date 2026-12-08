@@ -63,13 +63,13 @@ beforeEach(() => {
 describe("관제 화면 통합", () => {
   it("단계별 사업장 수 카드를 채우고, 공백·정상은 세지 않는다", async () => {
     setup();
-    const cards = await screen.findByRole("region", { name: "단계별 굴뚝 수" });
+    const cards = await screen.findByRole("region", { name: "단계별 사업장 수" });
     const key = { 주의: "caution", 경고: "warn", 위험: "risk", 초과: "exceed" } as const;
-    const text = (label: keyof typeof key) => cards.querySelector(`[data-level="${key[label]}"]`)!.textContent;
+    const text = (label: keyof typeof key) => cards.querySelector(`[data-level="${key[label]}"] [data-role="count"]`)!.textContent;
     // 데이터를 읽기 전에도 카드 틀은 보이므로 값이 채워질 때까지 기다린다
-    await waitFor(() => expect(text("위험")).toContain("1")); // S1
-    expect(text("초과")).toContain("1"); // S2 (굴뚝 2)
-    expect(text("주의")).toContain("0"); // S3는 최신이 공백이라 세지 않는다
+    await waitFor(() => expect(text("위험")).toBe("1곳")); // S1
+    expect(text("초과")).toBe("1곳"); // S2 (굴뚝 2)
+    expect(text("주의")).toBe("0곳"); // S3는 최신이 공백이라 세지 않는다
   });
 
   it("목록은 높은 단계부터, 공백 사업장은 나오지 않는다", async () => {
@@ -277,7 +277,7 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
   const names = () => tableRows().map((r) => r.textContent ?? "");
 
   async function openAlertsPage() {
-    await screen.findByRole("region", { name: "단계별 굴뚝 수" });
+    await screen.findByRole("region", { name: "단계별 사업장 수" });
     await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고 목록" }));
     await screen.findByLabelText("경고 목록 검색");
   }
@@ -476,6 +476,16 @@ describe("즐겨찾기 화면", () => {
     await userEvent.click(star);
     expect(useSelection.getState().favorites).toEqual([]);
     expect(star).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("즐겨찾기 줄의 카드에서 바로 해제할 수 있다(12-08)", async () => {
+    setup();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+    act(() => useSelection.getState().setFavorites(["S1"]));
+    const bar = screen.getByRole("region", { name: "즐겨찾기한 굴뚝" });
+    expect(bar).toHaveTextContent("가나다공장");
+    await userEvent.click(within(bar).getAllByRole("button", { name: "가나다공장 즐겨찾기 해제" })[0]);
+    expect(useSelection.getState().favorites).toEqual([]);
   });
 
   it("'즐겨찾기만 보기'를 켜면 지도와 목록이 함께 내 사업장만(정상·공백 포함) 같은 상태로 보여 준다", async () => {

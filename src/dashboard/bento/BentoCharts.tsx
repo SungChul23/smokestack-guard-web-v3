@@ -900,8 +900,8 @@ export function PollutantTrendChart({
                 <path
                   d={noxGeom.lineD}
                   fill="none"
-                  stroke="rgba(10,16,14,0.42)"
-                  strokeWidth="5"
+                  stroke="rgba(6,12,10,0.6)"
+                  strokeWidth="6.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -911,7 +911,7 @@ export function PollutantTrendChart({
                 d={noxGeom.lineD}
                 fill="none"
                 stroke={NOX_COLOR}
-                strokeWidth="2.6"
+                strokeWidth={isEmerald ? 3.2 : 2.6}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 initial={reduced ? false : { pathLength: 0 }}
@@ -928,8 +928,8 @@ export function PollutantTrendChart({
                 <path
                   d={soxGeom.lineD}
                   fill="none"
-                  stroke="rgba(10,16,14,0.42)"
-                  strokeWidth="5"
+                  stroke="rgba(6,12,10,0.6)"
+                  strokeWidth="6.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -939,7 +939,7 @@ export function PollutantTrendChart({
                 d={soxGeom.lineD}
                 fill="none"
                 stroke={SOX_COLOR}
-                strokeWidth="2.6"
+                strokeWidth={isEmerald ? 3.2 : 2.6}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 initial={reduced ? false : { pathLength: 0 }}

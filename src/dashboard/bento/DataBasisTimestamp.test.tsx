@@ -47,7 +47,7 @@ describe("DataBasisTimestamp", () => {
 
     render(<DataBasisTimestamp measuredMs={measured} />);
 
-    expect(screen.getByText("지금 위험·초과 굴뚝")).toBeTruthy();
+    expect(screen.getByText("지금 위험·초과 사업장")).toBeTruthy();
     expect(screen.getByText("측정 기준")).toBeTruthy();
     expect(screen.getByText("12-07 16:30")).toBeTruthy();
     expect(screen.getByText("1시간 54분 전")).toBeTruthy();

@@ -536,7 +536,8 @@ export default function BentoDashboard({
   const nowMs = freshnessNowMs ?? tickNow;
 
   const riskDelta = useMemo(
-    () => (ready ? computeRiskExceedDelta(ready.sites, ready.day, slot) : null),
+    // 큰 숫자도 아래 네 칸처럼 최신 칸 기준(지도 시간 슬라이더와 무관, 2026-12-08)
+    () => (ready && ready.day.times.length > 0 ? computeRiskExceedDelta(ready.sites, ready.day, ready.day.times.length - 1) : null),
     [ready, slot],
   );
 
@@ -1083,7 +1084,9 @@ export default function BentoDashboard({
                         {/* 좌측: 위험·초과 큰 숫자 + 4단계 안쪽 칸 */}
                         <div className={styles.heroKpiCol}>
                           <div className={styles.totalBlock}>
-                            <span className={styles.totalLabel}>지금 위험·초과 굴뚝</span>
+                            <span className={styles.totalLabel} title="사업장마다 가장 높은 굴뚝의 최신 측정값 기준">
+                              지금 위험·초과 사업장
+                            </span>
                             <div className={styles.totalNumberRow}>
                               <span className={styles.bigHeroNum}>
                                 <AnimatedNumber value={riskDelta?.current ?? 0} fromZero delay={0.08} duration={0.9} />
@@ -1098,8 +1101,10 @@ export default function BentoDashboard({
                             </div>
                           </div>
 
-                          <div className={styles.stageGrid4} role="region" aria-label="단계별 굴뚝 수">
+                          <div className={styles.stageGrid4} role="region" aria-label="단계별 사업장 수">
                             {ALERT_LEVELS.map((lv, idx) => {
+                              const nextMin = ALERT_LEVELS[idx + 1]?.min;
+                              const range = nextMin !== undefined ? `${lv.min}~${nextMin}%` : `${lv.min}% 이상`;
                               const count = latestCounts ? latestCounts[lv.key as keyof typeof latestCounts] : 0;
                               const active = statusFilter.includes(lv.key);
                               return (
@@ -1110,19 +1115,24 @@ export default function BentoDashboard({
                                   data-level={lv.key}
                                   aria-pressed={active}
                                   onClick={() => toggleStatus(lv.key)}
+                                  title={`지금 가장 높은 굴뚝이 기준의 ${range}인 사업장 수 · 누르면 지도·목록을 이 단계로 거름`}
                                 >
                                   <div className={styles.stageTileHead}>
                                     <span className={styles.stageStripe} style={{ background: LEVEL_COLORS[lv.key] }} />
                                     <span className={styles.stageTileLabel}>{lv.label}</span>
-                                    <span className={styles.stageTileMin}>≥{lv.min}%</span>
+                                    <span className={styles.stageTileMin}>{range}</span>
                                   </div>
-                                  <div className={styles.stageTileNum}>
+                                  <div className={styles.stageTileNum} data-role="count">
                                     <AnimatedNumber value={count} fromZero delay={0.14 + idx * 0.08} duration={0.85} />
+                                    <span className={styles.stageTileUnit}>곳</span>
                                   </div>
                                 </button>
                               );
                             })}
                           </div>
+                          <p className={styles.stageGridNote}>
+                            최신 측정분 기준 · 사업장마다 가장 높은 굴뚝 하나로 셉니다 · 누르면 그 단계만 거릅니다
+                          </p>
                         </div>
 
                         {/* 우측: 5초마다 자동 순환하는 우선 확인 굴뚝 추세 카드 캐러셀 */}
@@ -1274,8 +1284,8 @@ export default function BentoDashboard({
                                 {favPagination.slice.map((w) => {
                                   const col = LEVEL_COLORS[w.level];
                                   return (
+                                    <div key={w.siteId} className={styles.watchItemWrap}>
                                     <motion.button
-                                      key={w.siteId}
                                       type="button"
                                       className={styles.watchItem}
                                       whileHover={reduced ? undefined : { y: -1 }}
@@ -1303,6 +1313,16 @@ export default function BentoDashboard({
                                       </span>
                                       <WatchlistSparkline values={w.spark} color={col} />
                                     </motion.button>
+                                    <button
+                                      type="button"
+                                      className={styles.watchUnstar}
+                                      aria-label={`${w.name} 즐겨찾기 해제`}
+                                      title="즐겨찾기 해제"
+                                      onClick={() => toggleFavorite(w.siteId)}
+                                    >
+                                      <StarIcon filled />
+                                    </button>
+                                    </div>
                                   );
                                 })}
                               </motion.div>
@@ -1314,8 +1334,8 @@ export default function BentoDashboard({
                             {allFavoriteEntries.map((w) => {
                               const col = LEVEL_COLORS[w.level];
                               return (
+                                <div key={`m-${w.siteId}`} className={styles.watchItemWrap}>
                                 <button
-                                  key={`m-${w.siteId}`}
                                   type="button"
                                   className={styles.watchItem}
                                   onClick={(e) => openSiteDetail(w.siteId, w.stackCode, e.currentTarget)}
@@ -1341,6 +1361,16 @@ export default function BentoDashboard({
                                   </span>
                                   <WatchlistSparkline values={w.spark} color={col} />
                                 </button>
+                                <button
+                                  type="button"
+                                  className={styles.watchUnstar}
+                                  aria-label={`${w.name} 즐겨찾기 해제`}
+                                  title="즐겨찾기 해제"
+                                  onClick={() => toggleFavorite(w.siteId)}
+                                >
+                                  <StarIcon filled />
+                                </button>
+                                </div>
                               );
                             })}
                           </div>
@@ -1668,7 +1698,7 @@ export default function BentoDashboard({
                           지역을 누르면 확대, 굴뚝을 누르면 상세가 열립니다
                         </span>
                       </div>
-                      <div className={styles.mapModeSegGroup} role="group" aria-label="지도 배경 선택">
+                      <div className={styles.mapModeSegGroup} role="group" aria-label="지도 배경 선택" data-tour="map-mode">
                         {MAP_MODES.map((m) => {
                           const active = mapMode === m.key;
                           return (
@@ -1710,7 +1740,7 @@ export default function BentoDashboard({
                 {/* ═══════ 3. 경고 목록 페이지 ═══════ */}
                 {nav === "alerts" && (
                   <div className={`${styles.bentoCard} ${styles.alertsPageGrid}`} data-tour="alerts-view">
-                    <div className={styles.filterToolbar}>
+                    <div className={styles.filterToolbar} data-tour="alerts-toolbar">
                       <div>
                         <h1 className={styles.heroTitle}>경고 목록 ({filteredAlertPageRows.length}곳)</h1>
                         <span className={styles.cardSub}>굴뚝을 누르면 상세가 열립니다</span>
@@ -1972,7 +2002,7 @@ export default function BentoDashboard({
                 {/* ═══════ 4. 추세 분석 페이지 ═══════ */}
                 {nav === "trends" && trendState && (
                   <div className={styles.trendsLayout} data-tour="trends-view">
-                    <section className={styles.bentoCard} aria-label="사업장 선택">
+                    <section className={styles.bentoCard} aria-label="사업장 선택" data-tour="trends-picker">
                       <div className={styles.cardHead}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <h2 className={styles.cardTitle}>사업장 선택</h2>

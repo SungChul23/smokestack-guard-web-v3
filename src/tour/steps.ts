@@ -118,12 +118,12 @@ export const TOUR_STEPS: readonly TourStep[] = [
       "60분 뒤 위험 구간 진입 확률과 예상 비율 보기",
       "판단 근거 TOP 3로 위험도가 올라간 주요 원인 파악",
     ],
-    placement: "bottom",
+    placement: "top",
   },
   {
     id: "map-view",
     nav: "map",
-    selectors: ['[data-tour="map-view"]'],
+    selectors: ['[data-tour="map-mode"]', '[data-tour="map-view"]'],
     title: "지도",
     description:
       "전국 지도에서 시도·시군·사업장 단위로 확대해 탐색할 수 있어요. 위쪽 버튼으로 기본·일반·위성 지도 배경을 바꾸면 관제 화면 지도에도 함께 반영돼요.",
@@ -137,7 +137,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "alerts-view",
     nav: "alerts",
-    selectors: ['[data-tour="alerts-view"]'],
+    selectors: ['[data-tour="alerts-toolbar"]', '[data-tour="alerts-view"]'],
     title: "경고 목록",
     description:
       "주의(≥70%) 이상이거나 AI 사전 예측에 해당하는 사업장을 표로 모아 보여줘요. 단계 필터와 검색창으로 원하는 사업장을 빠르게 찾을 수 있어요.",
@@ -151,7 +151,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "trends-view",
     nav: "trends",
-    selectors: ['[data-tour="trends-view"]'],
+    selectors: ['[data-tour="trends-picker"]', '[data-tour="trends-view"]'],
     title: "추세 분석",
     description:
       "왼쪽에서 사업장을 고르면 30분 주기 NOx·SOx 실측 추이와 60분 뒤 AI 예측, 최근 측정값 표를 나란히 비교할 수 있어요. 상단 종 아이콘에서는 상승 추세 알림도 모아 볼 수 있어요.",
@@ -160,7 +160,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       "굴뚝별 NOx·SOx 실측 그래프와 AI 예측 함께 확인",
       "상단 종 모양 알림 아이콘에서 상승 추세 알림 확인",
     ],
-    placement: "bottom",
+    placement: "right",
   },
   {
     id: "cctv-view",
@@ -196,13 +196,13 @@ export const TOUR_STEPS: readonly TourStep[] = [
     selectors: ['[data-tour="agent-fab"]', '[data-tour="mobile-agent-btn"]'],
     title: "AI에게 묻기",
     description:
-      "질문을 입력하면 실시간 데이터 기반의 요약 카드와 표로 답해주고, 필요하면 보고서를 PDF로 저장할 수도 있어요.",
+      "오른쪽 위 버튼으로 AI 에이전트 창을 열어요. 질문을 입력하면 실시간 데이터 기반의 요약 카드와 표로 답해주고, 필요하면 보고서를 PDF로 저장할 수도 있어요.",
     capabilities: [
       '예시 질문: "지금 위험한 곳 알려줘"',
       '예시 질문: "○○ 사업장 오늘 추세 보여줘"',
       "요약 카드·표 확인 및 분석 보고서 PDF 저장",
     ],
-    placement: "top",
+    placement: "bottom",
   },
   {
     id: "profile-menu",
@@ -223,7 +223,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     nav: "overview",
     title: "이제 시작해 보세요!",
     description:
-      "핵심 기능을 모두 둘러봤어요. 궁금한 점이 생기면 'AI에게 묻기'나 오른쪽 위 프로필 메뉴의 '튜토리얼 보기'를 언제든 열어 보세요.",
+      "핵심 기능을 모두 둘러봤어요. 궁금한 점이 생기면 오른쪽 위 'AI에게 묻기'나 프로필 메뉴의 '튜토리얼 보기'를 언제든 열어 보세요.",
     capabilities: [
       "관제 화면에서 우선 확인 사업장부터 살펴보기",
       "Ctrl+K로 원하는 사업장 빠르게 검색하기",

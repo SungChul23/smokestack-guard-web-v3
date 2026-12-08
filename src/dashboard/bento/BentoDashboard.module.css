@@ -955,6 +955,10 @@
 }
 
 .stageTileNum {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
   font-size: 38px;
   font-weight: 700;
   line-height: 1.05;
@@ -963,9 +967,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+.stageTileUnit {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: 0;
+}
+
+.stageGridNote {
+  margin: 8px 2px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
 /* ── 초록(#3fbf93) 강조 카드 & 5초 자동 순환 캐러셀 ── */
 .heroCarouselWrap {
-  background: linear-gradient(145deg, #32b487 0%, #24926c 54%, #196d50 100%);
+  background: linear-gradient(145deg, #1c7d5d 0%, #135c44 54%, #0c4231 100%); /* 12-08: 선 대비를 위해 초록을 낮춤 */
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 22px;
   padding: 14px 18px 10px;
@@ -1113,7 +1131,7 @@
 }
 
 .emeraldChartCard {
-  background: linear-gradient(145deg, #32b487 0%, #24926c 54%, #196d50 100%);
+  background: linear-gradient(145deg, #1c7d5d 0%, #135c44 54%, #0c4231 100%); /* 12-08: 선 대비를 위해 초록을 낮춤 */
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 22px;
   padding: 15px 18px 10px;
@@ -1601,6 +1619,44 @@
   min-width: 0;
   transition: background 160ms var(--ease-out), border-color 160ms var(--ease-out);
 }
+/* 즐겨찾기 카드 + 해제 별(2026-12-08: 목록에서 바로 해제) */
+.watchItemWrap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.watchItemWrap > .watchItem {
+  flex: 1 1 auto;
+  width: 100%;
+  padding-right: 34px;
+}
+.watchUnstar {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #f5c518;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 140ms, background 140ms;
+}
+.watchUnstar:hover,
+.watchUnstar:focus-visible {
+  opacity: 1;
+  background: var(--panel-hover);
+}
+.watchUnstar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .watchItem:hover {
   border-color: var(--border-strong);
 }
@@ -3863,6 +3919,21 @@
   }
   .watchItemsMobile::-webkit-scrollbar {
     display: none;
+  }
+  .watchItemWrap {
+    flex: 0 0 232px;
+    scroll-snap-align: start;
+  }
+  .watchItemWrap > .watchItem {
+    flex: 1 1 auto;
+  }
+  .watchUnstar {
+    width: 40px;
+    height: 40px;
+    right: 0;
+  }
+  .watchItemWrap > .watchItem {
+    padding-right: 40px;
   }
   .watchItem {
     flex: 0 0 218px;
