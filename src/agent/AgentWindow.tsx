@@ -84,7 +84,9 @@ function ThinkingIndicator({ onStageChange }: { onStageChange?: (copy: string) =
   }, [copy, onStageChange]);
 
   return (
-    <div className={`${styles.msg} ${styles.agent} ${styles.thinkingMsg}`} role="status">
+    <div className={`${styles.msg} ${styles.agent} ${styles.withMoki} ${styles.thinkingMsg}`} role="status">
+      {/* 12-08: 답을 기다리는 동안 모키가 고개를 끄덕인다 */}
+      <img src="/mascot.png" alt="" width={32} height={34} className={styles.mokiAvatar} data-thinking="1" />
       <div className={styles.thinkingRow}>
         <span className={styles.typingDots} aria-hidden="true">
           <span className={styles.dot} />
@@ -816,8 +818,11 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
                 <div
                   key={m.id}
                   ref={(el) => { if (el) msgRefs.current.set(m.id, el); else msgRefs.current.delete(m.id); }}
-                  className={`${styles.msg} ${m.who === "user" ? styles.user : `${styles.agent} ${styles.notice}`} ${m.restored ? styles.noMotion : ""}`}
+                  className={`${styles.msg} ${m.who === "user" ? styles.user : `${styles.agent} ${styles.notice} ${styles.withMoki}`} ${m.restored ? styles.noMotion : ""}`}
                 >
+                  {m.who === "agent" && (
+                    <img src="/mascot.png" alt="" width={32} height={34} className={styles.mokiAvatar} />
+                  )}
                   {m.who === "agent" && (m.text || recvTs !== undefined) && (
                     <div className={styles.msgActions}>
                       {recvTs !== undefined && (

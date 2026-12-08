@@ -376,6 +376,31 @@
 .noMotion { animation: none; }
 
 .notice { border-left-color: var(--lv-warn); }
+
+/* 답변 옆 모키(12-08): 왼쪽 줄 대신 모키 얼굴. 기다리는 동안은 끄덕인다 */
+.withMoki {
+  border-left: none;
+  padding-left: 42px;
+}
+.mokiAvatar {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 32px;
+  height: 34px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+.mokiAvatar[data-thinking="1"] {
+  animation: headMascotThink 1.8s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mokiAvatar[data-thinking="1"] {
+    animation: none;
+  }
+}
 .agent small { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; }
 
 /* 에이전트 말풍선 호버·포커스 시 오른쪽 위 복사 아이콘과 수신 시각 */
