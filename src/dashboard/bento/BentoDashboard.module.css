@@ -542,11 +542,12 @@
    [관제 첫 화면] 3단 벤토 구조
    ═══════════════════════════════════════════ */
 .overviewGrid {
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-height: 0;
   display: grid;
   grid-template-rows: auto auto minmax(260px, 1fr);
   gap: 14px;
+  padding-bottom: 62px;
 }
 
 /* Row 1: Hero Bento Card (KPI + 신선도 + 초록 강조 추세 차트) */
@@ -671,19 +672,19 @@
 .basisGroup {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
 }
 
 .basisChip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 11px;
+  gap: 7px;
+  padding: 6px 14px;
   border-radius: 999px;
   background: var(--accent-weak);
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border-strong));
-  font-size: 13px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 44%, var(--border-strong));
+  font-size: 14.5px;
   line-height: 1.3;
   white-space: nowrap;
   max-width: 100%;
@@ -700,8 +701,8 @@
 }
 
 .basisTime {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -711,20 +712,24 @@
 }
 
 .basisAgo {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 
 .basisHelpBtn {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   background: var(--panel-elevated);
   color: var(--text-2);
   display: inline-grid;
   place-items: center;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
   cursor: pointer;
   flex: none;
   padding: 0;
@@ -999,6 +1004,14 @@
   background: rgba(255, 255, 255, 0.26);
 }
 
+.heroCarouselDotTrack {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
 .heroCarouselDotFill {
   display: block;
   width: 100%;
@@ -1118,6 +1131,33 @@
   line-height: 1.05;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+}
+
+.chartBigSubstance {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+.chartBigSubstance[data-emerald="true"] {
+  background: rgba(10, 10, 11, 0.34);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+.chartBigSubstanceDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
 }
 
 .chartControlsCol {
@@ -1921,6 +1961,9 @@
   display: flex;
   flex-direction: column;
 }
+.fullMapCard .mapBentoBody {
+  min-height: 520px;
+}
 
 .alertsPageGrid {
   flex: 1 1 0;
@@ -1928,6 +1971,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding-bottom: 62px;
 }
 
 .filterToolbar {
@@ -2299,6 +2343,7 @@
   gap: 16px;
   overflow-y: auto;
   min-height: 0;
+  padding-bottom: 72px;
 }
 .trendsMainCard > * {
   flex: none;
@@ -2325,6 +2370,7 @@
   overflow-y: auto;
   flex: 1 1 0;
   padding-right: 2px;
+  padding-bottom: 62px;
 }
 
 .sitePickerBtn {
@@ -2349,6 +2395,20 @@
   border-color: var(--accent);
   background: var(--accent-weak);
   box-shadow: 0 0 0 1px rgba(63, 191, 147, 0.25);
+}
+.sitePickerMeta {
+  min-width: 0;
+}
+.sitePickerName {
+  font-weight: 600;
+  font-size: 15px;
+}
+.sitePickerRegion {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.sitePickerRatio {
+  font-variant-numeric: tabular-nums;
 }
 
 /* 리포트 페이지 */
@@ -3386,16 +3446,17 @@
     font-size: 13.5px;
   }
   .basisChip {
-    padding: 3px 9px;
-    gap: 5px;
-    font-size: 12.5px;
+    padding: 5px 11px;
+    gap: 6px;
+    font-size: 13.5px;
   }
   .basisTime {
-    font-size: 13px;
+    font-size: 14px;
   }
   .basisHelpBtn {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
+    font-size: 14.5px;
   }
   .bigHeroNum {
     font-size: 40px;
@@ -3995,5 +4056,258 @@
   margin: 0;
   font-size: 13px;
   color: var(--lv-warn);
+}
+
+/* ═══════════════════════════════════════════
+   모바일 전용 디테일 보정 (640px 이하)
+   - 지도 타임라인 하단 탭바 가림 해소
+   - 추세 분석 사업장 선택 가로 칩 스트립 (이중 스크롤 해소)
+   - 글씨 가독성(>=12px) 및 터치 영역(>=40x40px) 보장
+   ═══════════════════════════════════════════ */
+@media (max-width: 640px) {
+  .overviewGrid {
+    padding-bottom: 12px;
+  }
+  .alertsPageGrid {
+    padding-bottom: 12px;
+  }
+
+  /* 2. 모바일 글씨 크기 보정 */
+  .navLabelMobile {
+    font-size: 12.5px;
+  }
+  .navMobileBadge {
+    font-size: 11px;
+    min-width: 18px;
+    height: 17px;
+    line-height: 17px;
+  }
+  .watchAvatar {
+    font-size: 12px;
+  }
+  .aiStatLabel {
+    font-size: 12.5px;
+  }
+  .svgAxisLight,
+  .svgAxisMuted,
+  .svgLabelLight,
+  .svgLabelMuted,
+  .svgRefLight,
+  .svgRefExceed,
+  .svgRefRisk,
+  .svgEndLabel {
+    font-size: 12px;
+  }
+
+  /* 1-3. 모바일 지도 탭 타임라인이 하단 탭바에 가리지 않도록 뷰포트에 맞춤 */
+  .fullMapCard {
+    flex: none;
+    height: calc(100dvh - 124px - env(safe-area-inset-bottom, 0px));
+    min-height: 360px;
+    padding: 12px 12px 10px;
+  }
+  .fullMapCard .mapBentoBody {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  /* 1-5. 모바일 추세 분석 '사업장 선택' 가로 스크롤 칩 스트립 */
+  .trendsLayout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: none;
+  }
+  .trendsMainCard {
+    overflow: visible;
+    flex: none;
+    padding-bottom: 16px;
+  }
+  .sitePickerList {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-height: none;
+    gap: 8px;
+    padding: 2px 2px 4px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .sitePickerList::-webkit-scrollbar {
+    display: none;
+  }
+  .sitePickerBtn {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    gap: 8px;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+  .sitePickerName {
+    font-size: 13.5px;
+  }
+  .sitePickerRegion {
+    display: none;
+  }
+  .sitePickerRatio {
+    font-size: 13.5px;
+  }
+
+  /* 3. 모바일 터치 영역 최소 40x40px (겹침 없이 간격 확보) */
+  .heroCarouselBar {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-bottom: 4px;
+  }
+  .heroCarouselControls {
+    display: contents;
+  }
+  .heroCarouselNav {
+    order: 2;
+    margin-left: auto;
+    gap: 6px;
+  }
+  .heroCarouselNavBtn {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+  }
+  .heroCarouselDots {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+    gap: 4px;
+  }
+  .heroCarouselDot {
+    width: 40px;
+    height: 40px;
+    background: transparent;
+    overflow: visible;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .heroCarouselDot:hover {
+    background: transparent;
+  }
+  .heroCarouselDot[aria-current="true"] {
+    width: 40px;
+    background: transparent;
+  }
+  .heroCarouselDotTrack {
+    width: 14px;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.34);
+    transition: width 220ms var(--ease-out), background 160ms;
+  }
+  .heroCarouselDot[aria-current="true"] .heroCarouselDotTrack {
+    width: 28px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  .pollutantToggle {
+    padding: 2px;
+    gap: 2px;
+  }
+  .pollutantBtn {
+    min-height: 40px;
+    min-width: 44px;
+    padding: 0 11px;
+    font-size: 13px;
+    justify-content: center;
+  }
+  .periodTabs {
+    gap: 4px;
+  }
+  .periodTab {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+
+  .basisHelpBtn {
+    position: relative;
+    isolation: isolate;
+    width: 40px;
+    height: 40px;
+    margin: -5px -4px;
+    border: 0;
+    background: transparent;
+    font-size: 15px;
+  }
+  .basisHelpBtn::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-strong);
+    background: var(--panel-elevated);
+    z-index: -1;
+    transition: border-color 150ms var(--ease-out), background 150ms var(--ease-out);
+  }
+  .basisHelpBtn:hover,
+  .basisHelpBtn[aria-expanded="true"] {
+    background: transparent;
+  }
+  .basisHelpBtn:hover::before,
+  .basisHelpBtn[aria-expanded="true"]::before {
+    border-color: var(--accent);
+    background: var(--accent-weak);
+  }
+
+  .aiHelpBtn {
+    position: relative;
+    isolation: isolate;
+    width: 40px;
+    height: 40px;
+    margin: -8px -6px;
+    border: 0;
+    background: transparent;
+  }
+  .aiHelpBtn::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-solid);
+    z-index: -1;
+    transition: border-color 160ms ease, background 160ms ease;
+  }
+  .aiHelpBtn:hover,
+  .aiHelpBtn[aria-expanded="true"] {
+    background: transparent;
+  }
+  .aiHelpBtn:hover::before,
+  .aiHelpBtn[aria-expanded="true"]::before {
+    border-color: var(--accent);
+    background: rgba(63, 191, 147, 0.14);
+  }
+
+  .stackChip {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 8px 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13.5px;
+  }
+  .stackGroupBtn {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 6px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 

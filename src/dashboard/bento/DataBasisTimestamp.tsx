@@ -176,8 +176,8 @@ export default function DataBasisTimestamp({ measuredMs, nowMs }: DataBasisTimes
       <div className={styles.basisGroup}>
         <span className={styles.basisChip} data-testid="data-basis-chip">
           <svg
-            width="13"
-            height="13"
+            width="15"
+            height="15"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -231,20 +231,7 @@ export default function DataBasisTimestamp({ measuredMs, nowMs }: DataBasisTimes
           }}
           onMouseLeave={scheduleHoverClose}
         >
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="16" x2="12" y2="11" />
-            <circle cx="12" cy="7.5" r="0.8" fill="currentColor" stroke="none" />
-          </svg>
+          ?
         </button>
       </div>
 

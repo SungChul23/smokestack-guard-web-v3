@@ -1,7 +1,10 @@
 // 로그인 전 첫 화면 (013). 버튼을 누르면 Cognito 화면을 건너뛰고 바로 Google로 간다.
 // 오른쪽 그래프는 연출용 예시다(실제 데이터 아님). D가 디자인을 맞춰 바꿔도 된다.
 import { useCallback, useEffect, useState } from "react";
+import BrandLogo from "./dashboard/BrandLogo";
 import LiveChart, { type Level } from "./LiveChart";
+import { useOptionalTheme } from "./theme/theme";
+import "./theme/tokens.css";
 import "./landing.css";
 
 const LEVEL_TEXT: Record<Level, string> = { ok: "정상", warn: "주의", alarm: "기준 초과" };
@@ -32,10 +35,16 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
   const [value, setValue] = useState(0);
   const [eta, setEta] = useState<number | null>(null);
   const clock = useKstClock();
-  const [theme, setTheme] = useState<Theme>(readTheme);
+  const themeCtx = useOptionalTheme();
+  const [localTheme, setLocalTheme] = useState<Theme>(readTheme);
+  const theme: Theme = themeCtx ? themeCtx.theme : localTheme;
   const toggleTheme = () => {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    setTheme(next);
+    if (themeCtx) {
+      themeCtx.toggle();
+      return;
+    }
+    const next: Theme = localTheme === "dark" ? "light" : "dark";
+    setLocalTheme(next);
     try {
       window.localStorage.setItem(THEME_KEY, next);
     } catch {
@@ -54,8 +63,8 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
       <div className="siren-bar" aria-hidden="true" />
 
       <header className="landing-top">
-        <StackMark />
-        <span>smokestack-guard</span>
+        <BrandLogo tone={level === "alarm" ? "exceed" : level === "warn" ? "risk" : "calm"} size={34} />
+        <span className="landing-brand-name">굴뚝 통합관제</span>
         <span className="live-pill" aria-label={`실시간, 한국 시각 ${clock}`}>
           <i className="live-dot" />
           <b>LIVE</b>
@@ -75,7 +84,7 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
       <main className="landing-main">
         <section className="hero">
           <span className="landing-eyebrow reveal" style={{ ["--d" as string]: "0ms" }}>
-            <Beacon /> 굴뚝 TMS 모니터링 · AI 사전 경고
+            <Beacon /> 굴뚝 TMS 모니터링 · AI 사전 예측
           </span>
           <h1 className="reveal" style={{ ["--d" as string]: "80ms" }}>
             굴뚝 배출을 30분마다 보고,
@@ -135,7 +144,7 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
             {level === "ok" && <>정상 범위 · {eta ? `현재 추세면 약 ${eta * 30}분 뒤 기준 도달` : "30분마다 새 측정값 반영"}</>}
             {level === "warn" && (
               <>
-                <b>AI 사전 경고</b> 주의 구간 진입 · {eta ? `약 ${eta * 30}분 뒤 기준 초과 예상` : "기준에 근접"}
+                <b>AI 사전 예측</b> 주의 구간 진입 · {eta ? `약 ${eta * 30}분 뒤 기준 초과 예상` : "기준에 근접"}
               </>
             )}
             {level === "alarm" && (
@@ -159,7 +168,7 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
         <Feature title="전국 굴뚝 지도" icon={<MapIcon />} delay={0}>
           사업장별 굴뚝의 최근 측정값과 상태(정상·가동중지·미수신)를 지도에서 한눈에 봅니다.
         </Feature>
-        <Feature title="AI 사전 경고" icon={<BellIcon />} delay={90}>
+        <Feature title="AI 사전 예측" icon={<BellIcon />} delay={90}>
           규칙과 모델이 기준 초과 가능성을 미리 판단해, 넘기 전에 대응할 시간을 줍니다.
         </Feature>
         <Feature title="에이전트에게 질문" icon={<ChatIcon />} delay={180}>
@@ -168,7 +177,7 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
       </section>
 
       <footer className="landing-foot">
-        굴뚝 TMS 데이터 파이프라인 및 AI 사전 경고 시스템 · 측정 자료 출처: 한국환경공단 CleanSYS 공개 API
+        굴뚝 TMS 데이터 파이프라인 및 AI 사전 예측 시스템 · 측정 자료 출처: 한국환경공단 CleanSYS 공개 API
       </footer>
     </div>
   );
@@ -190,17 +199,6 @@ function Beacon() {
       <span className="beacon-light" />
       <span className="beacon-base" />
     </span>
-  );
-}
-
-function StackMark() {
-  return (
-    <svg className="stack-mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-      <path className="smoke s1" d="M9 8c-1-2 0-4 2-4" />
-      <path className="smoke s2" d="M15 6c-1-2 0-4 2-4" />
-      <path d="M6 26V13l4-2v15M12 26V9l4-2v19M18 26V15l4-2v13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M4 26h20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }
 

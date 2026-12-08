@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { REDUCED_QUERY } from "../agent/useMediaQuery";
+import { installMedia } from "../test/media";
 import CoachTour from "./CoachTour";
-import FirstVisitBanner from "./FirstVisitBanner";
-import type { TourNavKey, TourStep } from "./steps";
+import FirstVisitBanner, { MOKI_GREETING_TITLE } from "./FirstVisitBanner";
+import { TOUR_STEPS, type TourNavKey, type TourStep } from "./steps";
 import { hasSeenTourPrompt, markTourPromptSeen, TOUR_PROMPT_SEEN_KEY } from "./tourLogic";
 
 const MINI_STEPS: readonly TourStep[] = [
   {
-    id: "step-welcome",
-    title: "환영 안내",
-    description: "첫 번째 단계 설명입니다.",
+    id: "welcome",
+    title: TOUR_STEPS[0].title,
+    description: TOUR_STEPS[0].description,
     capabilities: ["기능 A", "기능 B"],
     placement: "center",
   },
@@ -101,32 +103,59 @@ describe("CoachTour & FirstVisitBanner", () => {
     vi.restoreAllMocks();
   });
 
-  it("첫 방문 안내는 한 번만 표시되고 '다음에'를 누르면 localStorage에 저장되어 다시 뜨지 않는다", () => {
+  it("첫 방문 모키 인사는 한 번만 표시되고 '다음에'를 누르면 localStorage에 저장되어 다시 뜨지 않는다", async () => {
     const { unmount } = render(<TourHarness />);
-    expect(screen.getByText("처음이신가요? 사용법을 30초 만에 둘러보세요")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "모키의 첫 방문 인사" })).toBeInTheDocument();
+    expect(screen.getByText(MOKI_GREETING_TITLE)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "다음에" }));
-    expect(screen.queryByText("처음이신가요? 사용법을 30초 만에 둘러보세요")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "모키의 첫 방문 인사" })).not.toBeInTheDocument();
+    });
     expect(window.localStorage.getItem(TOUR_PROMPT_SEEN_KEY)).toBe("1");
 
     unmount();
     render(<TourHarness />);
-    expect(screen.queryByText("처음이신가요? 사용법을 30초 만에 둘러보세요")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "모키의 첫 방문 인사" })).not.toBeInTheDocument();
   });
 
-  it("시작 · 다음 · 이전 · 없는 대상 자동 건너뛰기 · 탭 자동 전환 · 완료 시 원래 탭 복원을 수행한다", () => {
+  it("첫 방문 모키 인사는 Esc 키로도 닫힌다", async () => {
+    render(<TourHarness />);
+    expect(screen.getByRole("dialog", { name: "모키의 첫 방문 인사" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "모키의 첫 방문 인사" })).not.toBeInTheDocument();
+    });
+    expect(window.localStorage.getItem(TOUR_PROMPT_SEEN_KEY)).toBe("1");
+  });
+
+  it("prefers-reduced-motion: reduce 환경에서도 모키 인사 카드와 버튼이 정상 표시·동작한다", async () => {
+    installMedia({ [REDUCED_QUERY]: true });
+    render(<TourHarness />);
+
+    expect(screen.getByRole("dialog", { name: "모키의 첫 방문 인사" })).toBeInTheDocument();
+    expect(screen.getByText(MOKI_GREETING_TITLE)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "둘러보기 시작" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "다음에" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "다음에" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "모키의 첫 방문 인사" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("둘러보기 시작 · 다음 · 이전 · 없는 대상 자동 건너뛰기 · 탭 자동 전환 · 완료 시 원래 탭 복원을 수행한다", async () => {
     render(<TourHarness initialNav="alerts" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "시작" }));
-    expect(screen.getByRole("heading", { name: "환영 안내" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "둘러보기 시작" }));
+    expect(screen.getByRole("heading", { name: "모키가 안내해 드릴게요" })).toBeInTheDocument();
+    expect(screen.getByAltText("마스코트 모키")).toHaveAttribute("src", "/mascot.png");
     expect(screen.getByRole("button", { name: "이전" })).toBeDisabled();
 
     // 다음 클릭 → step-missing은 DOM에 없으므로 건너뛰고 바로 관제 카드(overview 탭)로 전환
-    // 참고: 초기 탭이 alerts이므로 step-missing으로 탭 전환(overview) 뒤 DOM 확인 후 건너뛰거나,
-    // overview로 이미 전환된 상태에서 없는 대상을 건너뛴다.
     vi.useFakeTimers();
     fireEvent.click(screen.getByRole("button", { name: "다음" }));
-    // step-missing의 nav="overview"로 전환 후 재시도 타이머(12 * 40ms) 경과 → 자동으로 step-overview-box로 스킵
     act(() => {
       vi.advanceTimersByTime(600);
     });
@@ -151,11 +180,14 @@ describe("CoachTour & FirstVisitBanner", () => {
 
     // 완료 클릭 → 튜토리얼 닫히고 시작 전 탭(alerts)으로 복원
     fireEvent.click(screen.getByRole("button", { name: "완료" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
     expect(screen.getByTestId("active-nav")).toHaveTextContent("alerts");
   });
 
-  it("Esc 또는 건너뛰기 클릭으로 즉시 종료하고 원래 탭으로 돌아간다", () => {
+  it("Esc 또는 건너뛰기 클릭으로 즉시 종료하고 원래 탭으로 돌아간다", async () => {
+    window.localStorage.setItem(TOUR_PROMPT_SEEN_KEY, "1");
     render(<TourHarness initialNav="trends" />);
     fireEvent.click(screen.getByRole("button", { name: "튜토리얼 보기" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();

@@ -531,6 +531,16 @@
 .composerRow textarea.hasCounter {
   padding-bottom: 26px;
 }
+.composerRow textarea:placeholder-shown {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composerRow textarea::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .composerRow textarea:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .charCounter {
   position: absolute;

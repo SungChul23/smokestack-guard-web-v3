@@ -393,4 +393,27 @@
   .scopeNote {
     display: none;
   }
+  .bar {
+    padding: 5px 6px;
+    gap: 5px;
+  }
+  .stepBtn {
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+  .mobileTimeBtn {
+    min-height: 40px;
+    padding: 2px 8px;
+    gap: 5px;
+    font-size: 15px;
+  }
+  .mobileHint {
+    font-size: 13px;
+  }
+  .latestBtn {
+    min-height: 40px;
+    min-width: 44px;
+    padding: 0 10px;
+  }
 }

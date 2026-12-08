@@ -97,3 +97,8 @@
     gap: 6px;
   }
 }
+@media (max-width: 640px) {
+  .launcher {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+}

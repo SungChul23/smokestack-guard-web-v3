@@ -368,104 +368,223 @@
   border: 0;
 }
 
-/* ── 첫 방문 사용자 1회 안내 배너 ── */
-.firstVisitWrap {
+/* ── 튜토리얼 첫 단계(welcome) 모키 미니 아바타 ── */
+.welcomeHeadGroup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.welcomeMokiAvatar {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 16px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--accent, #3fbf93) 14%, var(--panel-elevated, #1c1c1f));
+  border: 1px solid color-mix(in srgb, var(--accent, #3fbf93) 34%, var(--border-pill, rgba(255, 255, 255, 0.12)));
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.22));
+}
+
+/* ── 첫 방문 마스코트 "모키" 인사 카드 (오른쪽 아래, "AI에게 묻기" 버튼 위) ── */
+.mokiWrap {
   position: fixed;
-  left: 22px;
-  bottom: 22px;
+  right: 20px;
+  bottom: 74px;
   z-index: 950;
-  max-width: min(520px, calc(100vw - 32px));
-  pointer-events: auto;
-  animation: tourBannerIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes tourBannerIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.firstVisitCard {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 20px;
-  border-radius: 20px;
-  border: 1px solid color-mix(in srgb, var(--accent, #3fbf93) 42%, var(--border-pill, rgba(255, 255, 255, 0.16)));
-  background: var(--panel-solid, #141820);
-  color: var(--text, #eef2f7);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.5);
-}
-
-.firstVisitText {
-  display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 12px;
-  font-size: 16.5px;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--text, #eef2f7);
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.mokiBubble {
+  position: relative;
+  pointer-events: auto;
+  width: min(360px, calc(100vw - 176px));
+  max-width: 360px;
+  padding: 18px 20px 18px;
+  border-radius: 22px;
+  border: 1.5px solid color-mix(in srgb, var(--accent, #3fbf93) 44%, var(--border-pill, rgba(255, 255, 255, 0.14)));
+  background: var(--panel-solid, #141416);
+  color: var(--text, #f5f5f7);
+  box-shadow:
+    0 22px 50px rgba(0, 0, 0, 0.48),
+    0 0 0 1px color-mix(in srgb, var(--accent, #3fbf93) 12%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+}
+
+:global(:root[data-theme="light"]) .mokiBubble {
+  background: var(--panel-solid, #ffffff);
+  box-shadow:
+    0 18px 42px rgba(15, 23, 42, 0.16),
+    0 0 0 1px color-mix(in srgb, var(--accent, #0f7a5c) 18%, transparent);
+}
+
+/* 말풍선 오른쪽 꼬리 (모키를 향함) */
+.mokiBubble::before,
+.mokiBubble::after {
+  content: "";
+  position: absolute;
+  bottom: 24px;
+  pointer-events: none;
+}
+
+.mokiBubble::before {
+  right: -10px;
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+  border-left: 10px solid color-mix(in srgb, var(--accent, #3fbf93) 44%, var(--border-pill, rgba(255, 255, 255, 0.14)));
+}
+
+.mokiBubble::after {
+  right: -8px;
+  bottom: 25px;
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
+  border-left: 9px solid var(--panel-solid, #141416);
+}
+
+:global(:root[data-theme="light"]) .mokiBubble::after {
+  border-left-color: var(--panel-solid, #ffffff);
+}
+
+.mokiBadgeRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mokiNameTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-weak, rgba(63, 191, 147, 0.14));
+  color: var(--accent, #3fbf93);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.mokiTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.42;
+  letter-spacing: -0.02em;
+  color: var(--text, #f5f5f7);
   word-break: keep-all;
 }
 
-.firstVisitIcon {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--accent, #3fbf93) 18%, transparent);
-  color: var(--accent, #3fbf93);
-  font-weight: 800;
-  font-size: 18px;
+.mokiGhost {
+  opacity: 0;
+  user-select: none;
 }
 
-.firstVisitActions {
-  display: inline-flex;
+.mokiCaret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: -2px;
+  background: var(--accent, #3fbf93);
+  animation: mokiCaretBlink 0.7s steps(2, start) infinite;
+}
+
+@keyframes mokiCaretBlink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.mokiBody {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.58;
+  color: var(--text-2, #8e8e93);
+  word-break: keep-all;
+}
+
+.mokiActions {
+  display: flex;
   align-items: center;
   gap: 8px;
-  flex: none;
+  margin-top: 4px;
 }
 
-.firstVisitStart {
-  padding: 10px 18px;
+.mokiStartBtn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 10px 16px;
   border-radius: 12px;
   border: 0;
   background: var(--accent, #3fbf93);
-  color: #07130f;
+  color: var(--accent-ink, #061812);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
+  transition: filter 150ms ease, transform 150ms ease;
 }
 
-.firstVisitStart:hover {
+.mokiStartBtn:hover {
   filter: brightness(1.07);
 }
 
-.firstVisitLater {
-  padding: 10px 15px;
+.mokiStartBtn:focus-visible {
+  outline: 2px solid var(--accent, #3fbf93);
+  outline-offset: 2px;
+}
+
+.mokiLaterBtn {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 10px 16px;
   border-radius: 12px;
   border: 1px solid var(--border-pill, rgba(255, 255, 255, 0.16));
   background: transparent;
-  color: var(--text-2, #9aa6b8);
+  color: var(--text-2, #8e8e93);
   font-family: inherit;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.firstVisitLater:hover {
-  color: var(--text, #eef2f7);
+.mokiLaterBtn:hover {
+  color: var(--text, #f5f5f7);
   background: var(--panel-hover, rgba(255, 255, 255, 0.06));
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.24));
+}
+
+.mokiLaterBtn:focus-visible {
+  outline: 2px solid var(--accent, #3fbf93);
+  outline-offset: 2px;
+}
+
+.mokiFigure {
+  flex: none;
+  pointer-events: none;
+  transform-origin: 50% 92%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.mokiImg {
+  display: block;
+  height: 140px;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.36));
 }
 
 /* ── 모바일(≤760px): 스포트라이트 위치에 맞춰 상단·하단·중앙 자동 도킹 + 풀폭 버튼 ── */
@@ -502,6 +621,14 @@
     transform: translateY(-50%);
     max-height: 82dvh;
     animation: tourCardFadeMobileCenter 220ms ease-out;
+  }
+  .welcomeHeadGroup {
+    gap: 11px;
+  }
+  .welcomeMokiAvatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
   }
   .stepBadge {
     font-size: 14px;
@@ -571,31 +698,57 @@
   .kbdHintRow {
     display: none;
   }
-  .firstVisitWrap {
-    left: 12px;
-    right: 12px;
+}
+
+/* ── 모바일(≤640px): 모키 인사 카드 — 하단 탭바 바로 위, 좌우 16px 여백, 버튼 1줄 ── */
+@media (max-width: 640px) {
+  .mokiWrap {
+    left: 16px;
+    right: 16px;
     bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     max-width: none;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 0;
   }
-  .firstVisitCard {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 15px 16px;
-    gap: 12px;
+  .mokiFigure {
+    margin-right: 12px;
+    margin-bottom: -14px;
+    z-index: 2;
   }
-  .firstVisitText {
-    font-size: 15px;
+  .mokiImg {
+    height: 96px;
   }
-  .firstVisitActions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .mokiBubble {
+    width: 100%;
+    max-width: none;
+    padding: 16px 16px 15px;
+    border-radius: 20px;
     gap: 8px;
   }
-  .firstVisitStart,
-  .firstVisitLater {
+  .mokiBubble::before,
+  .mokiBubble::after {
+    display: none;
+  }
+  .mokiTitle {
+    font-size: 16px;
+  }
+  .mokiBody {
+    font-size: 14px;
+    line-height: 1.54;
+  }
+  .mokiActions {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+  .mokiStartBtn,
+  .mokiLaterBtn {
     width: 100%;
     min-height: 42px;
-    font-size: 14.5px;
+    padding: 9px 12px;
+    font-size: 14px;
   }
 }
 
@@ -615,7 +768,7 @@
   .spotlight,
   .popover,
   .backdropDim,
-  .firstVisitWrap {
+  .mokiCaret {
     animation: none !important;
     transition: none !important;
   }
@@ -624,7 +777,8 @@
 :global([data-effects="off"]) .spotlight,
 :global([data-effects="off"]) .popover,
 :global([data-effects="off"]) .backdropDim,
-:global([data-effects="off"]) .firstVisitWrap {
+:global([data-effects="off"]) .mokiCaret {
   animation: none !important;
   transition: none !important;
 }
+

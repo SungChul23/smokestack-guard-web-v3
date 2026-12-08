@@ -13,7 +13,8 @@ afterEach(() => act(() => useChat.setState({ messages: [] })));
 describe("서랍에서 연 굴뚝 이름 제안", () => {
   it("버튼으로 열었을 때만 회색 제안이 보이고, Tab으로 받아들이면 글자가 된다", () => {
     const { rerender } = render(<AgentWindow onClose={() => {}} mascotOn={false} onMascotChange={() => {}} siteContext={ctx()} />);
-    expect(input().placeholder).not.toContain("가나에너지"); // 사업장을 고르기만 해서는 뜨지 않는다
+    expect(input().placeholder).not.toContain("Tab으로 넣기"); // 사업장을 고르기만 해서는 뜨지 않는다
+    expect(input().placeholder).not.toContain("가나에너지(주) 1번 굴뚝");
     rerender(<AgentWindow onClose={() => {}} mascotOn={false} onMascotChange={() => {}} siteContext={ctx(1)} />);
     expect(input().placeholder).toBe("가나에너지(주) 1번 굴뚝 … (Tab으로 넣기)");
     expect(input().value).toBe(""); // 받아들이기 전에는 질문에 들어가지 않는다

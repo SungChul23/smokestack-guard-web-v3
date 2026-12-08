@@ -45,8 +45,8 @@ import { REDUCED_QUERY, WIDE_QUERY, useMediaQuery } from "./useMediaQuery";
 import styles from "./AgentWindow.module.css";
 
 /** 입력창 안내 문구: 예시 질문을 돌려 가며 보여 준다(무엇을 물을 수 있는지 알리는 도움말 역할) */
-const PLACEHOLDERS = [
-  "예: 포스코 광양제철소 92번 굴뚝 어제 최댓값",
+export const PLACEHOLDERS = [
+  "예: 가나에너지 2번 굴뚝 어제 최댓값",
   "예: 이 굴뚝 지금 값",
   "예: 경기 지역 지금 초과한 곳",
   "예: 정도검사는 얼마나 자주 받나",

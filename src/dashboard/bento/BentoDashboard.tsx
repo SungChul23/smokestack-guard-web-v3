@@ -472,7 +472,7 @@ export default function BentoDashboard({
       if (!nextSite) return;
       setTrendSiteId(nextSite.site.id);
       const btn = trendPickerRefs.current.get(nextSite.site.id);
-      btn?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+      btn?.scrollIntoView({ block: "nearest", inline: "center", behavior: reduced ? "auto" : "smooth" });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -1143,19 +1143,21 @@ export default function BentoDashboard({
                                           aria-label={`${idx + 1}번 ${st.site.name} 보기`}
                                           onClick={() => jumpHeroCarousel(idx)}
                                         >
-                                          {isCurrent && (
-                                            <motion.span
-                                              key={`dot-${st.site.id}-${heroPaused ? "p" : "r"}`}
-                                              className={styles.heroCarouselDotFill}
-                                              initial={reduced || heroPaused ? { scaleX: 1 } : { scaleX: 0 }}
-                                              animate={{ scaleX: 1 }}
-                                              transition={
-                                                reduced || heroPaused
-                                                  ? { duration: 0 }
-                                                  : { duration: 5, ease: "linear" }
-                                              }
-                                            />
-                                          )}
+                                          <span className={styles.heroCarouselDotTrack}>
+                                            {isCurrent && (
+                                              <motion.span
+                                                key={`dot-${st.site.id}-${heroPaused ? "p" : "r"}`}
+                                                className={styles.heroCarouselDotFill}
+                                                initial={reduced || heroPaused ? { scaleX: 1 } : { scaleX: 0 }}
+                                                animate={{ scaleX: 1 }}
+                                                transition={
+                                                  reduced || heroPaused
+                                                    ? { duration: 0 }
+                                                    : { duration: 5, ease: "linear" }
+                                                }
+                                              />
+                                            )}
+                                          </span>
                                         </button>
                                       );
                                     })}
@@ -1639,7 +1641,7 @@ export default function BentoDashboard({
                         })}
                       </div>
                     </div>
-                    <div className={styles.mapBentoBody} style={{ minHeight: 520 }}>
+                    <div className={styles.mapBentoBody}>
                       <MapPanel
                         states={states}
                         geo={ready.geo}
@@ -1942,13 +1944,20 @@ export default function BentoDashboard({
                               type="button"
                               className={styles.sitePickerBtn}
                               aria-pressed={active}
-                              onClick={() => setTrendSiteId(st.site.id)}
+                              onClick={(e) => {
+                                setTrendSiteId(st.site.id);
+                                e.currentTarget.scrollIntoView({
+                                  block: "nearest",
+                                  inline: "center",
+                                  behavior: reduced ? "auto" : "smooth",
+                                });
+                              }}
                             >
-                              <span style={{ minWidth: 0 }}>
-                                <div style={{ fontWeight: 600, fontSize: 15 }}>{st.site.name}</div>
-                                <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>{shortRegion(st.site)}</div>
+                              <span className={styles.sitePickerMeta}>
+                                <div className={styles.sitePickerName}>{st.site.name}</div>
+                                <div className={styles.sitePickerRegion}>{shortRegion(st.site)}</div>
                               </span>
-                              <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                              <strong className={styles.sitePickerRatio}>
                                 {st.ratio !== null ? `${Math.round(st.ratio)}%` : "—"}
                               </strong>
                             </button>

@@ -240,10 +240,10 @@ export default function HeaderBar({
       <div className={styles.brand}>
         <BrandLogo tone={tone} size={40} />
         <div className={styles.brandText}>
-          <h1 className={styles.wordmark} aria-label="smokestack-guard 굴뚝 통합 관제">
-            smokestack-guard
+          <h1 className={styles.wordmark} aria-label="굴뚝 통합관제">
+            굴뚝 통합관제
           </h1>
-          <span className={styles.subtitle}>굴뚝 통합 관제</span>
+          <span className={styles.subtitle}>전국 실시간 TMS 모니터링</span>
         </div>
       </div>
 

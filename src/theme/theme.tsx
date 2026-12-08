@@ -164,6 +164,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+export function useOptionalTheme(): ThemeValue | null {
+  return useContext(ThemeContext);
+}
+
 export function useTheme(): ThemeValue {
   const value = useContext(ThemeContext);
   if (!value) throw new Error("useTheme은 ThemeProvider 안에서만 쓴다");

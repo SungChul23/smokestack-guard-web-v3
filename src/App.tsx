@@ -33,16 +33,47 @@ export default function App() {
     );
   }
   if (isPreviewMode()) {
+    return <PreviewApp />;
+  }
+  return <AuthenticatedApp />;
+}
+
+function isLoginPreviewUrl(): boolean {
+  if (typeof window === "undefined") return false;
+  const path = window.location.pathname.replace(/\/+$/, "");
+  if (path === "/login") return true;
+  const view = new URLSearchParams(window.location.search).get("view");
+  return view === "login" || view === "landing";
+}
+
+function PreviewApp() {
+  const [showLanding, setShowLanding] = useState<boolean>(isLoginPreviewUrl);
+
+  if (showLanding) {
     return (
-      <DashboardApp
-        email={PREVIEW_EMAIL}
-        userName={PREVIEW_USER_NAME}
-        accessToken={PREVIEW_ACCESS_TOKEN}
-        onLogout={previewLogout}
+      <Landing
+        onLogin={() => {
+          if (typeof window !== "undefined" && isLoginPreviewUrl()) {
+            window.history.replaceState({}, document.title, "/");
+          }
+          setShowLanding(false);
+        }}
       />
     );
   }
-  return <AuthenticatedApp />;
+
+  return (
+    <DashboardApp
+      email={PREVIEW_EMAIL}
+      userName={PREVIEW_USER_NAME}
+      accessToken={PREVIEW_ACCESS_TOKEN}
+      onLogout={() => {
+        clearChatSession();
+        previewLogout();
+        setShowLanding(true);
+      }}
+    />
+  );
 }
 
 function AuthenticatedApp() {

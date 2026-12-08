@@ -4,7 +4,7 @@
 // 전국 최신 상태(초과 진홍 / 위험 빨강 / 그 외 회색·하늘색)에 따라 1초에 걸쳐 색이 전환된다.
 // 화면 효과가 꺼졌거나 움직임 줄이기·탭 숨김 상태이면 정지된 그림 한 장으로 표시된다.
 import { useId } from "react";
-import { useTheme } from "../theme/theme";
+import { useOptionalTheme } from "../theme/theme";
 import type { SmokeTone } from "./freshness";
 import styles from "./BrandLogo.module.css";
 
@@ -14,7 +14,8 @@ interface Props {
 }
 
 export default function BrandLogo({ tone, size = 40 }: Props) {
-  const { reducedMotion } = useTheme();
+  const themeCtx = useOptionalTheme();
+  const reducedMotion = themeCtx ? themeCtx.reducedMotion : false;
   const filterId = `smoke-blur-${useId().replace(/:/g, "")}`;
   return (
     <svg

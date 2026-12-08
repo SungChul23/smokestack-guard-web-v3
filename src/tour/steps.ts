@@ -26,9 +26,9 @@ export interface TourStep {
 export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "welcome",
-    title: "굴뚝 통합관제에 오신 걸 환영해요",
+    title: "모키가 안내해 드릴게요",
     description:
-      "전국 사업장 굴뚝의 NOx·SOx 배출 현황과 60분 뒤 위험 진입 예측을 한눈에 살피는 관제 화면이에요. 핵심 기능을 30초 만에 둘러볼까요?",
+      "안녕하세요, 모키예요! 전국 사업장 굴뚝의 NOx·SOx 배출 현황과 60분 뒤 위험 진입 예측을 한눈에 살피는 화면이에요. 핵심 기능을 30초 만에 차근차근 안내해 드릴게요.",
     capabilities: [
       "전국 굴뚝 실시간 위험·초과 현황과 우선 대응 대상 확인",
       "AI 60분 뒤 위험 구간 진입 예측과 판단 근거 TOP 3 보기",

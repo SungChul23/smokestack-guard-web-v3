@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMedia } from "../test/media";
-import AgentWindow from "./AgentWindow";
+import AgentWindow, { PLACEHOLDERS } from "./AgentWindow";
 import Mascot from "./Mascot";
 import { useChat } from "./chatStore";
 import { WIDE_QUERY } from "./useMediaQuery";
@@ -161,5 +161,10 @@ describe("에이전트 창 UX: 입력창과 답변 복사", () => {
 
     act(() => { vi.advanceTimersByTime(1600); });
     expect(within(dialog).getByRole("button", { name: "답변 복사" })).toBeInTheDocument();
+  });
+
+  it("입력창 예시 문구(PLACEHOLDERS)에 실제 업체명 '포스코'가 포함되지 않고 가상 사업장을 사용한다", () => {
+    expect(PLACEHOLDERS.some((p) => p.includes("포스코"))).toBe(false);
+    expect(PLACEHOLDERS[0]).toContain("가나에너지");
   });
 });

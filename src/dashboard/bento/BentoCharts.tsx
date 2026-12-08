@@ -11,12 +11,48 @@ import {
   type FreshnessMetrics,
   type PeriodWindow,
 } from "./bentoLogic";
+import { useMediaQuery } from "../../agent/useMediaQuery";
 import styles from "./BentoDashboard.module.css";
 
 export type PollutantMode = "nox" | "sox" | "both";
+export type HeadlineReading = {
+  value: number | null;
+  pollutant: "nox" | "sox" | null;
+};
+
+/**
+ * 차트 상단 큰 숫자와 물질 라벨을 결정한다.
+ * - "nox" / "sox": 선택한 물질의 최신 측정값
+ * - "both": 최신 측정 시점에서 NOx·SOx 중 높은 비율(하나만 있으면 그 값, 둘 다 없으면 null)
+ */
+export function pickHeadlineReading(
+  points: ReadonlyArray<{ nox: number | null; sox: number | null }>,
+  mode: PollutantMode,
+): HeadlineReading {
+  for (let i = points.length - 1; i >= 0; i--) {
+    const p = points[i];
+    if (mode === "nox") {
+      if (p.nox !== null) return { value: p.nox, pollutant: "nox" };
+      continue;
+    }
+    if (mode === "sox") {
+      if (p.sox !== null) return { value: p.sox, pollutant: "sox" };
+      continue;
+    }
+    if (p.nox !== null && p.sox !== null) {
+      return p.sox > p.nox
+        ? { value: p.sox, pollutant: "sox" }
+        : { value: p.nox, pollutant: "nox" };
+    }
+    if (p.nox !== null) return { value: p.nox, pollutant: "nox" };
+    if (p.sox !== null) return { value: p.sox, pollutant: "sox" };
+  }
+  return { value: null, pollutant: null };
+}
 
 const NOX_COLOR = "#4C9AFF";
 const SOX_COLOR = "#B48CFF";
+const MOBILE_CHART_QUERY = "(max-width: 640px)";
 
 const isEffectsDisabled = () =>
   typeof document !== "undefined" && document.documentElement.dataset.effects === "off";
@@ -514,6 +550,24 @@ export function PollutantTrendChart({
   const [period, setPeriod] = useState<PeriodWindow>(defaultPeriod);
   const [mode, setMode] = useState<PollutantMode>(defaultPollutant);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const isMobile = useMediaQuery(MOBILE_CHART_QUERY);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageWidth, setStageWidth] = useState<number>(320);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    const el = stageRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setStageWidth(Math.round(w));
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isMobile]);
 
   const stackKey = `${site.id}:${stackCode}`;
   const points = useMemo(
@@ -528,19 +582,16 @@ export function PollutantTrendChart({
   const showNox = mode === "nox" || mode === "both";
   const showSox = mode === "sox" || mode === "both";
 
-  const latestVal = useMemo(() => {
-    for (let i = points.length - 1; i >= 0; i--) {
-      const v = mode === "sox" ? points[i].sox : points[i].nox ?? points[i].sox;
-      if (v !== null) return v;
-    }
-    return null;
-  }, [points, mode]);
+  const headline = useMemo(() => pickHeadlineReading(points, mode), [points, mode]);
+  const latestVal = headline.value;
+
+  const primaryKey: "nox" | "sox" =
+    headline.pollutant ?? (mode === "sox" || (!hasNox && hasSox) ? "sox" : "nox");
 
   const firstValidIdx = useMemo(() => {
-    const key: "nox" | "sox" = mode === "sox" || (!hasNox && hasSox) ? "sox" : "nox";
-    const found = points.findIndex((p) => p[key] !== null);
+    const found = points.findIndex((p) => p[primaryKey] !== null);
     return found >= 0 ? found : 0;
-  }, [points, mode, hasNox, hasSox]);
+  }, [points, primaryKey]);
 
   const getSeriesVal = (idx: number, key: "nox" | "sox"): number | null => {
     const p = points[idx];
@@ -548,7 +599,6 @@ export function PollutantTrendChart({
     return p[key];
   };
 
-  const primaryKey: "nox" | "sox" = mode === "sox" || (!hasNox && hasSox) ? "sox" : "nox";
   const isHovering = hoverIdx !== null && points[hoverIdx] !== undefined;
   const hoveredPoint = isHovering ? points[hoverIdx] : null;
   const hoverNox = isHovering ? getSeriesVal(hoverIdx, "nox") : null;
@@ -560,20 +610,20 @@ export function PollutantTrendChart({
       ? valHoverPrimary - valStart
       : null;
 
-  // 차트 좌표 계산 (오른쪽에 예측 구간 + 끝점 라벨 여유 공간 확보)
-  const W = 640;
-  const H = height;
-  const padL = 38;
-  const padR = 98;
-  const padT = 22;
-  const padB = 26;
+  // 차트 좌표 계산 (모바일 <=640px는 실제 표시 폭과 1:1 viewBox를 사용해 SVG 글씨 실측 12px 이상 보장)
+  const W = isMobile ? Math.max(292, stageWidth) : 640;
+  const H = isMobile ? Math.max(height, 212) : height;
+  const padL = isMobile ? 38 : 38;
+  const padR = isMobile ? 84 : 98;
+  const padT = isMobile ? 26 : 22;
+  const padB = isMobile ? 26 : 26;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  // 예측 구간 폭 (전체 플롯의 14%)
+  // 예측 구간 폭 (데스크톱 14%, 모바일은 좁은 폭에서도 점선이 보이도록 20%)
   const fcForecastNox = forecastPair?.nox?.pred_ratio_60m ?? null;
   const fcForecastSox = forecastPair?.sox?.pred_ratio_60m ?? null;
-  const forecastRatioW = 0.14;
+  const forecastRatioW = isMobile ? 0.2 : 0.14;
   const actualW = plotW * (1 - forecastRatioW);
   const nowX = padL + actualW;
   const forecastEndX = padL + plotW;
@@ -621,8 +671,8 @@ export function PollutantTrendChart({
     return { lineD: segs.join(" "), areaD, last };
   };
 
-  const noxGeom = useMemo(() => buildPath("nox"), [points, maxYVal, H]);
-  const soxGeom = useMemo(() => buildPath("sox"), [points, maxYVal, H]);
+  const noxGeom = useMemo(() => buildPath("nox"), [points, maxYVal, H, W]);
+  const soxGeom = useMemo(() => buildPath("sox"), [points, maxYVal, H, W]);
 
   // 끝점 직접 라벨 겹침 해소 (넉넉한 26px 간격 + 연결선용 원본 좌표 보존)
   const endLabels = useMemo(() => {
@@ -640,21 +690,25 @@ export function PollutantTrendChart({
       dotXById.sox = fcForecastSox !== null ? forecastEndX : soxGeom.last.x;
       raw.push({ id: "sox", text: `SOx ${Math.round(val)}%`, color: SOX_COLOR, rawY: y });
     }
-    return resolveNonOverlappingLabels(raw, 26, padT + 10, padT + plotH - 10).map((lbl) => ({
+    return resolveNonOverlappingLabels(raw, isMobile ? 24 : 26, padT + 10, padT + plotH - 10).map((lbl) => ({
       ...lbl,
       dotX: dotXById[lbl.id] ?? forecastEndX,
     }));
-  }, [showNox, showSox, noxGeom.last, soxGeom.last, fcForecastNox, fcForecastSox, maxYVal, H, forecastEndX]);
+  }, [showNox, showSox, noxGeom.last, soxGeom.last, fcForecastNox, fcForecastSox, maxYVal, H, W, forecastEndX, isMobile, padT, plotH]);
 
   const y90 = yAt(90);
   const y100 = yAt(100);
   const xTickIndices = useMemo(() => {
     if (points.length <= 1) return [0];
-    const steps = 4;
-    return Array.from({ length: steps + 1 }, (_, k) =>
-      Math.round((k / steps) * (points.length - 1)),
+    const steps = isMobile ? (W < 312 ? 2 : 3) : 4;
+    return Array.from(
+      new Set(
+        Array.from({ length: steps + 1 }, (_, k) =>
+          Math.round((k / steps) * (points.length - 1)),
+        ),
+      ),
     );
-  }, [points.length]);
+  }, [points.length, isMobile, W]);
 
   const primaryGeom = primaryKey === "sox" ? soxGeom : noxGeom;
   const hoverX = isHovering ? xAt(hoverIdx) : null;
@@ -664,7 +718,8 @@ export function PollutantTrendChart({
     hoverX !== null ? Math.min(72, Math.max(16, (hoverX / W) * 100)) : 38;
 
   const isEmerald = variant === "emerald";
-  const labelAnchorX = forecastEndX + 14;
+  const labelAnchorX = forecastEndX + (isMobile ? 9 : 14);
+  const endLabelPillW = isMobile ? 74 : 80;
 
   return (
     <div className={isEmerald ? styles.emeraldChartCard : styles.surfaceChartCard}>
@@ -691,6 +746,20 @@ export function PollutantTrendChart({
               <AnimatedNumber value={latestVal} decimals={1} suffix="%" fromZero={false} className={styles.chartBigNum} />
             ) : (
               <span className={styles.chartBigNum}>—</span>
+            )}
+            {headline.pollutant && (
+              <span
+                className={styles.chartBigSubstance}
+                data-pollutant={headline.pollutant}
+                data-emerald={isEmerald ? "true" : "false"}
+              >
+                <span
+                  className={styles.chartBigSubstanceDot}
+                  style={{ background: headline.pollutant === "sox" ? SOX_COLOR : NOX_COLOR }}
+                  aria-hidden="true"
+                />
+                {headline.pollutant === "sox" ? "SOx" : "NOx"}
+              </span>
             )}
             {hoverDelta !== null && (
               <span
@@ -748,7 +817,7 @@ export function PollutantTrendChart({
       </div>
 
       {/* 본문 SVG 차트 + 호버 시 표시되는 비교 툴팁 */}
-      <div className={styles.chartStage}>
+      <div ref={stageRef} className={styles.chartStage}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className={styles.chartSvg}
@@ -806,9 +875,9 @@ export function PollutantTrendChart({
             strokeWidth="1"
           />
           <text
-            x={(nowX + forecastEndX) / 2}
-            y={padT - 7}
-            textAnchor="middle"
+            x={isMobile ? Math.min(W - 4, forecastEndX + 26) : (nowX + forecastEndX) / 2}
+            y={isMobile ? padT - 9 : padT - 7}
+            textAnchor={isMobile ? "end" : "middle"}
             className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
           >
             지금 → +1h
@@ -969,16 +1038,16 @@ export function PollutantTrendChart({
           <g aria-hidden="true">
             <rect
               x={padL + 4}
-              y={y100 - 15}
-              width="48"
-              height="13"
+              y={isMobile ? y100 - 18 : y100 - 15}
+              width={isMobile ? 54 : 48}
+              height={isMobile ? 16 : 13}
               rx="4"
               fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
               fillOpacity={isEmerald ? "0.78" : "0.88"}
             />
             <text
               x={padL + 8}
-              y={y100 - 5}
+              y={isMobile ? y100 - 6 : y100 - 5}
               textAnchor="start"
               className={isEmerald ? styles.svgRefLight : styles.svgRefExceed}
             >
@@ -987,15 +1056,15 @@ export function PollutantTrendChart({
             <rect
               x={padL + 4}
               y={y90 + 2}
-              width="44"
-              height="13"
+              width={isMobile ? 50 : 44}
+              height={isMobile ? 16 : 13}
               rx="4"
               fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
               fillOpacity={isEmerald ? "0.78" : "0.88"}
             />
             <text
               x={padL + 8}
-              y={y90 + 12}
+              y={isMobile ? y90 + 14 : y90 + 12}
               textAnchor="start"
               className={isEmerald ? styles.svgRefLight : styles.svgRefRisk}
             >
@@ -1003,7 +1072,7 @@ export function PollutantTrendChart({
             </text>
           </g>
 
-          {/* 선 끝 직접 라벨 (NOx / SOx 간격 26px 확보 · 예측 끝점에만 짧은 연결선 표시) */}
+          {/* 선 끝 직접 라벨 (NOx / SOx 간격 확보 · 예측 끝점에만 짧은 연결선 표시) */}
           {endLabels.map((lbl) => {
             const hasForecastEnd = lbl.dotX >= forecastEndX - 2;
             return (
@@ -1023,16 +1092,16 @@ export function PollutantTrendChart({
                 <g transform={`translate(${labelAnchorX}, ${lbl.y})`}>
                   <rect
                     x="-4"
-                    y="-9.5"
-                    width="80"
-                    height="19"
+                    y={isMobile ? -10 : -9.5}
+                    width={endLabelPillW}
+                    height={isMobile ? 20 : 19}
                     rx="6"
                     fill={isEmerald ? "rgba(10,12,14,0.8)" : "var(--panel-solid)"}
                     stroke={lbl.color}
                     strokeOpacity={isEmerald ? "0.48" : "0.55"}
                     strokeWidth="1"
                   />
-                  <text x="3" y="4" fill={lbl.color} className={styles.svgEndLabel}>
+                  <text x={isMobile ? 2 : 3} y={isMobile ? 4.5 : 4} fill={lbl.color} className={styles.svgEndLabel}>
                     {lbl.text}
                   </text>
                 </g>

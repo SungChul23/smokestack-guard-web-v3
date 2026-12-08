@@ -390,16 +390,27 @@ export default function CoachTour({
         )}
 
         <div className={styles.headRow}>
-          <div>
-            <div className={styles.stepBadge}>
-              <span>사용법 안내</span>
-              <span>
-                {stepIndex + 1} / {total}
-              </span>
+          <div className={step.id === "welcome" ? styles.welcomeHeadGroup : undefined}>
+            {step.id === "welcome" && (
+              <img
+                src="/mascot.png"
+                alt="마스코트 모키"
+                className={styles.welcomeMokiAvatar}
+                width={56}
+                height={56}
+              />
+            )}
+            <div>
+              <div className={styles.stepBadge}>
+                <span>사용법 안내</span>
+                <span>
+                  {stepIndex + 1} / {total}
+                </span>
+              </div>
+              <h2 id="coach-tour-title" className={styles.title}>
+                {step.title}
+              </h2>
             </div>
-            <h2 id="coach-tour-title" className={styles.title}>
-              {step.title}
-            </h2>
           </div>
           <button
             type="button"

@@ -1,5 +1,5 @@
 // 첫 화면 오른쪽의 "살아 있는" 예시 그래프 (013). 실제 데이터가 아니라 흐름을 보여 주는 연출이다.
-// 값이 오르다 주의선(90%)을 넘으면 AI 사전 경고가 뜨고, 기준(100%)을 넘으면 사이렌이 울린 뒤
+// 값이 오르다 주의선(90%)을 넘으면 AI 사전 예측이 뜨고, 기준(100%)을 넘으면 사이렌이 울린 뒤
 // 대응(감소)으로 내려가는 과정을 반복한다. 점선은 최근 기울기로 그린 "예측" 구간이다.
 import { useEffect, useRef, useState } from "react";
 
@@ -83,7 +83,7 @@ export default function LiveChart({ onLevel }: { onLevel?: (level: Level, value:
   const line = series.map((v, i) => `${i ? "L" : "M"}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
   const area = `${line} L${xOf(N - 1).toFixed(1)},${H - PAD_Y} L${PAD_X},${H - PAD_Y} Z`;
   const fc = [last, ...forecast].map((v, i) => `${i ? "L" : "M"}${xOf(N - 1 + i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
-  const color = level === "alarm" ? "#ef4444" : level === "warn" ? "#fb923c" : "#38bdf8";
+  const color = level === "alarm" ? "#ef4444" : level === "warn" ? "#fb923c" : "var(--accent, #3fbf93)";
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="기준 대비 비율이 오르다 주의선과 기준선을 넘고 다시 내려가는 예시 그래프">
@@ -99,23 +99,23 @@ export default function LiveChart({ onLevel }: { onLevel?: (level: Level, value:
       </defs>
 
       <rect x={PAD_X} y={PAD_Y} width={W - PAD_X * 2} height={yOf(100) - PAD_Y} fill="url(#lc-alarm-zone)" className="lc-zone" />
-      <rect x={xOf(N - 1)} y={PAD_Y} width={W - PAD_X - xOf(N - 1)} height={H - PAD_Y * 2} fill="rgba(255,255,255,0.03)" />
-      <text x={xOf(N - 1) + 4} y={H - PAD_Y - 4} fontSize="9" fill="#9aa7b4">AI 예측</text>
+      <rect x={xOf(N - 1)} y={PAD_Y} width={W - PAD_X - xOf(N - 1)} height={H - PAD_Y * 2} fill="color-mix(in srgb, var(--ink, #f5f5f7) 4%, transparent)" />
+      <text x={W - PAD_X - 2} y={H - PAD_Y - 4} textAnchor="end" fontSize="12" fill="var(--muted, #8e8e93)">AI 예측</text>
 
       {[70, 80].map((g) => (
         <line key={g} x1={PAD_X} x2={W - PAD_X} y1={yOf(g)} y2={yOf(g)} stroke="var(--chart-grid)" strokeWidth="1" />
       ))}
       <line x1={PAD_X} x2={W - PAD_X} y1={yOf(100)} y2={yOf(100)} stroke="#ef4444" strokeWidth="1.5" strokeDasharray="5 4" />
-      <text x={PAD_X + 2} y={yOf(100) - 5} fontSize="10" fill="#f87171">배출허용기준 100%</text>
+      <text x={PAD_X + 2} y={yOf(100) - 6} fontSize="12" fill="var(--danger, #f87171)">배출허용기준 100%</text>
       <line x1={PAD_X} x2={W - PAD_X} y1={yOf(90)} y2={yOf(90)} stroke="#fb923c" strokeWidth="1" strokeDasharray="2 4" />
-      <text x={PAD_X + 2} y={yOf(90) + 12} fontSize="10" fill="#fdba74">주의 90%</text>
+      <text x={PAD_X + 2} y={yOf(90) + 14} fontSize="12" fill="var(--warn, #fb923c)">주의 90%</text>
 
       <path d={area} fill="url(#lc-fill)" className="lc-area" />
       <path d={line} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" className="lc-line" />
       <path d={fc} fill="none" stroke={color} strokeWidth="1.8" strokeDasharray="3 4" opacity="0.75" />
 
       <circle cx={xOf(N - 1)} cy={yOf(last)} r="10" fill={color} className="lc-ping" />
-      <circle cx={xOf(N - 1)} cy={yOf(last)} r="4.5" fill={color} stroke="#0e141b" strokeWidth="1.5" />
+      <circle cx={xOf(N - 1)} cy={yOf(last)} r="4.5" fill={color} stroke="var(--chart-bg, #0f0f12)" strokeWidth="1.5" />
     </svg>
   );
 }

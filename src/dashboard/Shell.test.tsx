@@ -44,8 +44,8 @@ describe("관제 화면 공통 틀(2단계 · 레일 없음)", () => {
   it("왼쪽 레일이 없고, 새 머리(워드마크·인사)·지표 카드 4개·푸터가 있다", () => {
     setup();
     expect(screen.queryByRole("navigation", { name: "주 메뉴" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: /smokestack-guard/ })).toBeInTheDocument();
-    expect(screen.getByText("굴뚝 통합 관제")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /굴뚝 통합관제/ })).toBeInTheDocument();
+    expect(screen.getByText("전국 실시간 TMS 모니터링")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /사용자 메뉴 \(미리보기님\)/ })).toBeInTheDocument();
 
     const cards = screen.getByRole("region", { name: "단계별 굴뚝 수" });
