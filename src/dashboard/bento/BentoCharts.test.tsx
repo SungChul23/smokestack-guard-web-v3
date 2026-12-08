@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DayData, Site } from "../../data/model";
 import type { StackForecast } from "../../forecast/types";
@@ -155,15 +155,24 @@ describe("PollutantTrendChart 세로축 고정·기간 (2026-12-08)", () => {
   const lineYs = (c: HTMLElement) =>
     Array.from(c.querySelectorAll("line[stroke-dasharray='4 4']")).map((l) => Number(l.getAttribute("y1")));
 
-  it("값이 304%여도 축은 0~150%이고 90·100 기준선 높이는 50% 굴뚝과 같다. 넘은 값은 ▲와 실제 최고값", () => {
+  it("150% 이하면 축은 0~150%이고 기준선 높이가 같다", () => {
     const low = render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(50, null)} slot={2} />);
     const lowYs = lineYs(low.container);
     low.unmount();
-    const { container } = render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(304, null)} slot={2} />);
+    const { container } = render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(140, null)} slot={2} />);
     expect(lineYs(container)).toEqual(lowYs);
     for (const t of ["0%", "50%", "100%", "150%"]) expect(screen.getByText(t)).toBeInTheDocument();
-    expect(screen.getByText("▲ 150% 넘음 · 최고 304%")).toBeInTheDocument();
-    expect(screen.getByText("304.0%")).toBeInTheDocument();
+  });
+
+  it("넘으면 300%까지만 늘리고 ▲ 표시는 없다. 숫자는 실제 값", () => {
+    const { container } = render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(222, null)} slot={2} />);
+    expect(screen.getByText("250%")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("넘음");
+    expect(screen.getByText("222.0%")).toBeInTheDocument();
+    cleanup();
+    render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(904, null)} slot={2} />);
+    expect(screen.getByText("300%")).toBeInTheDocument();
+    expect(screen.getByText("904.0%")).toBeInTheDocument();
   });
 
   it("첫 화면 기본은 6·12·24시간(전체 없음), 이력이 있는 곳은 7일·30일까지", () => {

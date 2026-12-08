@@ -286,10 +286,30 @@ export const PERIOD_SLOTS: Record<Exclude<PeriodWindow, "all">, number> = { "6h"
 export const isLongPeriod = (p: PeriodWindow): boolean => p === "7d" || p === "30d" || p === "all";
 
 /**
- * 추세 차트 세로축 상한(기준 대비 %). 2026-12-08: 값에 따라 축이 늘면(304% → 0~320%) 90·100 기준선이 바닥에 깔려
- * 보이지 않았다. 어느 굴뚝이든 기준선이 같은 높이에 있게 고정하고, 넘는 값은 맨 위에 붙여 ▲로 표시한다(숫자는 실제 값).
+ * 추세 차트 세로축 상한(기준 대비 %). 평소 0~150%.
+ * 2026-12-08: 축이 끝없이 늘면(304% → 0~320%) 90·100 기준선이 바닥에 깔려 보이지 않았다. 그렇다고 150%에 고정하고
+ * 넘는 값을 ▲로 표시하니 선이 맨 위에 평평하게 붙고 ▲가 겹쳤다. 그래서 넘을 때만 50% 단위로 늘리되 300%까지만 늘린다.
+ * 300%를 넘는 값은 맨 위에 붙여 그린다(숫자·툴팁은 실제 값).
  */
 export const CHART_Y_MAX = 150;
+export const CHART_Y_MAX_LIMIT = 300;
+
+export function chartYMax(values: ReadonlyArray<number | null | undefined>): number {
+  let top = 0;
+  for (const v of values) if (v !== null && v !== undefined && Number.isFinite(v) && v > top) top = v;
+  if (top <= CHART_Y_MAX) return CHART_Y_MAX;
+  return Math.min(CHART_Y_MAX_LIMIT, Math.ceil(top / 50) * 50);
+}
+
+/** 세로축 눈금: 0·50·100·150, 늘었으면 0·50·100 + 상한(200 이상은 100 단위) */
+export function chartYTicks(max: number): number[] {
+  if (max <= CHART_Y_MAX) return [0, 50, 100, CHART_Y_MAX];
+  const ticks = [0, 50, 100];
+  for (let t = 200; t < max; t += 100) ticks.push(t);
+  if (max - ticks[ticks.length - 1] < 40) ticks.pop();
+  ticks.push(max);
+  return ticks;
+}
 
 export interface GeomPoint { x: number; y: number; v: number; i: number }
 

@@ -5,7 +5,8 @@ import type { DayData, Site } from "../../data/model";
 import type { StackForecast } from "../../forecast/types";
 import {
   buildPollutantPoints,
-  CHART_Y_MAX,
+  chartYMax,
+  chartYTicks,
   isLongPeriod,
   seriesSegments,
   computeRpmSweepRatio,
@@ -494,7 +495,7 @@ export interface PollutantTrendChartProps {
  * NOx(#4C9AFF) · SOx(#B48CFF) 고정색 추세 차트:
  * - 토글 [NOx | SOx | 둘 다] (기본 NOx)
  * - 기간 탭 6시간·12시간·24시간(+ 이력이 있으면 7일·30일, 선택 밑줄)
- * - 세로축 0~150% 고정(기준선이 늘 같은 높이). 넘는 값은 맨 위에 붙이고 ▲, 숫자는 실제 값
+ * - 세로축 평소 0~150%, 넘으면 300%까지만 늘림(넘는 값은 맨 위에 붙이고 숫자는 실제 값)
  * - 사선 빗금 패턴 채우기 + 두 시점 세로 강조 띠 + 어두운 비교 툴팁 카드
  * - '지금' 세로선 오른쪽 배경 4% 밝게 + 점선 1시간 예측 + 옅은 신뢰 띠
  * - 90%("위험 90") · 100%("초과 100") 기준선 + 겹치지 않는 끝점 라벨
@@ -596,14 +597,15 @@ export function PollutantTrendChart({
   const nowX = padL + actualW;
   const forecastEndX = padL + plotW;
 
-  // 세로축 고정(2026-12-08): 값에 따라 늘이지 않는다. 150%를 넘는 값은 맨 위에 붙여 그린다
-  const maxYVal = CHART_Y_MAX;
-  const overMax = useMemo(
+  // 세로축: 평소 0~150%, 넘으면 300%까지만 늘린다(12-08, ▲ 표시는 뺐다)
+  const maxYVal = useMemo(
     () =>
-      points
-        .map((p, i) => ({ i, v: Math.max(showNox && p.nox !== null ? p.nox : -1, showSox && p.sox !== null ? p.sox : -1) }))
-        .filter((x) => x.v > CHART_Y_MAX),
-    [points, showNox, showSox],
+      chartYMax([
+        ...points.flatMap((p) => [showNox ? p.nox : null, showSox ? p.sox : null]),
+        showNox ? fcForecastNox : null,
+        showSox ? fcForecastSox : null,
+      ]),
+    [points, showNox, showSox, fcForecastNox, fcForecastSox],
   );
 
   const xAt = (i: number) =>
@@ -866,8 +868,8 @@ export function PollutantTrendChart({
             strokeDasharray="4 4"
             strokeWidth="1"
           />
-          {/* 세로축 눈금: 0·50·100·150% 고정(겹치지 않게 넷만) */}
-          {[0, 50, 100, CHART_Y_MAX].map((t) => (
+          {/* 세로축 눈금: 0·50·100·150%, 늘었으면 상한까지 */}
+          {chartYTicks(maxYVal).map((t) => (
             <text key={t} x={padL - 5} y={yAt(t) + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
               {t}%
             </text>
@@ -958,29 +960,6 @@ export function PollutantTrendChart({
             soxGeom.dots.map((d) => (
               <circle key={`sd-${d.i}`} cx={d.x} cy={d.y} r="3.4" fill={SOX_COLOR} stroke={isEmerald ? "rgba(10,16,14,0.5)" : "none"} strokeWidth="1.2" />
             ))}
-
-          {/* 150%를 넘은 칸: 맨 위 ▲ (값은 끝 라벨·툴팁·큰 숫자에 실제로) */}
-          {overMax.length > 0 && (
-            <g aria-hidden="true">
-              {overMax
-                .filter((o, k) => k === 0 || o.i - overMax[k - 1].i > Math.max(1, Math.round(points.length / 48)))
-                .map((o) => (
-                  <path
-                    key={`over-${o.i}`}
-                    d={`M ${xAt(o.i).toFixed(1)} ${(padT - 7).toFixed(1)} l -4 6 l 8 0 z`}
-                    fill={isEmerald ? "#ffffff" : "var(--lv-exceed)"}
-                  />
-                ))}
-              <text
-                x={nowX - 4}
-                y={padT + 11}
-                textAnchor="end"
-                className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
-              >
-                ▲ {CHART_Y_MAX}% 넘음 · 최고 {Math.round(Math.max(...overMax.map((o) => o.v)))}%
-              </text>
-            </g>
-          )}
 
           {/* 1시간 예측 점선 + 옅은 띠 (NOx / SOx 동일 색) */}
           {showNox && noxGeom.last && fcForecastNox !== null && (

@@ -295,3 +295,16 @@ describe("bentoLogic 순수 함수", () => {
 
 // 타입 참조 확인용
 export type _Check = SiteState;
+
+describe("chartYMax / chartYTicks (12-08)", () => {
+  it("150% 이하는 150, 넘으면 50 단위로 늘리되 300까지", async () => {
+    const { chartYMax, chartYTicks } = await import("./bentoLogic");
+    expect(chartYMax([10, null, 149])).toBe(150);
+    expect(chartYMax([222])).toBe(250);
+    expect(chartYMax([304, 50])).toBe(300);
+    expect(chartYTicks(150)).toEqual([0, 50, 100, 150]);
+    expect(chartYTicks(250)).toEqual([0, 50, 100, 200, 250]);
+    expect(chartYTicks(300)).toEqual([0, 50, 100, 200, 300]);
+    expect(chartYTicks(200)).toEqual([0, 50, 100, 200]);
+  });
+});
