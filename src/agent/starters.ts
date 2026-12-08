@@ -3,8 +3,9 @@
 //   2026-12-07: 24시간 → 3시간. 지도·상단 공지(notices.STALE_SLOTS 6칸)와 같게(화면 '초과 7'인데 에이전트 '13곳', 20시간 전 값이 '지금 초과').
 //   초과 ≥100%, 근접 90%~100% 미만. 같은 정의로 셀 수 없는 카드(미수신 등)에는 숫자를 붙이지 않는다.
 // - 고른 굴뚝의 상태: high(기준 90% 이상) · missing(최근 3시간 값 없음) · normal. 지도·서랍과 같은 최근 값(latestRatio)으로 본다.
+//   서랍 카드는 상태마다 1장(정상도 추이 카드, 2026-12-08)이고 물질은 그 굴뚝에서 기준 대비가 높은 쪽이다.
 import { create } from "zustand";
-import { latestRatio } from "../dashboard/notices";
+import { latestRatio, STALE_SLOTS } from "../dashboard/notices";
 import { ratioOf, type DayData } from "../data/model";
 import { DRAWER_CARDS, STARTERS, type PresetDef } from "./cards/catalog";
 
@@ -45,8 +46,39 @@ export function stackStateOf(day: DayData, stackKey: string | null | undefined):
   return r >= 90 ? "high" : "normal";
 }
 
-/** 서랍이 보여 줄 카드 1장(정상이면 없음) */
-export const drawerCardOf = (state: StackState | null): PresetDef | null => (state && state !== "normal" ? DRAWER_CARDS[state] ?? null : null);
+/** 서랍이 보여 줄 카드 1장: 90% 이상 '언제부터 올랐나', 끊김 '언제부터 끊겼나', 그 밖 '최근 어떻게 변했나'. 굴뚝을 못 골랐으면 없음 */
+export const drawerCardOf = (state: StackState | null): PresetDef | null => (state ? DRAWER_CARDS[state] ?? null : null);
+
+export type DrawerPollutant = "nox" | "sox";
+
+/** 서랍 카드가 물을 물질: 지도·서랍과 같은 최근 칸(최대 3시간)에서 기준 대비가 높은 쪽. 같거나 둘 다 없으면 NOx */
+export function drawerPollutantOf(day: DayData, stackKey: string | null | undefined): DrawerPollutant {
+  const s = stackKey ? day.stacks[stackKey] : undefined;
+  if (!s) return "nox";
+  const last = day.times.length - 1;
+  for (let i = last; i > last - STALE_SLOTS && i >= 0; i--) {
+    const n = ratioOf(s.nox[i] ?? null, s.noxLimit);
+    const x = ratioOf(s.sox[i] ?? null, s.soxLimit);
+    if (n === null && x === null) continue;
+    return x !== null && (n === null || x > n) ? "sox" : "nox";
+  }
+  return "nox";
+}
+
+export interface DrawerCard { def: PresetDef; state: StackState }
+
+/** 고른 굴뚝의 서랍 카드(상태 + 물질을 맞춘 카드). 힌트 끝에 물질을 붙인다('최근 24시간 추이 · SOx') */
+export function drawerCardFor(day: DayData, stackKey: string | null | undefined): DrawerCard | null {
+  const state = stackStateOf(day, stackKey);
+  const base = drawerCardOf(state);
+  if (!state || !base) return null;
+  const pollutant = state === "missing" ? "nox" : drawerPollutantOf(day, stackKey);
+  const label = pollutant === "sox" ? "SOx" : "NOx";
+  return {
+    state,
+    def: { ...base, args: { ...base.args, pollutant }, hint: base.hint ? `${base.hint} · ${label}` : label },
+  };
+}
 
 export interface Scene {
   /** 지도·서랍에서 굴뚝을 골랐나, 고른 굴뚝의 상태 */

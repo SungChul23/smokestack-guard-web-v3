@@ -5,7 +5,7 @@ import AgentDock from "../../agent/AgentDock";
 import type { AgentPrefill, AgentSiteContext } from "../../agent/AgentWindow";
 import { planFromPreset } from "../../agent/cards/plan";
 import { postPlan } from "../../agent/chatStore";
-import { drawerCardOf, stackStateOf } from "../../agent/starters";
+import { drawerCardFor } from "../../agent/starters";
 import {
   formatSlot,
   ratioOf,
@@ -39,7 +39,7 @@ import FirstVisitBanner from "../../tour/FirstVisitBanner";
 import { hasSeenTourPrompt, markTourPromptSeen } from "../../tour/tourLogic";
 import { userDisplayName, userInitial } from "../freshness";
 import { AlertIcon, CloseIcon, SearchIcon, StarIcon } from "../icons";
-import type { Notice } from "../notices";
+import { latestRatio, type Notice } from "../notices";
 import { shortRegion } from "../siteMetrics";
 import AiForecastCard from "./AiForecastCard";
 import DataBasisTimestamp from "./DataBasisTimestamp";
@@ -722,15 +722,21 @@ export default function BentoDashboard({
     return idx >= 0 ? idx : activeChartDay.times.length - 1;
   }, [ready, activeChartDay, slot]);
 
-  // 상세 오버레이용 서랍 카드 1장(v2 규칙: 초과·근접≥90% 또는 3시간 결측일 때만 표시, 정상이면 없음)
+  // 상세 오버레이용 서랍 카드 1장: 늘 같은 자리에, 굴뚝 상태에 따라 제목만 바뀐다(90% 이상 '언제부터 올랐나', 끊김 '언제부터 끊겼나', 그 밖 '최근 어떻게 변했나').
+  // 물질은 그 굴뚝에서 기준 대비가 높은 쪽(SOx만 높은 굴뚝에 NOx 추이를 묻지 않게, 2026-12-08)
   const activeDetailStackKey = useMemo(() => {
     if (!selectedSite) return null;
     return selectedSite.stacks.find((s) => s.code === activeDetailStackCode)?.key ?? `${selectedSite.id}:${activeDetailStackCode}`;
   }, [selectedSite, activeDetailStackCode]);
-  const detailDrawerCard = useMemo(
-    () => (ready && activeDetailStackKey ? drawerCardOf(stackStateOf(ready.day, activeDetailStackKey)) : null),
-    [ready, activeDetailStackKey],
-  );
+  const detailDrawer = useMemo(() => {
+    if (!ready || !activeDetailStackKey) return null;
+    const card = drawerCardFor(ready.day, activeDetailStackKey);
+    if (!card) return null;
+    const tone = card.state === "high" ? ((latestRatio(ready.day, activeDetailStackKey) ?? 0) >= 100 ? "exceed" : "risk") : undefined;
+    return { ...card, tone };
+  }, [ready, activeDetailStackKey]);
+  const detailDrawerCard = detailDrawer?.def ?? null;
+  const detailDrawerTone = detailDrawer?.tone;
   const [detailCardError, setDetailCardError] = useState<string | null>(null);
   useEffect(() => {
     setDetailCardError(null);
@@ -2194,7 +2200,7 @@ export default function BentoDashboard({
                     <StackChips stacks={selectedSite.stacks} active={activeDetailStackCode} onSelect={(code) => selectSite(selectedSite.id, code)} />
                   )}
 
-                  {/* 상태별 빠른 카드 1장 (초과·근접≥90% 또는 3시간 결측일 때만 표시, 정상이면 없음) */}
+                  {/* 상태별 빠른 카드 1장 (늘 표시, 상태에 따라 제목·물질만 바뀜. 90% 이상이면 단계 색 점) */}
                   {detailDrawerCard && (
                     <div className={styles.detailCardWrap}>
                       <button
@@ -2204,7 +2210,12 @@ export default function BentoDashboard({
                         title={detailDrawerCard.hint}
                       >
                         <span className={styles.detailDrawerCardText}>
-                          <strong>{detailDrawerCard.title}</strong>
+                          <strong>
+                            {detailDrawerTone && (
+                              <span className={styles.detailDrawerCardDot} data-tone={detailDrawerTone} aria-hidden="true" />
+                            )}
+                            {detailDrawerCard.title}
+                          </strong>
                           {detailDrawerCard.hint && <small>{detailDrawerCard.hint}</small>}
                         </span>
                         <span className={styles.detailDrawerCardArrow} aria-hidden="true">›</span>

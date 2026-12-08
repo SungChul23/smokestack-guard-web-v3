@@ -1,7 +1,7 @@
 // 첫 화면 카드 3장 고르기와 숫자(카드노출_추천방향 2장): 숫자는 카드가 실행될 때와 같은 정의로 센다.
 import { describe, expect, it } from "vitest";
 import type { DayData } from "../data/model";
-import { chooseStarters, countNow, latestNoxRatio, stackStateOf, type Scene } from "./starters";
+import { chooseStarters, countNow, drawerCardFor, drawerCardOf, latestNoxRatio, stackStateOf, type Scene } from "./starters";
 
 const H = 30 * 60 * 1000;
 const times = Array.from({ length: 50 }, (_, i) => 1_700_000_000_000 + i * H); // 25시간
@@ -70,6 +70,44 @@ describe("첫 화면 카드 고르기", () => {
   it("굴뚝을 고르면 상태별 카드, 서랍 카드와 같은 카드는 빼고 다음 후보로 채운다", () => {
     expect(ids(scene({ pickedState: "high" }))).toEqual(["p_margin", "p_exceed_month", "p_summary"]);
     expect(ids(scene({ pickedState: "missing" }))).toEqual(["p_gaps", "p_device", "p_summary"]);
-    expect(ids(scene({ pickedState: "normal" }))).toEqual(["p_trend", "p_compare", "p_region"]);
+    // 정상 굴뚝도 서랍에 추이 카드가 있으므로(12-08) 첫 화면에서는 추이를 빼고 다음 후보로 채운다
+    expect(ids(scene({ pickedState: "normal" }))).toEqual(["p_compare", "p_region", "p_summary"]);
+  });
+});
+
+describe("서랍 카드: 늘 1장, 상태에 따라 제목, 물질은 높은 쪽(2026-12-08)", () => {
+  const soxDay: DayData = {
+    times,
+    stacks: {
+      "S:1": series(["10"], "50", ["108"]), // NOx 20% · SOx 108% → 초과, 물을 물질은 SOx
+      "S:2": series(["10"], "50", ["30"]), // NOx 20% · SOx 30% → 정상, SOx
+      "S:3": series(["40"], "50", ["30"]), // NOx 80% · SOx 30% → 정상, NOx
+    },
+  };
+
+  it("정상 굴뚝도 '최근 어떻게 변했나' 카드가 있고, 굴뚝을 못 골랐으면 없다", () => {
+    expect(drawerCardOf("normal")?.id).toBe("d_trend_normal");
+    expect(drawerCardOf("high")?.id).toBe("d_trend");
+    expect(drawerCardOf("missing")?.id).toBe("d_last_ok");
+    expect(drawerCardOf(null)).toBeNull();
+    expect(drawerCardFor(day, null)).toBeNull();
+  });
+
+  it("같은 자리에서 상태만 바뀐다: 90% 이상 '언제부터 올랐나', 정상 '최근 어떻게 변했나', 끊김 '언제부터 끊겼나'", () => {
+    expect(drawerCardFor(day, "A:1")?.def.title).toBe("언제부터 올랐나");
+    expect(drawerCardFor(day, "B:1")?.def.title).toBe("최근 어떻게 변했나");
+    expect(drawerCardFor(day, "C:1")?.def.title).toBe("언제부터 끊겼나");
+  });
+
+  it("SOx가 더 높은 굴뚝은 SOx 추이를 묻고 힌트에 물질을 붙인다", () => {
+    const high = drawerCardFor(soxDay, "S:1");
+    expect(high?.state).toBe("high");
+    expect(high?.def.args.pollutant).toBe("sox");
+    expect(high?.def.hint).toBe("최근 24시간 추이 · SOx");
+    expect(drawerCardFor(soxDay, "S:2")?.def.args.pollutant).toBe("sox");
+    expect(drawerCardFor(soxDay, "S:3")?.def.args.pollutant).toBe("nox");
+    expect(drawerCardFor(day, "C:1")?.def.args.pollutant).toBe("nox");
+    // 원래 카탈로그 정의는 바꾸지 않는다
+    expect(drawerCardOf("high")?.args.pollutant).toBe("nox");
   });
 });

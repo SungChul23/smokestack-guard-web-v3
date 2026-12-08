@@ -4183,6 +4183,20 @@
   min-width: 0;
 }
 
+.detailDrawerCardDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  background: var(--lv-risk);
+}
+
+.detailDrawerCardDot[data-tone="exceed"] {
+  background: var(--lv-exceed);
+}
+
 .detailDrawerCardText strong {
   font-size: 14.5px;
   font-weight: 700;

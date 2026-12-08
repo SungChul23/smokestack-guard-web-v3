@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { planFromPreset } from "../agent/cards/plan";
 import { postPlan } from "../agent/chatStore";
-import { drawerCardOf, stackStateOf } from "../agent/starters";
+import { drawerCardFor } from "../agent/starters";
 import { formatSlot, siteStateAt, type DayData, type Site } from "../data/model";
 import { labelOf } from "../logic/status";
 import { isPreviewMode } from "../preview/mode"; // PREVIEW-ONLY
@@ -197,10 +197,11 @@ export default function SiteDetailDrawer({
   const aiSummary = `${site.name} (${shortRegion(site)}) · 굴뚝 ${activeStack ?? "—"} · ${levelText}${
     detail.ratio !== null ? ` (${worstPollutantText} ${worstRatioText})` : ""
   }`;
-  // 서랍 카드 1장(카드노출_추천방향 3장): 이 굴뚝 상태가 초과·근접이면 '언제부터 올랐나', 값이 끊겼으면 '언제부터 끊겼나', 정상이면 없음.
+  // 서랍 카드 1장(카드노출_추천방향 3장): 이 굴뚝 상태가 초과·근접이면 '언제부터 올랐나', 값이 끊겼으면 '언제부터 끊겼나', 그 밖 '최근 어떻게 변했나'(12-08).
+  // 물질은 이 굴뚝에서 기준 대비가 높은 쪽.
   const picked = { siteId: site.id, stackCode: activeStack ? String(activeStack) : null };
   const activeKey = site.stacks.find((s) => s.code === activeStack)?.key ?? null;
-  const drawerCard = drawerCardOf(stackStateOf(day, activeKey));
+  const drawerCard = drawerCardFor(day, activeKey)?.def ?? null;
   const [quickError, setQuickError] = useState<string | null>(null);
   const runDrawerCard = () => {
     if (!drawerCard) return;

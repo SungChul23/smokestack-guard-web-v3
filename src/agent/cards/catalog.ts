@@ -110,8 +110,8 @@ export const CATEGORIES: CategoryDef[] = CATALOG.categories;
 export const CARDS: CardDef[] = CATALOG.cards;
 /** 채팅 첫 화면 카드 후보(위에서부터 상황이 맞는 3장, agent/starters.ts가 고른다) */
 export const STARTERS: PresetDef[] = CATALOG.starters.list;
-/** 상세 서랍 카드: 고른 굴뚝 상태별 1장(정상은 없음) */
-export const DRAWER_CARDS: Partial<Record<"high" | "missing", PresetDef>> = Object.fromEntries(
+/** 상세 서랍 카드: 고른 굴뚝 상태별 1장(정상은 추이 카드) */
+export const DRAWER_CARDS: Partial<Record<"high" | "missing" | "normal", PresetDef>> = Object.fromEntries(
   Object.entries(CATALOG.drawer).filter((e): e is [string, PresetDef] => !e[0].startsWith("$") && typeof e[1] === "object"),
 );
 const ALIASES: Record<string, Alias> = Object.fromEntries(

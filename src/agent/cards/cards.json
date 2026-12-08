@@ -543,9 +543,10 @@
   },
 
   "drawer": {
-    "$comment": "상세 서랍의 카드 1장(카드노출_추천방향 3장): 고른 굴뚝의 상태별. normal은 없음. 서랍 카드는 채팅 첫 화면 후보에서 뺀다.",
+    "$comment": "상세 서랍의 카드 1장(카드노출_추천방향 3장): 고른 굴뚝의 상태별. normal은 추이 카드(2026-12-08 A: 굴뚝을 바꿔도 카드 자리가 늘 있게). pollutant는 화면이 그 굴뚝에서 기준 대비가 높은 물질로 바꾼다. 서랍 카드는 채팅 첫 화면 후보에서 뺀다.",
     "high": { "id": "d_trend", "title": "언제부터 올랐나", "hint": "최근 24시간 추이", "card": "trend", "args": { "scope": "stack_selected", "pollutant": "nox", "period": "h24", "grain": "hour" } },
-    "missing": { "id": "d_last_ok", "title": "언제부터 끊겼나", "hint": "마지막 정상 수신", "card": "last_ok", "args": { "scope": "stack_selected", "pollutant": "nox" } }
+    "missing": { "id": "d_last_ok", "title": "언제부터 끊겼나", "hint": "마지막 정상 수신", "card": "last_ok", "args": { "scope": "stack_selected", "pollutant": "nox" } },
+    "normal": { "id": "d_trend_normal", "title": "최근 어떻게 변했나", "hint": "최근 24시간 추이", "card": "trend", "args": { "scope": "stack_selected", "pollutant": "nox", "period": "h24", "grain": "hour" } }
   },
 
   "next": {
