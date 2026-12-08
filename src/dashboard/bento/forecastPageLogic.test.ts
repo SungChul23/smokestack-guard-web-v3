@@ -64,13 +64,14 @@ describe("filterForecastRows / countForecastFilters", () => {
   ]);
 
   it("필터별 건수", () => {
-    expect(countForecastFilters(rows)).toEqual({ entry: 1, likely: 2, all: 3 });
+    expect(countForecastFilters(rows)).toEqual({ entry: 1, likely: 2 });
   });
 
   it("진입 예상·가능성·전체와 검색", () => {
     expect(filterForecastRows(rows, "entry", "").map((r) => r.siteId)).toEqual(["A"]);
     expect(filterForecastRows(rows, "likely", "").map((r) => r.siteId)).toEqual(["A", "B"]);
-    expect(filterForecastRows(rows, "all", "당진").map((r) => r.siteId)).toEqual(["C"]);
+    expect(filterForecastRows(rows, "likely", "포항").map((r) => r.siteId)).toEqual(["B"]);
+    expect(filterForecastRows(rows, "likely", "당진")).toEqual([]); // 가능성 낮음은 목록에 없다
   });
 });
 

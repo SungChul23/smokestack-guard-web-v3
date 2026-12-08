@@ -7,7 +7,8 @@ import {
 } from "../../forecast/forecastLogic";
 import type { OutcomeResult, RiskGrade, StackForecast } from "../../forecast/types";
 
-export type ForecastPageFilter = "entry" | "likely" | "all";
+// 12-08: '예측 전체'(약 2,900줄)는 뺐다. 그리기만 무겁고 굴뚝 하나 찾기는 추세 분석·검색이 한다
+export type ForecastPageFilter = "entry" | "likely";
 
 export interface ForecastStackRow {
   key: string;
@@ -86,7 +87,7 @@ export function compareForecastRows(a: ForecastStackRow, b: ForecastStackRow): n
   return a.name.localeCompare(b.name, "ko") || a.stackNo.localeCompare(b.stackNo, "ko", { numeric: true });
 }
 
-/** 필터: 진입 예상(모델이 경고로 올림) / 가능성 높음·보통 / 예측 전체 */
+/** 필터: 진입 예상(모델이 경고로 올림) / 가능성 높음·보통(진입 예상 포함) */
 export function filterForecastRows(
   rows: readonly ForecastStackRow[],
   filter: ForecastPageFilter,
@@ -94,8 +95,7 @@ export function filterForecastRows(
 ): ForecastStackRow[] {
   const q = query.trim().toLowerCase();
   return rows.filter((r) => {
-    if (filter === "entry" && !r.entry) return false;
-    if (filter === "likely" && !(r.entry || r.grade === "높음" || r.grade === "보통")) return false;
+    if (filter === "entry" ? !r.entry : !(r.entry || r.grade === "높음" || r.grade === "보통")) return false;
     if (!q) return true;
     return (
       r.name.toLowerCase().includes(q) ||
@@ -112,7 +112,7 @@ export function countForecastFilters(rows: readonly ForecastStackRow[]): Record<
     if (r.entry) entry += 1;
     if (r.entry || r.grade === "높음" || r.grade === "보통") likely += 1;
   }
-  return { entry, likely, all: rows.length };
+  return { entry, likely };
 }
 
 /** 60분 전 예측이 실제로 맞았는지(물질별 레코드 기준) */

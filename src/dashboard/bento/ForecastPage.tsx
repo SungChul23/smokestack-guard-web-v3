@@ -18,7 +18,6 @@ import fp from "./ForecastPage.module.css";
 const FILTERS: ReadonlyArray<{ key: ForecastPageFilter; label: string; hint: string }> = [
   { key: "entry", label: "진입 예상", hint: "AI가 60분 안 기준의 90% 진입을 예측해 경고로 올린 굴뚝" },
   { key: "likely", label: "가능성 높음·보통", hint: "진입 예상 + 진입 확률이 임계값의 절반 이상인 굴뚝" },
-  { key: "all", label: "예측 전체", hint: "이번 회차에 예측이 나온 모든 굴뚝" },
 ];
 
 const ITEM_LABEL = { nox: "NOx", sox: "SOx" } as const;
@@ -165,10 +164,10 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
       ) : visible.length === 0 ? (
         <p className={fp.empty} role="status">
           {query.trim()
-            ? `'${query.trim()}'에 맞는 굴뚝이 없습니다.`
+            ? `'${query.trim()}'에 맞는 굴뚝이 없습니다. 다른 사업장은 추세 분석에서 볼 수 있습니다.`
             : filter === "entry"
               ? "지금은 60분 안 진입이 예상되는 굴뚝이 없습니다."
-              : "보여 줄 예측이 없습니다."}
+              : "지금은 진입 가능성이 높거나 보통인 굴뚝이 없습니다."}
         </p>
       ) : (
         <div className={fp.list} role="list" aria-label="AI 사전 예측 목록">

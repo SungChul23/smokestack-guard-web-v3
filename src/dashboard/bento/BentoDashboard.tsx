@@ -498,6 +498,17 @@ export default function BentoDashboard({
       ? trendStackCode
       : (trendState?.worstStack ?? trendState?.site.stacks[0]?.code ?? "1");
 
+  // 사업장을 바꾸면 오른쪽 본문을 맨 위(그래프)로 올린다(12-08: 표 끝까지 내린 채 바꾸면 새 그래프가 안 보였다)
+  const trendsMainRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = trendsMainRef.current;
+    if (nav !== "trends" || !el) return;
+    if (el.scrollTop > 0) el.scrollTo?.({ top: 0, behavior: reduced ? "auto" : "smooth" });
+    // 좁은 화면(한 줄로 쌓임)에서는 페이지가 스크롤되므로 본문 머리가 위로 지나갔으면 다시 보이게
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trendState?.site.id]);
+
   // 추세 분석에 들어오면 고른 사업장이 목록에서 보이게(전체 목록이라 길다)
   useEffect(() => {
     if (nav !== "trends" || !trendState) return;
@@ -2112,7 +2123,7 @@ export default function BentoDashboard({
                       </div>
                     </section>
 
-                    <section className={`${styles.bentoCard} ${styles.trendsMainCard}`} aria-label="NOx SOx 추세 분석">
+                    <section ref={trendsMainRef} className={`${styles.bentoCard} ${styles.trendsMainCard}`} aria-label="NOx SOx 추세 분석">
                       <div className={styles.cardHead} style={{ marginBottom: 0 }}>
                         <div>
                           <h1 className={styles.heroTitle}>{trendState.site.name} 추세 분석</h1>

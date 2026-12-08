@@ -2632,7 +2632,7 @@
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 310px minmax(0, 1fr);
+  grid-template-columns: 380px minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -2674,8 +2674,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 11px 14px;
+  gap: 12px;
+  padding: 14px 18px;
   border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--panel-elevated);
@@ -2698,13 +2698,15 @@
 }
 .sitePickerName {
   font-weight: 600;
-  font-size: 15px;
+  font-size: 16.5px;
 }
 .sitePickerRegion {
-  font-size: 12.5px;
+  margin-top: 2px;
+  font-size: 13.5px;
   color: var(--text-2);
 }
 .sitePickerRatio {
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
 }
 
