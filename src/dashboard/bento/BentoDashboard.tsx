@@ -321,6 +321,7 @@ export default function BentoDashboard({
   const toggleFavorite = useSelection((s) => s.toggleFavorite);
   const statusFilter = useSelection((s) => s.statusFilter);
   const toggleStatus = useSelection((s) => s.toggleStatus);
+  const clearStatusFilter = useSelection((s) => s.clearStatusFilter);
 
   // 1분마다 동기화 시각 갱신
   useEffect(() => {
@@ -1727,28 +1728,57 @@ export default function BentoDashboard({
                           지역을 누르면 확대, 굴뚝을 누르면 상세가 열립니다
                         </span>
                       </div>
-                      <div className={styles.mapModeSegGroup} role="group" aria-label="지도 배경 선택" data-tour="map-mode">
-                        {MAP_MODES.map((m) => {
-                          const active = mapMode === m.key;
-                          return (
-                            <button
-                              key={m.key}
-                              type="button"
-                              className={styles.mapModeSegBtn}
-                              aria-pressed={active}
-                              onClick={() => handleMapModeChange(m.key)}
-                            >
-                              {active && (
-                                <motion.span
-                                  layoutId="map-mode-active"
-                                  className={styles.mapModeSegActiveBg}
-                                  transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }}
-                                />
-                              )}
-                              <span className={styles.mapModeSegLabel}>{m.label}</span>
+                      <div className={styles.mapHeadControls}>
+                        {/* 12-08: 첫 화면 단계 4칸과 같은 필터(statusFilter) — 어느 쪽에서 눌러도 양쪽이 같이 바뀐다 */}
+                        <div className={styles.mapLevelGroup} role="group" aria-label="지도에 보일 단계">
+                          {ALERT_LEVELS.map((lv) => {
+                            const active = statusFilter.includes(lv.key);
+                            const count = latestCounts ? latestCounts[lv.key as keyof typeof latestCounts] : 0;
+                            return (
+                              <button
+                                key={lv.key}
+                                type="button"
+                                className={styles.mapLevelBtn}
+                                data-level={lv.key}
+                                aria-pressed={active}
+                                title={`${lv.label}(기준 ${lv.min}% 이상) 사업장만 지도에 보기`}
+                                onClick={() => toggleStatus(lv.key)}
+                              >
+                                <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv.key] }} />
+                                {lv.label}
+                                <span className={styles.mapLevelCount}>{count}</span>
+                              </button>
+                            );
+                          })}
+                          {statusFilter.length > 0 && (
+                            <button type="button" className={styles.mapLevelClear} onClick={clearStatusFilter}>
+                              선택 해제
                             </button>
-                          );
-                        })}
+                          )}
+                        </div>
+                        <div className={styles.mapModeSegGroup} role="group" aria-label="지도 배경 선택" data-tour="map-mode">
+                          {MAP_MODES.map((m) => {
+                            const active = mapMode === m.key;
+                            return (
+                              <button
+                                key={m.key}
+                                type="button"
+                                className={styles.mapModeSegBtn}
+                                aria-pressed={active}
+                                onClick={() => handleMapModeChange(m.key)}
+                              >
+                                {active && (
+                                  <motion.span
+                                    layoutId="map-mode-active"
+                                    className={styles.mapModeSegActiveBg}
+                                    transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }}
+                                  />
+                                )}
+                                <span className={styles.mapModeSegLabel}>{m.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                     <div className={styles.mapBentoBody}>

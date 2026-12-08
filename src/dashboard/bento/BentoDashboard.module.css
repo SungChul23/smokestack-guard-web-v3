@@ -2281,6 +2281,71 @@
   line-height: 1.2;
 }
 
+.mapHeadControls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.mapLevelGroup {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mapLevelBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-pill);
+  background: var(--panel-elevated);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms, background 140ms, color 140ms;
+}
+.mapLevelBtn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.mapLevelBtn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--text);
+}
+.mapLevelBtn:focus-visible,
+.mapLevelClear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mapLevelCount {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--panel-solid);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.mapLevelClear {
+  height: 40px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .mapModeSegGroup {
   display: inline-flex;
   align-items: center;

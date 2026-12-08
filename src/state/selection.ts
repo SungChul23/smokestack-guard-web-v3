@@ -84,6 +84,8 @@ export interface SelectionActions {
   /** 지도 중앙이 가리키는 지역을 한 번에 정한다(같으면 아무 것도 바꾸지 않는다) */
   setMapPath: (path: MapPath) => void;
   toggleStatus: (level: LevelKey) => void;
+  /** 단계 필터를 모두 끈다(지도 페이지 '선택 해제', 12-08) */
+  clearStatusFilter: () => void;
   /** 지도에 표시할 상태를 켜고 끈다 */
   toggleMapLevel: (level: MapShowKey) => void;
   setSearch: (text: string) => void;
@@ -186,6 +188,7 @@ export const useSelection = create<SelectionState>()((set) => ({
       return s.mapPath.sido === sido && s.mapPath.sigungu === sigungu ? s : { mapPath: { sido, sigungu } };
     }),
 
+  clearStatusFilter: () => set({ statusFilter: [] }),
   toggleStatus: (level) =>
     set((s) => ({
       statusFilter: s.statusFilter.includes(level)

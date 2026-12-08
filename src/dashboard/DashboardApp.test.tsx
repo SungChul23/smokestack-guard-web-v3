@@ -72,6 +72,20 @@ describe("관제 화면 통합", () => {
     expect(text("주의")).toBe("0곳"); // S3는 최신이 공백이라 세지 않는다
   });
 
+  it("지도 페이지 단계 버튼과 첫 화면 단계 칸은 같은 필터로 함께 바뀐다(12-08)", async () => {
+    setup();
+    await screen.findByRole("region", { name: "단계별 사업장 수" });
+    await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "지도" }));
+    const group = await screen.findByRole("group", { name: "지도에 보일 단계" });
+    await userEvent.click(within(group).getByRole("button", { name: /^주의/ }));
+    expect(useSelection.getState().statusFilter).toEqual(["caution"]);
+    expect(within(group).getByRole("button", { name: /^주의/ })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(group).getByRole("button", { name: "선택 해제" }));
+    expect(useSelection.getState().statusFilter).toEqual([]);
+    act(() => useSelection.getState().toggleStatus("exceed")); // 첫 화면 칸을 누른 것과 같다
+    expect(within(group).getByRole("button", { name: /^초과/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("목록은 높은 단계부터, 공백 사업장은 나오지 않는다", async () => {
     setup();
     const list = await screen.findByRole("list", { name: "우선 확인 목록" });
