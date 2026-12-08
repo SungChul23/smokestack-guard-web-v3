@@ -20,7 +20,6 @@ import {
   findStackForecastPair,
   formatForecastClock,
   isAiWarning,
-  isAlreadyInRisk,
   isForecastStale,
   primaryForecastForSite,
   riskGradeOf,
@@ -43,9 +42,11 @@ import { latestRatio, type Notice } from "../notices";
 import { shortRegion } from "../siteMetrics";
 import AiForecastCard from "./AiForecastCard";
 import DataBasisTimestamp from "./DataBasisTimestamp";
+import ForecastPage from "./ForecastPage";
 import StackChips from "./StackChips";
 import {
   AnimatedNumber,
+  DAY_PERIODS,
   HISTORY_PERIODS,
   ImminentRiskGauge,
   PollutantTrendChart,
@@ -65,12 +66,14 @@ import {
 } from "./bentoLogic";
 import styles from "./BentoDashboard.module.css";
 
-export type BentoNavKey = "overview" | "map" | "alerts" | "trends" | "cctv";
+export type BentoNavKey = "overview" | "map" | "alerts" | "forecast" | "trends" | "cctv";
 
 const NAV_ITEMS: ReadonlyArray<{ key: BentoNavKey; label: string; mobileLabel: string }> = [
   { key: "overview", label: "관제", mobileLabel: "관제" },
   { key: "map", label: "지도", mobileLabel: "지도" },
-  { key: "alerts", label: "경고 목록", mobileLabel: "경고" },
+  // 12-08: 경고(측정이 말하는 지금)와 AI 사전 예측(모델이 본 60분 뒤)을 메뉴부터 나눈다
+  { key: "alerts", label: "경고", mobileLabel: "경고" },
+  { key: "forecast", label: "AI 사전 예측", mobileLabel: "AI 예측" },
   { key: "trends", label: "추세 분석", mobileLabel: "추세" },
   { key: "cctv", label: "CCTV", mobileLabel: "CCTV" },
 ];
@@ -99,6 +102,14 @@ function NavIcon({ kind }: { kind: BentoNavKey }) {
           <path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
           <path d="M12 9v4" />
           <path d="M12 17h.01" />
+        </svg>
+      );
+    case "forecast":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21" />
+          <circle cx="12" cy="12" r="6" />
+          <path d="m12 9 1 2 2 1-2 1-1 2-1-2-2-1 2-1Z" />
         </svg>
       );
     case "trends":
@@ -297,7 +308,7 @@ export default function BentoDashboard({
   const [favDir, setFavDir] = useState<1 | -1>(1);
   const [trendSiteId, setTrendSiteId] = useState<string | null>(null);
   const [alertSearch, setAlertSearch] = useState("");
-  const [alertLevelFilter, setAlertLevelFilter] = useState<LevelKey | "all" | "imminent">("all");
+  const [alertLevelFilter, setAlertLevelFilter] = useState<LevelKey | "all">("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -471,10 +482,14 @@ export default function BentoDashboard({
   }, [ready, trendSiteId, states, trendSiteList, heroState, sortedAlerts]);
 
   const [trendStackCode, setTrendStackCode] = useState<string>("");
+  // 상세 팝업의 '추세 분석에서 더 보기'로 들어오면 보던 굴뚝을 그대로 연다(사업장 기본 굴뚝으로 바꾸지 않게)
+  const pendingTrendStackRef = useRef<string | null>(null);
   useEffect(() => {
     if (!trendState) return;
+    const pending = pendingTrendStackRef.current;
+    pendingTrendStackRef.current = null;
     const def = trendState.worstStack ?? trendState.site.stacks[0]?.code ?? "1";
-    setTrendStackCode(def);
+    setTrendStackCode(pending && trendState.site.stacks.some((st) => st.code === pending) ? pending : def);
   }, [trendState?.site.id]);
   // 사업장을 바꾼 첫 그림에서는 위 효과가 돌기 전이라 직전 굴뚝 번호가 남아 있다(새 사업장:옛 번호로 404, 12-08).
   // 그 사업장에 없는 번호면 그 사업장 기본 굴뚝을 쓴다.
@@ -653,10 +668,7 @@ export default function BentoDashboard({
       st.site.address.toLowerCase().includes(q) ||
       st.site.id.toLowerCase().includes(q);
     const base = (q ? states : sortedAlerts).filter(matchesSearch);
-    const counts = { all: base.length, imminent: 0, exceed: 0, risk: 0, warn: 0, caution: 0 };
-    for (const st of states) {
-      if (imminentRiskIds.has(st.site.id) && matchesSearch(st)) counts.imminent++;
-    }
+    const counts = { all: base.length, exceed: 0, risk: 0, warn: 0, caution: 0 };
     for (const st of base) {
       if (st.level === "exceed") counts.exceed++;
       else if (st.level === "risk") counts.risk++;
@@ -664,16 +676,15 @@ export default function BentoDashboard({
       else if (st.level === "caution") counts.caution++;
     }
     return counts;
-  }, [states, sortedAlerts, alertSearch, imminentRiskIds]);
+  }, [states, sortedAlerts, alertSearch]);
 
   // 경고 목록 페이지 필터링
   const filteredAlertPageRows = useMemo(() => {
     const q = alertSearch.trim().toLowerCase();
-    const base = q || alertLevelFilter === "imminent" ? states : sortedAlerts;
+    // 경고 메뉴는 측정 단계만(12-08). AI 사전 예측은 따로 메뉴가 있다.
+    const base = q ? states : sortedAlerts;
     return base.filter((st) => {
-      if (alertLevelFilter === "imminent") {
-        if (!imminentRiskIds.has(st.site.id)) return false;
-      } else if (alertLevelFilter !== "all" && st.level !== alertLevelFilter) {
+      if (alertLevelFilter !== "all" && st.level !== alertLevelFilter) {
         return false;
       }
       if (!q) return true;
@@ -685,7 +696,7 @@ export default function BentoDashboard({
         st.site.id.toLowerCase().includes(q)
       );
     });
-  }, [states, sortedAlerts, alertSearch, alertLevelFilter, imminentRiskIds]);
+  }, [states, sortedAlerts, alertSearch, alertLevelFilter]);
 
   // 빠른 검색 결과
   const quickSearchRows = useMemo(() => {
@@ -1528,7 +1539,7 @@ export default function BentoDashboard({
                                       const lv = st.level;
                                       const fc = forecastBySiteId.get(st.site.id);
                                       const grade = fc ? riskGradeOf(fc) : null;
-                                      const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
+                                      const aiFlag = imminentRiskIds.has(st.site.id);
                                       const isFav = favorites.includes(st.site.id);
                                       return (
                                         <div key={st.site.id} className={styles.priorityRowWrap} role="listitem">
@@ -1540,22 +1551,20 @@ export default function BentoDashboard({
                                             onClick={(e) => openSiteDetail(st.site.id, st.worstStack, e.currentTarget)}
                                           >
                                             <span className={styles.prioritySiteCol}>
-                                              <span className={styles.priorityName}>{st.site.name}</span>
+                                              <span className={styles.priorityName}>
+                                                {st.site.name}
+                                                {aiFlag && (
+                                                  <span className={styles.aiMiniTag} title="AI 사전 예측: 60분 안 90% 진입 예상">
+                                                    AI
+                                                  </span>
+                                                )}
+                                              </span>
                                               <span className={styles.priorityMeta}>
                                                 {shortRegion(st.site)} · 굴뚝 {st.worstStack ?? "1"}
                                                 {grade ? ` · 진입 ${grade}` : ""}
                                               </span>
                                             </span>
-                                            {aiWarn && fc ? (
-                                              <span
-                                                className={styles.stageTag}
-                                                data-ai-warning="true"
-                                                title={aiWarningDescription(fc)}
-                                              >
-                                                <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
-                                                AI 사전 예측
-                                              </span>
-                                            ) : lv ? (
+                                            {lv ? (
                                               <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
                                                 <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
                                                 {labelOf(lv)}
@@ -1601,10 +1610,7 @@ export default function BentoDashboard({
                             type="button"
                             className={styles.roundIconBtn}
                             aria-label="AI 사전 예측 목록 보기"
-                            onClick={() => {
-                              setAlertLevelFilter("imminent");
-                              setNav("alerts");
-                            }}
+                            onClick={() => setNav("forecast")}
                           >
                             ↗
                           </button>
@@ -1636,10 +1642,7 @@ export default function BentoDashboard({
                               highCount={gradeCounts.high}
                               midCount={gradeCounts.mid}
                               lowCount={gradeCounts.low}
-                              onClickFilter={() => {
-                                setAlertLevelFilter("imminent");
-                                setNav("alerts");
-                              }}
+                              onClickFilter={() => setNav("forecast")}
                             />
                           </>
                         )}
@@ -1808,15 +1811,15 @@ export default function BentoDashboard({
                   <div className={`${styles.bentoCard} ${styles.alertsPageGrid}`} data-tour="alerts-view">
                     <div className={styles.filterToolbar} data-tour="alerts-toolbar">
                       <div>
-                        <h1 className={styles.heroTitle}>경고 목록 ({filteredAlertPageRows.length}곳)</h1>
-                        <span className={styles.cardSub}>굴뚝을 누르면 상세가 열립니다</span>
+                        <h1 className={styles.heroTitle}>경고 ({filteredAlertPageRows.length}곳)</h1>
+                        <span className={styles.cardSub}>측정값 기준 주의(70%) 이상 · 굴뚝을 누르면 상세가 열립니다</span>
                       </div>
 
                       <div className={styles.searchInputBox}>
                         <SearchIcon />
                         <input
                           type="search"
-                          aria-label="경고 목록 검색"
+                          aria-label="경고 검색"
                           placeholder="사업장명 · 지역 · 코드 검색"
                           value={alertSearch}
                           onChange={(e) => setAlertSearch(e.target.value)}
@@ -1827,7 +1830,6 @@ export default function BentoDashboard({
                         {(
                           [
                             { key: "all", label: "전체 경고", dot: "var(--accent)" },
-                            { key: "imminent", label: "AI 사전 예측", dot: "#4C9AFF" },
                             { key: "exceed", label: "초과 ≥100%", dot: "var(--lv-exceed)" },
                             { key: "risk", label: "위험 ≥90%", dot: "var(--lv-risk)" },
                             { key: "warn", label: "경고 ≥80%", dot: "var(--lv-warn)" },
@@ -1885,7 +1887,6 @@ export default function BentoDashboard({
                                 <th>단계</th>
                                 <th>NOx</th>
                                 <th>SOx</th>
-                                <th>60분 안 진입 가능성</th>
                                 <th style={{ textAlign: "right" }}>즐겨찾기</th>
                               </tr>
                             </thead>
@@ -1896,11 +1897,7 @@ export default function BentoDashboard({
                                 const noxR = s ? ratioOf(s.nox[slot] ?? null, s.noxLimit) : null;
                                 const soxR = s ? ratioOf(s.sox[slot] ?? null, s.soxLimit) : null;
                                 const lv = st.level;
-                                const fc = forecastBySiteId.get(st.site.id);
-                                const alreadyInRisk =
-                                  lv === "risk" || lv === "exceed" || Boolean(fc && isAlreadyInRisk(fc));
-                                const grade = !alreadyInRisk && fc ? riskGradeOf(fc) : null;
-                                const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
+                                const aiFlag = imminentRiskIds.has(st.site.id);
                                 const isFav = favorites.includes(st.site.id);
                                 return (
                                   <tr
@@ -1909,23 +1906,21 @@ export default function BentoDashboard({
                                     onClick={(e) => openSiteDetail(st.site.id, code, e.currentTarget)}
                                   >
                                     <td>
-                                      <div style={{ fontWeight: 600 }}>{st.site.name}</div>
+                                      <div style={{ fontWeight: 600 }}>
+                                        {st.site.name}
+                                        {aiFlag && (
+                                          <span className={styles.aiMiniTag} title="AI 사전 예측: 60분 안 90% 진입 예상 (AI 사전 예측 메뉴)">
+                                            AI
+                                          </span>
+                                        )}
+                                      </div>
                                       <div style={{ fontSize: 13.5, color: "var(--text-2)" }}>
                                         굴뚝 {code} · {st.site.id}
                                       </div>
                                     </td>
                                     <td style={{ color: "var(--text-2)" }}>{shortRegion(st.site)}</td>
                                     <td>
-                                      {aiWarn && fc ? (
-                                        <span
-                                          className={styles.stageTag}
-                                          data-ai-warning="true"
-                                          title={aiWarningDescription(fc)}
-                                        >
-                                          <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
-                                          AI 사전 예측
-                                        </span>
-                                      ) : lv ? (
+                                      {lv ? (
                                         <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
                                           <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
                                           {labelOf(lv)}
@@ -1939,17 +1934,6 @@ export default function BentoDashboard({
                                     </td>
                                     <td style={{ color: "var(--sox)", fontWeight: 600 }}>
                                       {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
-                                    </td>
-                                    <td>
-                                      {alreadyInRisk ? (
-                                        <span style={{ color: "var(--text-3)" }}>—</span>
-                                      ) : grade ? (
-                                        <span className={styles.gradeBadge} data-grade={grade}>
-                                          {grade}
-                                        </span>
-                                      ) : (
-                                        <span style={{ color: "var(--text-3)" }}>—</span>
-                                      )}
                                     </td>
                                     <td style={{ textAlign: "right" }}>
                                       <div style={{ display: "inline-flex", justifyContent: "flex-end" }}>
@@ -1987,11 +1971,7 @@ export default function BentoDashboard({
                           const noxR = s ? ratioOf(s.nox[slot] ?? null, s.noxLimit) : null;
                           const soxR = s ? ratioOf(s.sox[slot] ?? null, s.soxLimit) : null;
                           const lv = st.level;
-                          const fc = forecastBySiteId.get(st.site.id);
-                          const alreadyInRisk =
-                            lv === "risk" || lv === "exceed" || Boolean(fc && isAlreadyInRisk(fc));
-                          const grade = !alreadyInRisk && fc ? riskGradeOf(fc) : null;
-                          const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
+                          const aiFlag = imminentRiskIds.has(st.site.id);
                           const isFav = favorites.includes(st.site.id);
                           return (
                             <div key={st.site.id} className={styles.alertMobileCard} role="listitem">
@@ -2002,17 +1982,15 @@ export default function BentoDashboard({
                                   onClick={(e) => openSiteDetail(st.site.id, code, e.currentTarget)}
                                 >
                                   <div className={styles.alertMobileTitleRow}>
-                                    <span className={styles.alertMobileName}>{st.site.name}</span>
-                                    {aiWarn && fc ? (
-                                      <span
-                                        className={styles.stageTag}
-                                        data-ai-warning="true"
-                                        title={`AI 사전 예측 — ${aiWarningDescription(fc)}`}
-                                      >
-                                        <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
-                                        AI 예측
-                                      </span>
-                                    ) : lv ? (
+                                    <span className={styles.alertMobileName}>
+                                      {st.site.name}
+                                      {aiFlag && (
+                                        <span className={styles.aiMiniTag} title="AI 사전 예측: 60분 안 90% 진입 예상">
+                                          AI
+                                        </span>
+                                      )}
+                                    </span>
+                                    {lv ? (
                                       <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
                                         <span className={styles.stageDot} style={{ background: LEVEL_COLORS[lv] }} />
                                         {labelOf(lv)}
@@ -2047,15 +2025,6 @@ export default function BentoDashboard({
                                     {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
                                   </strong>
                                 </span>
-                                <span className={styles.alertMobileForecastSlot}>
-                                  {alreadyInRisk ? (
-                                    <span style={{ color: "var(--text-3)" }}>—</span>
-                                  ) : grade ? (
-                                    <span className={styles.gradeBadge} data-grade={grade}>
-                                      60분 {grade}
-                                    </span>
-                                  ) : null}
-                                </span>
                               </button>
                             </div>
                           );
@@ -2065,7 +2034,24 @@ export default function BentoDashboard({
                   </div>
                 )}
 
-                {/* ═══════ 4. 추세 분석 페이지 ═══════ */}
+                {/* ═══════ 4. AI 사전 예측 페이지 (12-08: 경고 목록의 AI 탭을 메뉴로 분리) ═══════ */}
+                {nav === "forecast" && (
+                  <ForecastPage
+                    forecasts={forecasts}
+                    forecastStatus={forecastStatus}
+                    stale={overviewForecastStale}
+                    onOpen={(siteId, stackNo, el) => openSiteDetail(siteId, stackNo, el)}
+                    renderStar={(siteId, name) => (
+                      <FavoriteStarButton
+                        active={favorites.includes(siteId)}
+                        label={`${name} 즐겨찾기`}
+                        onToggle={() => toggleFavorite(siteId)}
+                      />
+                    )}
+                  />
+                )}
+
+                {/* ═══════ 5. 추세 분석 페이지 ═══════ */}
                 {nav === "trends" && trendState && (
                   <div className={styles.trendsLayout} data-tour="trends-view">
                     <section className={styles.bentoCard} aria-label="사업장 선택" data-tour="trends-picker">
@@ -2134,8 +2120,15 @@ export default function BentoDashboard({
                             30분 주기 실측 추세 · 1시간 뒤 예측
                           </span>
                         </div>
-                        {/* 앞 6개만 보이던 것을 번호 묶음으로(12-07: 7번째부터는 고를 수 없었다) */}
-                        <StackChips stacks={trendState.site.stacks} active={trendStackEff} onSelect={setTrendStackCode} />
+                        <div className={styles.trendHeadActions}>
+                          {/* 앞 6개만 보이던 것을 번호 묶음으로(12-07: 7번째부터는 고를 수 없었다) */}
+                          <StackChips stacks={trendState.site.stacks} active={trendStackEff} onSelect={setTrendStackCode} />
+                          <FavoriteStarButton
+                            active={favorites.includes(trendState.site.id)}
+                            label={`${trendState.site.name} 즐겨찾기`}
+                            onToggle={() => toggleFavorite(trendState.site.id)}
+                          />
+                        </div>
                       </div>
 
                       <PollutantTrendChart
@@ -2162,8 +2155,8 @@ export default function BentoDashboard({
                         showEmptyState
                       />
 
-                      {/* 최근 측정값 표 */}
-                      <div style={{ overflowY: "auto", maxHeight: 220 }}>
+                      {/* 시각별 측정값: 안쪽 스크롤 없이 오늘 전체를 최신부터(12-08, 3칸만 보이던 것) */}
+                      <div className={styles.trendTableWrap}>
                         <table className={styles.alertTable}>
                           <thead>
                             <tr>
@@ -2174,7 +2167,7 @@ export default function BentoDashboard({
                             </tr>
                           </thead>
                           <tbody>
-                            {Array.from({ length: 8 }, (_, idx) => slot - idx)
+                            {Array.from({ length: slot + 1 }, (_, idx) => slot - idx)
                               .filter((i) => i >= 0)
                               .map((i) => {
                                 const code = trendStackEff;
@@ -2198,7 +2191,7 @@ export default function BentoDashboard({
                   </div>
                 )}
 
-                {/* ═══════ 5. CCTV (실시간 라이브만, 12-08 녹화 시연 뺌) 페이지 ═══════ */}
+                {/* ═══════ 6. CCTV (실시간 라이브만, 12-08 녹화 시연 뺌) 페이지 ═══════ */}
                 {nav === "cctv" && (
                   <div className={`${styles.bentoCard} ${styles.cctvTabWrap}`} data-tour="cctv-view">
                     <LiveMonitor />
@@ -2249,27 +2242,27 @@ export default function BentoDashboard({
                             selectedState?.level !== "risk" &&
                             selectedState?.level !== "exceed",
                         );
-                        if (detailAiWarn && detailPrimaryFc) {
-                          return (
-                            <span
-                              className={styles.stageTag}
-                              data-ai-warning="true"
-                              title={aiWarningDescription(detailPrimaryFc)}
-                            >
-                              <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
-                              AI 사전 예측
-                            </span>
-                          );
-                        }
-                        if (selectedState?.level) {
-                          return (
-                            <span className={styles.stageTag} style={{ color: LEVEL_COLORS[selectedState.level] }}>
-                              <span className={styles.stageDot} style={{ background: LEVEL_COLORS[selectedState.level] }} />
-                              {labelOf(selectedState.level)}
-                            </span>
-                          );
-                        }
-                        return null;
+                        // 측정 단계와 AI 예측을 한 칸에 섞지 않는다(12-08): 측정 단계는 늘, AI는 옆에 따로
+                        return (
+                          <>
+                            {selectedState?.level && (
+                              <span className={styles.stageTag} style={{ color: LEVEL_COLORS[selectedState.level] }}>
+                                <span className={styles.stageDot} style={{ background: LEVEL_COLORS[selectedState.level] }} />
+                                {labelOf(selectedState.level)}
+                              </span>
+                            )}
+                            {detailAiWarn && detailPrimaryFc && (
+                              <span
+                                className={styles.stageTag}
+                                data-ai-warning="true"
+                                title={aiWarningDescription(detailPrimaryFc)}
+                              >
+                                <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
+                                AI 사전 예측
+                              </span>
+                            )}
+                          </>
+                        );
                       })()}
                     </div>
                     <div className={styles.cardSub}>
@@ -2333,17 +2326,17 @@ export default function BentoDashboard({
                     </div>
                   )}
 
-                  {/* NOx(#4C9AFF) + SOx(#B48CFF) 추세 그래프 (기본값: 둘 다, 운영 환경은 전체 이력 chartDay 사용) */}
+                  {/* 팝업은 가볍게: 지금 + 24시간 + AI 카드(12-08). 7일·30일과 비교는 추세 분석에서 */}
                   <PollutantTrendChart
                     key={`detail-${selectedSite.id}-${activeDetailStackCode}`}
                     site={selectedSite}
                     stackCode={activeDetailStackCode}
                     day={activeChartDay ?? ready.day}
-                    periods={HISTORY_PERIODS}
+                    periods={DAY_PERIODS}
                     slot={activeChartSlot}
                     forecastPair={detailForecastPair}
                     variant="surface"
-                    defaultPeriod="12h"
+                    defaultPeriod="24h"
                     defaultPollutant="both"
                     height={230}
                   />
@@ -2356,6 +2349,24 @@ export default function BentoDashboard({
                     forecastAsOf={forecastAsOf}
                     forecastGeneratedAt={forecastGeneratedAt}
                   />
+
+                  <button
+                    type="button"
+                    className={styles.detailMoreBtn}
+                    onClick={() => {
+                      pendingTrendStackRef.current = activeDetailStackCode;
+                      setTrendSiteId(selectedSite.id);
+                      setTrendStackCode(activeDetailStackCode);
+                      clearSelection();
+                      setNav("trends");
+                    }}
+                  >
+                    <span>
+                      <strong>추세 분석에서 더 보기</strong>
+                      <small>7일·30일 추이, 시각별 측정값 전체</small>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </button>
                 </div>
             </aside>
           </div>

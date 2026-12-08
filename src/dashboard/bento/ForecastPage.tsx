@@ -1,0 +1,218 @@
+// AI 사전 예측 메뉴(12-08). 경고 메뉴가 "측정이 말하는 지금"이라면 여기는 "모델이 본 60분 뒤"다.
+// 실측 단계는 넣지 않는다. 굴뚝을 누르면 상세 팝업(지금 + 24시간 + AI 카드)이 열린다.
+import { useMemo, useState, type ReactNode } from "react";
+import { formatFactorValue, getFeatureLabel } from "../../forecast/featureLabels";
+import { formatForecastWindow, formatProbPct, formatRatioPct } from "../../forecast/forecastLogic";
+import type { ForecastStatus, StackForecast } from "../../forecast/types";
+import {
+  buildForecastStackRows,
+  countForecastFilters,
+  filterForecastRows,
+  summarizeLastOutcomes,
+  type ForecastPageFilter,
+  type ForecastStackRow,
+} from "./forecastPageLogic";
+import styles from "./BentoDashboard.module.css";
+import fp from "./ForecastPage.module.css";
+
+const FILTERS: ReadonlyArray<{ key: ForecastPageFilter; label: string; hint: string }> = [
+  { key: "entry", label: "진입 예상", hint: "AI가 60분 안 기준의 90% 진입을 예측해 경고로 올린 굴뚝" },
+  { key: "likely", label: "가능성 높음·보통", hint: "진입 예상 + 진입 확률이 임계값의 절반 이상인 굴뚝" },
+  { key: "all", label: "예측 전체", hint: "이번 회차에 예측이 나온 모든 굴뚝" },
+];
+
+const ITEM_LABEL = { nox: "NOx", sox: "SOx" } as const;
+
+export interface ForecastPageProps {
+  forecasts: readonly StackForecast[];
+  forecastStatus?: ForecastStatus;
+  /** 계산이 두 번 넘게 밀렸다 */
+  stale: boolean;
+  onOpen: (siteId: string, stackNo: string, el: HTMLElement) => void;
+  renderStar: (siteId: string, name: string) => ReactNode;
+}
+
+function TopReason({ fc }: { fc: StackForecast }) {
+  const top = fc.shap_top3[0];
+  if (!top) return <span className={fp.muted}>—</span>;
+  const up = top.contribution >= 0;
+  const val = formatFactorValue(top.feature, top.value, top.value_unit);
+  return (
+    <span className={fp.reason} title={fc.shap_top3.map((f) => getFeatureLabel(f.feature)).join(" · ")}>
+      <span className={up ? fp.reasonUp : fp.reasonDown} aria-label={up ? "올림" : "내림"}>
+        {up ? "▲" : "▼"}
+      </span>
+      <span className={fp.reasonText}>
+        {getFeatureLabel(top.feature)}
+        {val && <span className={fp.muted}> {val}</span>}
+      </span>
+      {fc.shap_top3.length > 1 && <span className={fp.muted}>+{fc.shap_top3.length - 1}</span>}
+    </span>
+  );
+}
+
+function ProbCell({ row }: { row: ForecastStackRow }) {
+  if (row.alreadyInRisk && row.prob === null) {
+    return <span className={fp.muted}>이미 90% 이상</span>;
+  }
+  if (row.prob === null) {
+    return <span className={fp.muted}>{row.primary.stage === "판단 보류" ? "판단 보류" : "준비 중"}</span>;
+  }
+  const pct = Math.round(row.prob * 100);
+  return (
+    <span className={fp.prob}>
+      <span className={fp.probBar} aria-hidden="true">
+        <span style={{ width: `${Math.min(100, pct)}%` }} data-entry={row.entry ? "1" : undefined} />
+      </span>
+      <strong>{formatProbPct(row.prob)}</strong>
+      {row.grade && (
+        <span className={styles.gradeBadge} data-grade={row.grade}>
+          {row.grade}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function OutcomeTag({ fc }: { fc: StackForecast }) {
+  const o = fc.last_outcome;
+  if (!o) return <span className={fp.muted}>—</span>;
+  return (
+    <span className={fp.outcome} data-result={o.result} title={`60분 전 ${o.predicted_entry ? "진입 예측" : "진입 안 함"}`}>
+      {o.result}
+    </span>
+  );
+}
+
+export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen, renderStar }: ForecastPageProps) {
+  const [filter, setFilter] = useState<ForecastPageFilter>("entry");
+  const [query, setQuery] = useState("");
+
+  const rows = useMemo(() => buildForecastStackRows(forecasts), [forecasts]);
+  const counts = useMemo(() => countForecastFilters(rows), [rows]);
+  const outcomes = useMemo(() => summarizeLastOutcomes(forecasts), [forecasts]);
+  const visible = useMemo(() => filterForecastRows(rows, filter, query), [rows, filter, query]);
+  const windowText = forecasts[0] ? formatForecastWindow(forecasts[0].measured_at) : null;
+  const scored = outcomes.맞춤 + outcomes.놓침 + outcomes.헛경보;
+
+  const notReady = forecastStatus === "loading" || forecastStatus === "empty" || forecastStatus === "error";
+
+  return (
+    <div className={`${styles.bentoCard} ${fp.page}`} data-tour="forecast-view">
+      <div className={fp.head} data-tour="forecast-toolbar">
+        <div>
+          <h1 className={styles.heroTitle}>
+            <span className={fp.titleDot} aria-hidden="true" />
+            AI 사전 예측
+          </h1>
+          <span className={styles.cardSub}>
+            {windowText
+              ? `${windowText.measuredTime} 측정 기준 → ${windowText.targetTime}까지 기준의 90%에 들어설지 모델이 본 결과`
+              : "모델이 본 60분 뒤"}
+            {stale && <span className={fp.staleTag}>AI 예측 지연</span>}
+          </span>
+        </div>
+
+        {scored > 0 && (
+          <div className={fp.outcomeSummary} aria-label="60분 전 예측 채점">
+            <span className={fp.outcomeSummaryLabel}>60분 전 예측 채점</span>
+            <span className={fp.outcome} data-result="맞춤">맞춤 {outcomes.맞춤}</span>
+            <span className={fp.outcome} data-result="놓침">놓침 {outcomes.놓침}</span>
+            <span className={fp.outcome} data-result="헛경보">헛경보 {outcomes.헛경보}</span>
+          </div>
+        )}
+      </div>
+
+      <div className={fp.toolbar}>
+        <div className={styles.alertFilterBar} role="group" aria-label="AI 예측 필터">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              className={styles.alertFilterBtn}
+              aria-pressed={filter === f.key}
+              title={f.hint}
+              onClick={() => setFilter(f.key)}
+            >
+              {filter === f.key && <span className={`${styles.alertFilterActiveBg} ${fp.activeBg}`} />}
+              <span className={styles.alertFilterInner}>
+                <span className={styles.alertFilterDot} style={{ background: "var(--ai-blue, #4C9AFF)" }} aria-hidden="true" />
+                <span>{f.label}</span>
+                <span className={styles.alertFilterCount}>{counts[f.key]}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className={styles.searchInputBox}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            aria-label="AI 예측 검색"
+            placeholder="사업장명 · 지역 검색"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {notReady && rows.length === 0 ? (
+        <p className={fp.empty} role="status">
+          {forecastStatus === "loading" ? "AI 예측을 불러오는 중입니다." : "AI 예측 준비 중입니다."}
+        </p>
+      ) : visible.length === 0 ? (
+        <p className={fp.empty} role="status">
+          {query.trim()
+            ? `'${query.trim()}'에 맞는 굴뚝이 없습니다.`
+            : filter === "entry"
+              ? "지금은 60분 안 진입이 예상되는 굴뚝이 없습니다."
+              : "보여 줄 예측이 없습니다."}
+        </p>
+      ) : (
+        <div className={fp.list} role="list" aria-label="AI 사전 예측 목록">
+          <div className={fp.listHead} aria-hidden="true">
+            <span>사업장 / 굴뚝</span>
+            <span>물질 · 지금</span>
+            <span>60분 안 90% 진입 확률</span>
+            <span>60분 뒤 예상</span>
+            <span>판단 근거 1위</span>
+            <span>직전 예측</span>
+            <span />
+          </div>
+          {visible.map((row) => {
+            const fc = row.primary;
+            return (
+              <div key={row.key} className={fp.row} role="listitem" data-entry={row.entry ? "1" : undefined}>
+                <button type="button" className={fp.rowMain} onClick={(e) => onOpen(row.siteId, row.stackNo, e.currentTarget)}>
+                  <span className={fp.site}>
+                    <strong>{row.name}</strong>
+                    <small>
+                      {row.region} · 굴뚝 {row.stackNo}
+                    </small>
+                  </span>
+                  <span className={fp.now}>
+                    <span style={{ color: `var(--${fc.item})`, fontWeight: 700 }}>{ITEM_LABEL[fc.item]}</span>{" "}
+                    {formatRatioPct(fc.ratio_pct)}
+                  </span>
+                  <ProbCell row={row} />
+                  <span className={fp.pred}>
+                    {fc.pred_ratio_60m !== null ? formatRatioPct(fc.pred_ratio_60m) : <span className={fp.muted}>—</span>}
+                  </span>
+                  <TopReason fc={fc} />
+                  <OutcomeTag fc={fc} />
+                </button>
+                <span className={fp.star}>{renderStar(row.siteId, row.name)}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <p className={fp.foot}>
+        확률은 분류 모델, 60분 뒤 예상은 회귀 모델 값입니다. 회귀 예상은 참고값이며 판정에는 쓰지 않습니다. 측정 단계는 '경고' 메뉴에서 봅니다.
+      </p>
+    </div>
+  );
+}

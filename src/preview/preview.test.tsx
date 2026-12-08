@@ -143,7 +143,7 @@ describe("App 미리보기 진입", () => {
     const userBtn = await screen.findByRole("button", { name: /사용자 메뉴 \(미리보기님\)/ });
     expect(userBtn).toBeInTheDocument();
     const header = screen.getByRole("banner");
-    expect(within(header).getByRole("button", { name: "경고 목록" })).toHaveTextContent("12");
+    expect(within(header).getByRole("button", { name: "경고" })).toHaveTextContent("12");
     expect(within(header).getByRole("button", { name: "상승 추세 알림 보기" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "초과 공지" })).toBeNull();
     const list = await screen.findByRole("list", { name: "우선 확인 목록" });

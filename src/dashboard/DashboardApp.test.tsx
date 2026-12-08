@@ -110,12 +110,12 @@ describe("관제 화면 통합", () => {
     setup();
     await screen.findByRole("list", { name: "우선 확인 목록" });
     // v3에서는 검색·단계 필터가 상단 '경고 목록' 페이지에 있다.
-    await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고 목록" }));
+    await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고" }));
     const mobileList = () => screen.getByRole("list", { name: "경고 목록 카드" });
     expect(within(mobileList()).getAllByRole("listitem")).toHaveLength(2);
-    await userEvent.type(screen.getByLabelText("경고 목록 검색"), "가나다");
+    await userEvent.type(screen.getByLabelText("경고 검색"), "가나다");
     expect(within(mobileList()).getAllByRole("listitem")).toHaveLength(1);
-    await userEvent.clear(screen.getByLabelText("경고 목록 검색"));
+    await userEvent.clear(screen.getByLabelText("경고 검색"));
     const filterGroup = screen.getByRole("group", { name: "단계 필터" });
     await userEvent.click(within(filterGroup).getByRole("button", { name: /초과/ }));
     expect(within(mobileList()).getAllByRole("listitem")).toHaveLength(1);
@@ -134,6 +134,28 @@ describe("관제 화면 통합", () => {
     // 같은 사업장의 다른 굴뚝으로 바꾼다
     await userEvent.click(within(dialog).getByRole("button", { name: "굴뚝 1" }));
     expect((await within(dialog).findAllByText("10.0%")).length).toBeGreaterThan(0);
+  });
+
+  it("상세 팝업은 24시간까지만, '추세 분석에서 더 보기'로 보던 굴뚝 그대로 추세 분석이 열리고 거기서 즐겨찾기할 수 있다", async () => {
+    setup();
+    const list = await screen.findByRole("list", { name: "우선 확인 목록" });
+    await userEvent.click(within(list).getByText("라마바공장"));
+    const dialog = await screen.findByRole("dialog", { name: "라마바공장 상세 분석" });
+    // 팝업은 가볍게: 7일·30일 버튼 없음
+    expect(within(dialog).queryByRole("tab", { name: "7일" })).toBeNull();
+    expect(within(dialog).getByRole("tab", { name: "24시간", selected: true })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "굴뚝 1" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: /추세 분석에서 더 보기/ }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "라마바공장 상세 분석" })).toBeNull());
+    const trends = await screen.findByRole("region", { name: "NOx SOx 추세 분석" });
+    expect(within(trends).getByRole("heading", { name: "라마바공장 추세 분석" })).toBeInTheDocument();
+    expect(within(trends).getByRole("button", { name: "굴뚝 1", pressed: true })).toBeInTheDocument();
+    expect(within(trends).getByRole("tab", { name: "7일" })).toBeInTheDocument();
+
+    expect(useSelection.getState().favorites).not.toContain("S2");
+    await userEvent.click(within(trends).getByRole("button", { name: "라마바공장 즐겨찾기" }));
+    expect(useSelection.getState().favorites).toContain("S2");
   });
 
   it("선택한 사업장을 목록에서 다시 누르면 선택이 해제된다", async () => {
@@ -302,8 +324,8 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
 
   async function openAlertsPage() {
     await screen.findByRole("region", { name: "단계별 사업장 수" });
-    await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고 목록" }));
-    await screen.findByLabelText("경고 목록 검색");
+    await userEvent.click(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고" }));
+    await screen.findByLabelText("경고 검색");
   }
 
   function setupMap() {
@@ -324,7 +346,7 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
     expect(rows[1]).toContain("서울위험공장");
     expect(rows[2]).toContain("서울경고공장");
     expect(rows.join(" ")).not.toContain("서울정상공장");
-    expect(screen.getByRole("heading", { name: "경고 목록 (3곳)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "경고 (3곳)" })).toBeInTheDocument();
   });
 
   it("지도를 부산 쪽으로 옮기면 목록도 따라 바뀐다", async () => {
@@ -345,18 +367,18 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
     await openAlertsPage();
     const filterGroup = screen.getByRole("group", { name: "단계 필터" });
     await userEvent.click(within(filterGroup).getByRole("button", { name: /주의/ }));
-    expect(screen.getByRole("heading", { name: "경고 목록 (0곳)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "경고 (0곳)" })).toBeInTheDocument();
     expect(names()).toHaveLength(0);
   });
 
   it("검색어를 넣으면 지도 밖 사업장도 전국에서 찾고, 정상 사업장도 나온다", async () => {
     setupMap();
     await openAlertsPage();
-    await userEvent.type(screen.getByLabelText("경고 목록 검색"), "부산");
+    await userEvent.type(screen.getByLabelText("경고 검색"), "부산");
     expect(names()).toHaveLength(1);
     expect(names()[0]).toContain("부산초과공장");
-    await userEvent.clear(screen.getByLabelText("경고 목록 검색"));
-    await userEvent.type(screen.getByLabelText("경고 목록 검색"), "정상");
+    await userEvent.clear(screen.getByLabelText("경고 검색"));
+    await userEvent.type(screen.getByLabelText("경고 검색"), "정상");
     expect(names()).toHaveLength(1);
     expect(names()[0]).toContain("서울정상공장"); // 경고가 아니어도 검색된다
   });
@@ -365,9 +387,9 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
     // v3에서는 검색어를 지우면 정상·공백이 빠진 전국 경고 목록(3곳)으로 돌아온다.
     setupMap();
     await openAlertsPage();
-    await userEvent.type(screen.getByLabelText("경고 목록 검색"), "공장");
+    await userEvent.type(screen.getByLabelText("경고 검색"), "공장");
     expect(names()).toHaveLength(4); // 정상 포함 전체 검색 결과
-    await userEvent.clear(screen.getByLabelText("경고 목록 검색"));
+    await userEvent.clear(screen.getByLabelText("경고 검색"));
     expect(names()).toHaveLength(3); // 경고만
   });
 
@@ -381,14 +403,14 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
     await userEvent.click(within(filterGroup).getByRole("button", { name: /위험/ }));
     expect(names().some((n) => n.includes("부산초과공장"))).toBe(false);
     await userEvent.click(within(filterGroup).getByRole("button", { name: /전체 경고/ }));
-    await userEvent.type(screen.getByLabelText("경고 목록 검색"), "부산");
+    await userEvent.type(screen.getByLabelText("경고 검색"), "부산");
     expect(names()[0]).toContain("부산초과공장");
   });
 
   it("검색으로 찾은 사업장을 고르면 선택된다(지도는 그곳으로 이동한다)", async () => {
     setupMap();
     await openAlertsPage();
-    await userEvent.type(screen.getByLabelText("경고 목록 검색"), "부산");
+    await userEvent.type(screen.getByLabelText("경고 검색"), "부산");
     await userEvent.click(tableRows()[0]);
     expect(useSelection.getState().selectedSiteId).toBe("P1");
   });
@@ -402,7 +424,7 @@ describe("경고 목록 화면: 지도에 보이는 사업장 / 전국 검색", 
       </ThemeProvider>,
     );
     await openAlertsPage();
-    await userEvent.type(screen.getByLabelText("경고 목록 검색"), "공백시험");
+    await userEvent.type(screen.getByLabelText("경고 검색"), "공백시험");
     const row = tableRows()[0];
     expect(row).toHaveTextContent("공백");
     expect(row).toHaveTextContent("—");
@@ -644,7 +666,7 @@ describe("사용자 메뉴 → 그래프 설정", () => {
 });
 
 describe("v3 관제·경고 문구 및 예측 표시 일관성", () => {
-  it("관제 화면에 동기화 막대가 없고 측정 기준 시각 칩이 표시되며, 경고 목록에 AI 사전 예측 필터와 개선된 컬럼 헤더가 보인다", async () => {
+  it("관제 화면에 동기화 막대가 없고 측정 기준 시각 칩이 표시되며, 경고는 측정 단계만·AI 사전 예측은 따로 메뉴다", async () => {
     setup();
     await screen.findByRole("list", { name: "우선 확인 목록" });
 
@@ -654,20 +676,18 @@ describe("v3 관제·경고 문구 및 예측 표시 일관성", () => {
     expect(document.body.textContent).not.toContain("행 클릭 시");
     expect(document.body.textContent).not.toContain("자동 동기화됩니다");
 
-    // 경고 목록 탭 전환
-    await userEvent.click(
-      within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고 목록" }),
-    );
+    const mainNav = screen.getByRole("navigation", { name: "주 메뉴" });
+    // 경고 탭: 측정 단계 필터만, AI 열·AI 필터 없음(12-08)
+    await userEvent.click(within(mainNav).getByRole("button", { name: "경고" }));
     const filterGroup = await screen.findByRole("group", { name: "단계 필터" });
-    expect(within(filterGroup).getByRole("button", { name: /AI 사전 예측/ })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "60분 안 진입 가능성" })).toBeInTheDocument();
-
-    // 초과 행의 60분 안 진입 가능성 셀은 '위험 구간' 배지 없이 '—'만 표시
+    expect(within(filterGroup).queryByRole("button", { name: /AI 사전 예측/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "60분 안 진입 가능성" })).toBeNull();
     const tbody = screen.getByRole("table").querySelector("tbody")!;
-    const exceedRow = [...tbody.querySelectorAll("tr")].find((r) => r.textContent?.includes("라마바공장"))!;
-    const cells = exceedRow.querySelectorAll("td");
-    expect(cells[5]?.textContent?.trim()).toBe("—");
-    expect(cells[5]?.textContent).not.toContain("위험 구간");
+    expect(tbody.querySelector("[data-ai-warning]")).toBeNull();
+
+    // AI 사전 예측 탭은 따로 있다
+    await userEvent.click(within(mainNav).getByRole("button", { name: "AI 사전 예측" }));
+    expect(await screen.findByRole("group", { name: "AI 예측 필터" })).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("행 클릭 시");
     expect(document.body.textContent).not.toContain("자동 동기화됩니다");
   });
