@@ -1469,6 +1469,7 @@ export default function BentoDashboard({
                             imminentRiskIds={imminentRiskIds}
                             forecastBySiteId={forecastBySiteId}
                             mapMode={mapMode}
+                            onModeFallback={() => setMapMode("control")}
                             compact
                           />
                         </div>
@@ -1732,6 +1733,7 @@ export default function BentoDashboard({
                         imminentRiskIds={imminentRiskIds}
                         forecastBySiteId={forecastBySiteId}
                         mapMode={mapMode}
+                        onModeFallback={() => setMapMode("control")}
                       />
                     </div>
                   </div>

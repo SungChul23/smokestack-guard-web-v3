@@ -54,6 +54,8 @@ interface Props {
   compact?: boolean;
   /** 외부(지도 페이지·관제 페이지)에서 동기화하는 지도 표시 모드 */
   mapMode?: MapMode;
+  /** 네이버 지도를 못 써서 기본 지도로 돌아갔을 때(위 선택 버튼을 '기본'으로 맞춘다. 저장은 하지 않아 다음 방문에 다시 시도) */
+  onModeFallback?: () => void;
 }
 
 type Ring = Array<[number, number]>;
@@ -63,6 +65,8 @@ interface Region {
   path: Path2D | null;
   bounds: Bounds;
 }
+
+const FALLBACK_NOTE = "기본 지도로 보여 드립니다.";
 
 const RANK_LEVEL: Array<LevelKey> = ["ok", "caution", "warn", "risk", "exceed"];
 const cssVar = (el: Element, name: string) => getComputedStyle(el).getPropertyValue(name).trim();
@@ -317,7 +321,10 @@ export default function MapPanel({
   forecastBySiteId,
   compact = false,
   mapMode: externalMapMode,
+  onModeFallback,
 }: Props) {
+  const fallbackRef = useRef(onModeFallback);
+  fallbackRef.current = onModeFallback;
   const { theme, reducedMotion } = useTheme();
   const imminentIdsRef = useRef<ReadonlySet<string> | undefined>(imminentRiskIds);
   imminentIdsRef.current = imminentRiskIds;
@@ -1096,7 +1103,8 @@ export default function MapPanel({
     }).catch((e: unknown) => {
       if (token !== modeToken.current) return;
       setNaverBusy(false);
-      setNaverNote(e instanceof Error && e.message ? e.message : NAVER_NOTES.noMap);
+      setNaverNote(`${e instanceof Error && e.message ? e.message : NAVER_NOTES.noMap} ${FALLBACK_NOTE}`);
+      fallbackRef.current?.();
     });
   };
 
@@ -1205,6 +1213,7 @@ export default function MapPanel({
     if (naverRef.current) leaveRef.current();
     setNaverBusy(false);
     setNaverNote(NAVER_NOTES.auth);
+    fallbackRef.current?.();
   }), []);
   useEffect(() => () => { modeToken.current++; naverRef.current?.destroy(); naverRef.current = null; }, []);
 

@@ -61,6 +61,8 @@ for (const target of [window, globalThis]) {
 // 그래프를 그리는 시험은 기본값이 바뀌어도 같은 모양을 보도록 예전 모양으로 시작한다(새 기본값을 보는 시험은 reset()을 부른다)
 beforeEach(() => {
   resetChat();
+  // 지도 기본값은 네이버(12-08)지만 시험은 SDK 없이 기본 지도로 시작한다. 네이버 기본값을 보는 시험은 이 값을 지운다
+  storage.setItem("tms-map-mode", "control");
   useChartStyle.setState({ styles: { dark: { ...LEGACY_CHART_STYLE }, light: { ...LEGACY_CHART_STYLE } } });
 });
 

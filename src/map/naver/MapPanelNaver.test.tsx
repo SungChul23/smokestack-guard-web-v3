@@ -69,6 +69,7 @@ function park(lng: number, lat: number, zoom: number) {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.localStorage.setItem(MODE_KEY, "control"); // 기본값(네이버) 대신 기본 지도로 시작해 각 시험이 직접 고른다
   useSelection.setState({ ...initialSelection, mapLevels: [...MAP_SHOW_ORDER] });
   resetNaverLoader();
   Reflect.deleteProperty(window, "naver");
@@ -125,14 +126,14 @@ describe("지도 종류 선택 막대", () => {
     expect(fake.maps).toHaveLength(1);
   });
 
-  it("기본 지도로 돌아오면 네이버 지도를 없애고 저장값을 지운다", async () => {
+  it("기본 지도로 돌아오면 네이버 지도를 없애고 '기본'으로 저장한다", async () => {
     renderPanel();
     await enter("normal");
     const map = fake.maps[0];
     switchMode("control");
     expect(map.destroyed).toBe(true);
     expect(fake.liveListeners(map)).toBe(0);
-    expect(window.localStorage.getItem(MODE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(MODE_KEY)).toBe("control");
     expect(mapCanvas().className).not.toMatch(/overlay/);
   });
 
@@ -163,7 +164,7 @@ describe("실패하면 기본 지도를 계속 쓴다", () => {
     act(() => { scripts()[0].onerror?.(new Event("error")); });
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(NAVER_NOTES.script));
     expect(mapCanvas().className).not.toMatch(/overlay/);
-    expect(window.localStorage.getItem(MODE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(MODE_KEY)).toBe("control"); // 실패는 저장하지 않는다
     // 다시 시도 → 이번에는 성공
     switchMode("normal");
     expect(scripts()).toHaveLength(1);
@@ -210,6 +211,23 @@ describe("실패하면 기본 지도를 계속 쓴다", () => {
 });
 
 describe("저장·복원·정리", () => {
+  it("저장한 게 없으면 네이버 일반 지도로 시작하고, 못 읽으면 기본 지도로 돌아가 위 버튼도 맞춘다(12-08)", async () => {
+    window.localStorage.removeItem(MODE_KEY);
+    Reflect.deleteProperty(window, "naver");
+    const onModeFallback = vi.fn();
+    render(
+      <ThemeProvider>
+        <MapPanel states={[at("A", 127, 37.5)]} geo={geoSeoul} times={times} slot={47} onSlot={() => {}} onModeFallback={onModeFallback} />
+      </ThemeProvider>,
+    );
+    expect(scripts()).toHaveLength(1); // 고르지 않아도 네이버를 읽는다
+    act(() => { scripts()[0].onerror?.(new Event("error")); });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("기본 지도로 보여 드립니다"));
+    expect(onModeFallback).toHaveBeenCalledTimes(1);
+    expect(mapCanvas().className).not.toMatch(/overlay/);
+    expect(window.localStorage.getItem(MODE_KEY)).toBeNull(); // 실패는 저장하지 않아 다음 방문에 다시 시도
+  });
+
   it("저장해 둔 지도 종류로 시작한다", async () => {
     window.localStorage.setItem(MODE_KEY, "satellite");
     renderPanel();
