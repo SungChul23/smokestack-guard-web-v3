@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import AiForecastCard from "./AiForecastCard";
+import AiForecastCard, { forecastUrgency } from "./AiForecastCard";
 import type { StackForecast } from "../../forecast/types";
 
 function makeForecast(overrides: Partial<StackForecast> = {}): StackForecast {
@@ -356,3 +356,16 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
   });
 });
 
+
+describe("기본으로 여는 물질(12-08)", () => {
+  const fc = (item: "nox" | "sox", stage: StackForecast["stage"], ratio: number, rule = "measured") =>
+    ({ item, stage, ratio_pct: ratio, rule, entry_prob_60m: null, threshold: null, shap_top3: [] }) as unknown as StackForecast;
+  it("NOx 위험·SOx 정상이면 NOx (에스피환경 96.2% / 0.0%)", () => {
+    expect(forecastUrgency(fc("nox", "위험", 96.2))).toBeGreaterThan(forecastUrgency(fc("sox", "정상", 0)));
+  });
+  it("단계가 같으면 비율이 높은 쪽, AI 진입 예상은 경고보다 앞", () => {
+    expect(forecastUrgency(fc("nox", "정상", 40))).toBeGreaterThan(forecastUrgency(fc("sox", "정상", 24.3)));
+    expect(forecastUrgency(fc("sox", "정상", 60, "model_entry"))).toBeGreaterThan(forecastUrgency(fc("nox", "경고", 85)));
+    expect(forecastUrgency(fc("nox", "위험", 92))).toBeGreaterThan(forecastUrgency(fc("sox", "정상", 60, "model_entry")));
+  });
+});

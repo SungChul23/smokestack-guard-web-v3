@@ -363,6 +363,15 @@ function InlineInfoTip({ label, text }: { label: string; text: string }) {
   );
 }
 
+const STAGE_URGENCY: Record<string, number> = { 초과: 5, 위험: 4, 경고: 3, 주의: 2, 정상: 1, "판단 보류": 0 };
+
+/** 기본으로 열 물질 순위: 지금 단계(AI 진입 예상은 '경고'와 '위험' 사이) → 지금 비율. 같으면 NOx */
+export function forecastUrgency(fc: StackForecast): number {
+  const stage = STAGE_URGENCY[fc.stage] ?? 0;
+  const imminent = isImminentRiskHighlight(fc) ? 3.5 : 0;
+  return Math.max(stage, imminent) * 1000 + (fc.ratio_pct ?? 0);
+}
+
 export default function AiForecastCard({
   siteKey,
   forecastPair,
@@ -418,11 +427,9 @@ export default function AiForecastCard({
     const { nox, sox } = forecastPair;
     if (selectedItem === "nox" && nox) return nox;
     if (selectedItem === "sox" && sox) return sox;
-    if (sox && isImminentRiskHighlight(sox)) return sox;
-    if (nox && isImminentRiskHighlight(nox)) return nox;
-    if (sox && sox.shap_top3.length > 0) return sox;
-    if (nox && nox.shap_top3.length > 0) return nox;
-    return sox ?? nox;
+    // 12-08: 더 급한 물질을 먼저 연다(예전에는 SOx에 근거가 있으면 SOx 먼저라, NOx 위험 굴뚝이 SOx 정상으로 열렸다)
+    if (nox && sox) return forecastUrgency(sox) > forecastUrgency(nox) ? sox : nox;
+    return nox ?? sox;
   }, [forecastPair, selectedItem]);
 
   // 물질 탭을 바꿀 때만 패널 높이를 부드럽게 전환 (초기 열림 시 불필요한 높이 점프 방지)

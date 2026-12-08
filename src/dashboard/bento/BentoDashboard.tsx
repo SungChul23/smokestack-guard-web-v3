@@ -467,6 +467,12 @@ export default function BentoDashboard({
     const def = trendState.worstStack ?? trendState.site.stacks[0]?.code ?? "1";
     setTrendStackCode(def);
   }, [trendState?.site.id]);
+  // 사업장을 바꾼 첫 그림에서는 위 효과가 돌기 전이라 직전 굴뚝 번호가 남아 있다(새 사업장:옛 번호로 404, 12-08).
+  // 그 사업장에 없는 번호면 그 사업장 기본 굴뚝을 쓴다.
+  const trendStackEff =
+    trendState && trendState.site.stacks.some((st) => st.code === trendStackCode)
+      ? trendStackCode
+      : (trendState?.worstStack ?? trendState?.site.stacks[0]?.code ?? "1");
 
   // 추세 분석 페이지에서 방향키(↑↓ / Home / End)로 사업장 이동
   useEffect(() => {
@@ -704,12 +710,12 @@ export default function BentoDashboard({
   );
 
   const trendForecastPair = useMemo(
-    () => (trendState ? findStackForecastPair(forecasts, trendState.site.id, trendStackCode || null) : { nox: null, sox: null }),
-    [forecasts, trendState, trendStackCode],
+    () => (trendState ? findStackForecastPair(forecasts, trendState.site.id, trendStackEff) : { nox: null, sox: null }),
+    [forecasts, trendState, trendStackEff],
   );
 
   // 추세 분석 탭에서 보는 굴뚝도 운영 환경에서는 전체 이력(/api/series?stack=...)을 요청할 수 있게 알린다
-  const activeTrendStackCode = trendStackCode || trendState?.site.stacks[0]?.code || null;
+  const activeTrendStackCode = trendState ? trendStackEff : null;
   useEffect(() => {
     if (!onTrendStackKeyChange) return;
     if (nav === "trends" && trendState && activeTrendStackCode) {
@@ -2066,13 +2072,13 @@ export default function BentoDashboard({
                           </span>
                         </div>
                         {/* 앞 6개만 보이던 것을 번호 묶음으로(12-07: 7번째부터는 고를 수 없었다) */}
-                        <StackChips stacks={trendState.site.stacks} active={trendStackCode} onSelect={setTrendStackCode} />
+                        <StackChips stacks={trendState.site.stacks} active={trendStackEff} onSelect={setTrendStackCode} />
                       </div>
 
                       <PollutantTrendChart
-                        key={`trend-${trendState.site.id}-${trendStackCode || trendState.site.stacks[0]?.code || "1"}`}
+                        key={`trend-${trendState.site.id}-${trendStackEff}`}
                         site={trendState.site}
-                        stackCode={trendStackCode || trendState.site.stacks[0]?.code || "1"}
+                        stackCode={trendStackEff}
                         day={activeChartDay ?? ready.day}
                         periods={HISTORY_PERIODS}
                         slot={activeChartSlot}
@@ -2085,7 +2091,7 @@ export default function BentoDashboard({
 
                       {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 근거 카드 */}
                       <AiForecastCard
-                        siteKey={`trend-${trendState.site.id}:${trendStackCode || trendState.site.stacks[0]?.code || "1"}`}
+                        siteKey={`trend-${trendState.site.id}:${trendStackEff}`}
                         forecastPair={trendForecastPair}
                         forecastStatus={forecastStatus}
                         forecastAsOf={forecastAsOf}
@@ -2108,7 +2114,7 @@ export default function BentoDashboard({
                             {Array.from({ length: 8 }, (_, idx) => slot - idx)
                               .filter((i) => i >= 0)
                               .map((i) => {
-                                const code = trendStackCode || trendState.site.stacks[0]?.code || "1";
+                                const code = trendStackEff;
                                 const s = ready.day.stacks[`${trendState.site.id}:${code}`];
                                 const n = s ? ratioOf(s.nox[i] ?? null, s.noxLimit) : null;
                                 const x = s ? ratioOf(s.sox[i] ?? null, s.soxLimit) : null;
