@@ -491,13 +491,15 @@ export default function LiveMonitor() {
         </div>
       </header>
 
-      {/* ── 본문: 왼쪽(16:9 영상 + 최근 5분 그래프) + 오른쪽(경보 목록 20건) ── */}
+      {/* ── 본문(12-08): 가운데 큰 16:9 영상 → 아래 왼쪽 최근 5분 그래프 + 오른쪽 경보 목록 ── */}
+      <div className={styles.videoHero}>
+        <div className={styles.videoStage} data-state={displayState}>
+          {renderVideoSlot()}
+        </div>
+      </div>
+
       <div className={styles.monitorGrid}>
         <div className={styles.mediaCol}>
-          <div className={styles.videoStage} data-state={displayState}>
-            {renderVideoSlot()}
-          </div>
-
           <LiveAreaChart points={series} />
         </div>
 

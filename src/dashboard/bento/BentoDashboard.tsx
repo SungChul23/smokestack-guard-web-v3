@@ -30,7 +30,6 @@ import type { ForecastStatus, ForecastSummary, StackForecast } from "../../forec
 import { ALERT_LEVELS, labelOf, type LevelKey } from "../../logic/status";
 import MapPanel from "../../map/MapPanel";
 import { MAP_MODES, readMapMode, writeMapMode, type MapMode } from "../../map/naver/mode";
-import SmokeWallView from "../../smoke/SmokeWallView";
 import LiveMonitor from "../../smokeLive/LiveMonitor";
 import { useSelection } from "../../state/selection";
 import { useTheme } from "../../theme/theme";
@@ -2124,21 +2123,10 @@ export default function BentoDashboard({
                   </div>
                 )}
 
-                {/* ═══════ 5. CCTV (실시간 라이브 + 녹화 시연) 페이지 ═══════ */}
+                {/* ═══════ 5. CCTV (실시간 라이브만, 12-08 녹화 시연 뺌) 페이지 ═══════ */}
                 {nav === "cctv" && (
                   <div className={`${styles.bentoCard} ${styles.cctvTabWrap}`} data-tour="cctv-view">
                     <LiveMonitor />
-                    <section className={styles.cctvRecordedSection} aria-label="녹화 시연">
-                      <div className={styles.cctvRecordedHeader}>
-                        <h2 className={styles.cctvRecordedTitle}>녹화 시연</h2>
-                        <span className={styles.cctvRecordedSub}>
-                          샘플 카메라 3대(CAM 01~03) · 클릭 시 상세 타임라인 분석
-                        </span>
-                      </div>
-                      <div className={styles.cctvRecordedBody}>
-                        <SmokeWallView />
-                      </div>
-                    </section>
                   </div>
                 )}
               </motion.div>

@@ -4312,7 +4312,7 @@
   font-weight: 700;
 }
 
-/* ── CCTV 탭: 상단 실시간 라이브 + 하단 녹화 시연(CAM 01~03) ── */
+/* ── CCTV 탭: 실시간 라이브(12-08 녹화 시연 뺌) ── */
 .cctvTabWrap {
   flex: 1 1 auto;
   padding: 0;
@@ -4322,56 +4322,6 @@
   flex-direction: column;
   min-height: 540px;
 }
-
-.cctvRecordedSection {
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-}
-
-.cctvRecordedHeader {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  padding: 16px 24px 4px;
-}
-
-.cctvRecordedTitle {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text);
-  letter-spacing: -0.015em;
-}
-
-.cctvRecordedSub {
-  font-size: 13.5px;
-  color: var(--text-2);
-}
-
-.cctvRecordedBody {
-  display: flex;
-  flex-direction: column;
-  min-height: 700px;
-}
-
-@media (max-width: 1439px) {
-  .cctvRecordedBody {
-    min-height: auto;
-  }
-}
-
-@media (max-width: 760px) {
-  .cctvRecordedHeader {
-    padding: 12px 12px 2px;
-  }
-  .cctvRecordedTitle {
-    font-size: 16.5px;
-  }
-}
-
 
 .detailDrawerCardErr {
   margin: 0;

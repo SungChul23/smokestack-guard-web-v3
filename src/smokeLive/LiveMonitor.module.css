@@ -203,12 +203,20 @@
   min-width: 0;
 }
 
+/* 가운데 큰 영상(12-08): 화면 높이에 맞춰 16:9를 유지하며 가로 가운데 */
+.videoHero {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
 /* 16:9 영상 자리 */
 .videoStage {
   position: relative;
-  width: 100%;
+  width: min(100%, 1280px, calc((100vh - 230px) * 16 / 9));
+  min-width: min(100%, 560px);
   aspect-ratio: 16 / 9;
-  max-height: 440px;
+  max-height: none;
   border-radius: var(--r-panel);
   overflow: hidden;
   border: 1px solid var(--border-strong);
@@ -482,8 +490,8 @@
 
 .eventsList {
   flex: 1 1 0;
-  min-height: 260px;
-  max-height: 580px;
+  min-height: 200px;
+  max-height: 340px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -709,7 +717,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .videoStage {
-    max-height: none;
+    width: 100%;
   }
   .eventsList {
     flex: 0 1 auto;
