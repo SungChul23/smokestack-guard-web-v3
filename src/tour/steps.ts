@@ -1,7 +1,7 @@
 // 코치마크 튜토리얼 단계 정의.
 // 새 단계를 추가하거나 문구를 다듬을 때는 이 파일만 수정하면 된다.
 
-export type TourNavKey = "overview" | "map" | "alerts" | "trends" | "cctv";
+export type TourNavKey = "overview" | "map" | "alerts" | "forecast" | "trends" | "cctv";
 
 export type TourPlacement = "auto" | "bottom" | "top" | "left" | "right" | "center";
 
@@ -32,7 +32,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     capabilities: [
       "전국 굴뚝 실시간 위험·초과 현황과 우선 대응 대상 확인",
       "AI 60분 뒤 위험 구간 진입 예측과 판단 근거 TOP 3 보기",
-      "지도·경고 목록·추세 분석·AI 에이전트를 한 화면에서 활용",
+      "지도·경고·AI 사전 예측·추세 분석·AI 에이전트를 한 화면에서 활용",
     ],
     placement: "center",
   },
@@ -40,11 +40,11 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "main-nav",
     nav: "overview",
     selectors: ['[data-tour="main-nav"]'],
-    title: "주 메뉴 (관제 · 지도 · 경고 목록 · 추세 분석 · CCTV)",
+    title: "주 메뉴 (관제 · 지도 · 경고 · AI 사전 예측 · 추세 분석 · CCTV)",
     description:
-      "원하는 업무 화면으로 바로 이동하는 5개 메뉴예요. 현재 보고 있는 메뉴가 강조 표시되고, 경고 목록 옆 배지로 주의 이상 사업장 수를 바로 확인할 수 있어요.",
+      "원하는 업무 화면으로 바로 이동하는 6개 메뉴예요. '경고'는 지금 측정값, 'AI 사전 예측'은 60분 뒤 모델 예측이라 둘을 따로 나눴어요. 경고 옆 배지로 주의 이상 사업장 수를 바로 확인할 수 있어요.",
     capabilities: [
-      "관제·지도·경고 목록·추세 분석·CCTV 즉시 전환",
+      "관제·지도·경고·AI 사전 예측·추세 분석·CCTV 즉시 전환",
       "모바일에서는 하단 탭바로 같은 메뉴 탐색",
       "경고 건수 배지로 이상 사업장 규모 한눈에 파악",
     ],
@@ -74,7 +74,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     capabilities: [
       "초과·위험 순으로 우선 확인 대상 5곳 즉시 파악",
       "별표 버튼으로 관심 사업장을 즐겨찾기에 등록",
-      "하단 버튼으로 전체 경고 목록 바로 이동",
+      "하단 버튼으로 경고 메뉴 바로 이동",
     ],
     placement: "left",
   },
@@ -88,7 +88,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     capabilities: [
       "60분 안 위험 구간(90%) 진입 가능성이 높은 굴뚝 수 한눈에 파악",
       "높음·보통·낮음 진입 가능성 등급별 분포 확인",
-      "클릭 시 AI 사전 예측 굴뚝만 모아 경고 목록 열기",
+      "클릭 시 AI 사전 예측 메뉴로 이동",
     ],
     placement: "left",
   },
@@ -112,11 +112,11 @@ export const TOUR_STEPS: readonly TourStep[] = [
     selectors: ['[data-tour="overview-site-select"]', '[data-tour="overview-top5"]'],
     title: "사업장 선택과 상세 분석",
     description:
-      "즐겨찾기한 굴뚝이나 목록에서 사업장을 선택하면 상세 분석 창이 열려요. 측정값 추이, 60분 뒤 AI 예측, 판단 근거 TOP 3까지 한곳에서 볼 수 있어요.",
+      "즐겨찾기한 굴뚝이나 목록에서 사업장을 선택하면 상세 창이 가볍게 열려요. 지금 단계와 최근 24시간 추이, 60분 뒤 AI 예측을 보고, 더 길게 보려면 '추세 분석에서 더 보기'를 누르세요.",
     capabilities: [
-      "사업장 클릭으로 굴뚝별 NOx·SOx 측정값 추이 확인",
-      "60분 뒤 위험 구간 진입 확률과 예상 비율 보기",
-      "판단 근거 TOP 3로 위험도가 올라간 주요 원인 파악",
+      "사업장 클릭으로 굴뚝별 NOx·SOx 최근 24시간 추이 확인",
+      "60분 뒤 위험 구간 진입 확률과 판단 근거 TOP 3 보기",
+      "'추세 분석에서 더 보기'로 7일·30일 추이로 이어 보기",
     ],
     placement: "top",
   },
@@ -138,13 +138,27 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "alerts-view",
     nav: "alerts",
     selectors: ['[data-tour="alerts-toolbar"]', '[data-tour="alerts-view"]'],
-    title: "경고 목록",
+    title: "경고 — 측정이 말하는 지금",
     description:
-      "주의(≥70%) 이상이거나 AI 사전 예측에 해당하는 사업장을 표로 모아 보여줘요. 단계 필터와 검색창으로 원하는 사업장을 빠르게 찾을 수 있어요.",
+      "지금 측정값이 허용기준의 70% 이상인 사업장만 모아요. 단계는 측정값으로만 정하고, AI 예측이 함께 있는 곳은 이름 옆에 작은 파란 AI 표시만 붙어요.",
     capabilities: [
-      "초과·위험·경고·주의·AI 사전 예측 단계별 필터링",
+      "초과·위험·경고·주의 단계별 필터링",
       "사업장명·지역·코드로 목록 즉시 검색",
-      "행 클릭으로 굴뚝 상세 분석 패널 바로 열기",
+      "행 클릭으로 굴뚝 상세 창 바로 열기",
+    ],
+    placement: "bottom",
+  },
+  {
+    id: "forecast-view",
+    nav: "forecast",
+    selectors: ['[data-tour="forecast-toolbar"]', '[data-tour="forecast-view"]'],
+    title: "AI 사전 예측 — 모델이 본 60분 뒤",
+    description:
+      "아직 기준의 90%가 아니지만 60분 안에 들어설 것으로 모델이 본 굴뚝을 확률 순으로 모아요. 판단 근거 1위와 60분 전 예측이 맞았는지도 함께 보여 줘요.",
+    capabilities: [
+      "진입 예상 · 가능성 높음·보통 · 예측 전체로 거르기",
+      "60분 안 90% 진입 확률과 60분 뒤 예상 비율 보기",
+      "60분 전 예측 채점(맞춤·놓침·헛경보) 확인",
     ],
     placement: "bottom",
   },
@@ -154,11 +168,11 @@ export const TOUR_STEPS: readonly TourStep[] = [
     selectors: ['[data-tour="trends-picker"]', '[data-tour="trends-view"]'],
     title: "추세 분석",
     description:
-      "왼쪽에서 사업장을 고르면 30분 주기 NOx·SOx 실측 추이와 60분 뒤 AI 예측, 최근 측정값 표를 나란히 비교할 수 있어요. 상단 종 아이콘에서는 상승 추세 알림도 모아 볼 수 있어요.",
+      "전국 모든 사업장을 가나다순으로 골라 굴뚝 하나를 길게 봐요. 6시간부터 30일까지 NOx·SOx 추이와 시각별 측정값 전체를 볼 수 있고, 별표로 즐겨찾기에도 넣을 수 있어요.",
     capabilities: [
-      "방향키(↑↓)로 사업장을 빠르게 넘기며 추세 비교",
-      "굴뚝별 NOx·SOx 실측 그래프와 AI 예측 함께 확인",
-      "상단 종 모양 알림 아이콘에서 상승 추세 알림 확인",
+      "방향키(↑↓)와 검색으로 전체 사업장 빠르게 넘기기",
+      "6시간·12시간·24시간·7일·30일 NOx·SOx 추이 비교",
+      "시각별 측정값 표와 별표 즐겨찾기",
     ],
     placement: "right",
   },
