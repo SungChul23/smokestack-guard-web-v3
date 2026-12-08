@@ -58,3 +58,13 @@ export interface ForecastSummary {
   /** 위 조건에 해당하는 사업장 ID 목록 */
   imminentSiteIds: string[];
 }
+
+export interface ForecastBundle {
+  as_of: string | null;
+  generated_at: string | null;
+  rules_version: string;
+  forecasts: StackForecast[];
+}
+
+export type ForecastStatus = "preview" | "loading" | "ready" | "empty" | "error";
+

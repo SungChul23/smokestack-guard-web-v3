@@ -283,3 +283,55 @@ export function primaryForecastForSite(
 
   return [...pool].sort((a, b) => scoreOf(b) - scoreOf(a))[0] ?? null;
 }
+
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const FORECAST_STALE_MS = 90 * 60 * 1000;
+
+/**
+ * KST 기준 ISO 문자열(오프셋 없음, 예: "2026-12-08T16:30:00")을 UTC epoch ms로 변환한다.
+ * 타임존 오프셋(Z 또는 ±HH:MM)이 이미 붙어 있으면 그대로 Date.parse한다.
+ */
+export function parseKstIsoMs(iso: string | null | undefined): number | null {
+  if (!iso || typeof iso !== "string") return null;
+  const trimmed = iso.trim();
+  if (!trimmed) return null;
+
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const parsed = Date.parse(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  const m = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/,
+  );
+  if (!m) return null;
+
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = m[6] ? Number(m[6]) : 0;
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second) - KST_OFFSET_MS;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** 기준 시각(as_of)이 현재 시각보다 90분 초과로 오래됐는지 판별한다. */
+export function isForecastStale(asOf: string | null, nowMs: number = Date.now()): boolean {
+  if (!asOf || !Number.isFinite(nowMs)) return false;
+  const asOfMs = parseKstIsoMs(asOf);
+  if (asOfMs === null) return false;
+  return nowMs - asOfMs > FORECAST_STALE_MS;
+}
+
+/** ISO 문자열에서 "HH:MM" 추출 (예: "2026-12-08T16:30:00" → "16:30") */
+export function formatForecastClock(iso: string | null | undefined): string | null {
+  if (!iso || typeof iso !== "string") return null;
+  const m = iso.match(/[T ](\d{2}):(\d{2})/);
+  return m ? `${m[1]}:${m[2]}` : null;
+}
+

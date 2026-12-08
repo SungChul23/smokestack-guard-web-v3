@@ -6,6 +6,7 @@ import {
   findStackForecastPair,
   formatDeltaPp,
   formatFeatureValue,
+  formatForecastClock,
   formatForecastWindow,
   formatLastOutcomeText,
   formatProbPct,
@@ -14,8 +15,10 @@ import {
   holdReasonLabel,
   isAiWarning,
   isAlreadyInRisk,
+  isForecastStale,
   isImminentRiskHighlight,
   isRiskPredicted,
+  parseKstIsoMs,
   predDelta,
   primaryForecastForSite,
   riskGradeOf,
@@ -187,5 +190,20 @@ describe("forecastLogic", () => {
 
     const primary = primaryForecastForSite(SAMPLE_FORECASTS, "PV-17", "1");
     expect(primary?.item).toBe("sox");
+  });
+
+  it("checks staleness strictly at 90 minutes (89m false, 90m false, 91m true, null false)", () => {
+    const asOf = "2026-12-08T16:30:00";
+    const asOfMs = parseKstIsoMs(asOf);
+    expect(asOfMs).toBe(Date.UTC(2026, 11, 8, 7, 30, 0));
+
+    expect(isForecastStale(asOf, (asOfMs as number) + 89 * 60 * 1000)).toBe(false);
+    expect(isForecastStale(asOf, (asOfMs as number) + 90 * 60 * 1000)).toBe(false);
+    expect(isForecastStale(asOf, (asOfMs as number) + 91 * 60 * 1000)).toBe(true);
+    expect(isForecastStale(null, (asOfMs as number) + 120 * 60 * 1000)).toBe(false);
+    expect(isForecastStale("not-a-date", (asOfMs as number) + 120 * 60 * 1000)).toBe(false);
+
+    expect(formatForecastClock(asOf)).toBe("16:30");
+    expect(formatForecastClock(null)).toBeNull();
   });
 });

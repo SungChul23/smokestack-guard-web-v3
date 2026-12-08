@@ -18,12 +18,14 @@ import {
 import {
   aiWarningDescription,
   findStackForecastPair,
+  formatForecastClock,
   isAiWarning,
   isAlreadyInRisk,
+  isForecastStale,
   primaryForecastForSite,
   riskGradeOf,
 } from "../../forecast/forecastLogic";
-import type { ForecastSummary, StackForecast } from "../../forecast/types";
+import type { ForecastStatus, ForecastSummary, StackForecast } from "../../forecast/types";
 import { ALERT_LEVELS, labelOf, type LevelKey } from "../../logic/status";
 import MapPanel from "../../map/MapPanel";
 import { MAP_MODES, readMapMode, writeMapMode, type MapMode } from "../../map/naver/mode";
@@ -217,6 +219,8 @@ export interface BentoDashboardProps {
   risingNotices: Notice[];
   forecasts: StackForecast[];
   forecastSummary: ForecastSummary | null;
+  forecastStatus?: ForecastStatus;
+  forecastAsOf?: string | null;
   imminentRiskIds: ReadonlySet<string>;
   forecastBySiteId: ReadonlyMap<string, StackForecast>;
   onOpenNoticesPage: () => void;
@@ -245,6 +249,8 @@ export default function BentoDashboard({
   risingNotices,
   forecasts,
   forecastSummary,
+  forecastStatus,
+  forecastAsOf,
   imminentRiskIds,
   forecastBySiteId,
   onOpenNoticesPage,
@@ -259,6 +265,18 @@ export default function BentoDashboard({
   const { preference, setPreference, effectsEnabled, setEffectsEnabled } = useTheme();
 
   const [nav, setNav] = useState<BentoNavKey>("overview");
+  const [forecastNowMs, setForecastNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setForecastNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const overviewForecastAsOf = forecastAsOf ?? forecasts[0]?.measured_at ?? null;
+  const overviewForecastClock = formatForecastClock(overviewForecastAsOf);
+  const overviewForecastStale =
+    forecastStatus !== "preview" &&
+    forecastAsOf !== undefined &&
+    isForecastStale(overviewForecastAsOf, forecastNowMs);
+
   const [heroSiteId, setHeroSiteId] = useState<string | null>(null);
   const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
   const [heroSlideDir, setHeroSlideDir] = useState<1 | -1>(1);
@@ -1501,6 +1519,9 @@ export default function BentoDashboard({
                           <div>
                             <h2 className={styles.cardTitle}>60분 진입 예상</h2>
                             <span className={styles.cardSub}>위험(90%) 도달 예측</span>
+                            {forecasts.length > 0 && !overviewForecastStale && overviewForecastClock && (
+                              <div className={styles.aiBasisClock}>기준 {overviewForecastClock}</div>
+                            )}
                           </div>
                           <button
                             type="button"
@@ -1515,17 +1536,39 @@ export default function BentoDashboard({
                           </button>
                         </div>
 
-                        <ImminentRiskGauge
-                          imminentCount={forecastSummary?.imminentRiskCount ?? 0}
-                          totalApplied={forecastSummary?.appliedCount ?? 0}
-                          highCount={gradeCounts.high}
-                          midCount={gradeCounts.mid}
-                          lowCount={gradeCounts.low}
-                          onClickFilter={() => {
-                            setAlertLevelFilter("imminent");
-                            setNav("alerts");
-                          }}
-                        />
+                        {forecasts.length === 0 && forecastStatus === "loading" ? (
+                          <div className={styles.aiEmptyCardBody} role="status">
+                            <strong className={styles.aiEmptyTitle}>불러오는 중…</strong>
+                            <p className={styles.aiEmptySub}>최신 AI 예측 결과를 불러오고 있습니다.</p>
+                          </div>
+                        ) : forecasts.length === 0 && (forecastStatus === "empty" || forecastStatus === "error") ? (
+                          <div className={styles.aiEmptyCardBody} role="status">
+                            <strong className={styles.aiEmptyTitle}>AI 예측 준비 중</strong>
+                            <p className={styles.aiEmptySub}>
+                              예측 결과를 아직 받지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다.
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {overviewForecastStale && overviewForecastClock && (
+                              <div className={styles.aiStaleBanner} role="status">
+                                <span aria-hidden="true">⚠</span>
+                                <span>AI 예측 지연 · 기준 {overviewForecastClock}</span>
+                              </div>
+                            )}
+                            <ImminentRiskGauge
+                              imminentCount={forecastSummary?.imminentRiskCount ?? 0}
+                              totalApplied={forecastSummary?.appliedCount ?? 0}
+                              highCount={gradeCounts.high}
+                              midCount={gradeCounts.mid}
+                              lowCount={gradeCounts.low}
+                              onClickFilter={() => {
+                                setAlertLevelFilter("imminent");
+                                setNav("alerts");
+                              }}
+                            />
+                          </>
+                        )}
                       </motion.section>
 
                       {/* 3-4. AI 브리핑 (Industry Insights 대응) */}
@@ -1995,6 +2038,8 @@ export default function BentoDashboard({
                       <AiForecastCard
                         siteKey={`trend-${trendState.site.id}:${trendStackCode || trendState.site.stacks[0]?.code || "1"}`}
                         forecastPair={trendForecastPair}
+                        forecastStatus={forecastStatus}
+                        forecastAsOf={forecastAsOf}
                         showEmptyState
                       />
 
@@ -2193,6 +2238,8 @@ export default function BentoDashboard({
                   <AiForecastCard
                     siteKey={`detail-${selectedSite.id}:${activeDetailStackCode}`}
                     forecastPair={detailForecastPair}
+                    forecastStatus={forecastStatus}
+                    forecastAsOf={forecastAsOf}
                   />
                 </div>
             </aside>

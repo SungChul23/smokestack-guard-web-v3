@@ -9,40 +9,102 @@ import { formatFactorValue, getFeatureLabel } from "./featureLabels";
 import {
   aiWarningDescription,
   formatDeltaPp,
+  formatForecastClock,
   formatForecastWindow,
-  formatLastOutcomeText,
   formatProbPct,
   formatRatioPct,
   holdReasonDetail,
   holdReasonLabel,
   isAiWarning,
   isAlreadyInRisk,
+  isForecastStale,
   isImminentRiskHighlight,
   predDelta,
   riskGradeOf,
 } from "./forecastLogic";
-import type { ForecastItem, ForecastSummary, RiskGrade, StackForecast } from "./types";
+import type {
+  ForecastItem,
+  ForecastStatus,
+  ForecastSummary,
+  RiskGrade,
+  StackForecast,
+} from "./types";
 import styles from "./ForecastPanelSection.module.css";
 
 interface SummaryProps {
   summary: ForecastSummary | null;
   riskFilterOn: boolean;
   onToggleRiskFilter: () => void;
+  status?: ForecastStatus;
+  asOf?: string | null;
+  nowMs?: number;
 }
 
-export function ForecastSummaryStrip({ summary, riskFilterOn, onToggleRiskFilter }: SummaryProps) {
-  if (!summary) return null;
+export function ForecastSummaryStrip({
+  summary,
+  riskFilterOn,
+  onToggleRiskFilter,
+  status,
+  asOf,
+  nowMs,
+}: SummaryProps) {
+  const [tickNow, setTickNow] = useState<number>(() => nowMs ?? Date.now());
+  useEffect(() => {
+    if (nowMs !== undefined) {
+      setTickNow(nowMs);
+      return;
+    }
+    const id = window.setInterval(() => setTickNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [nowMs]);
+
+  if (!summary) {
+    if (status === "loading") {
+      return (
+        <div className={styles.summaryBar} role="status" aria-label="1시간 AI 예측 요약">
+          <div className={styles.summaryLeft}>
+            <span className={styles.summaryDot} aria-hidden="true" />
+            <span>불러오는 중…</span>
+          </div>
+        </div>
+      );
+    }
+    if (status === "empty" || status === "error") {
+      return (
+        <div className={styles.summaryBar} role="status" aria-label="1시간 AI 예측 요약">
+          <div className={styles.summaryLeft}>
+            <span className={styles.summaryDot} aria-hidden="true" />
+            <strong className={styles.summaryStrong}>AI 예측 준비 중</strong>
+            <span className={styles.summarySep} aria-hidden="true">·</span>
+            <span>예측 결과를 아직 받지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다.</span>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const effectiveAsOf = asOf ?? summary.measuredAt;
+  const basisClock = formatForecastClock(effectiveAsOf);
+  const canBeStale =
+    status === "preview" ? nowMs !== undefined : asOf !== undefined || nowMs !== undefined;
+  const stale = canBeStale && isForecastStale(effectiveAsOf, nowMs ?? tickNow);
 
   return (
     <div className={styles.summaryBar} role="region" aria-label="1시간 AI 예측 요약">
       <div className={styles.summaryLeft}>
         <span className={styles.summaryDot} aria-hidden="true" />
+        {stale && basisClock && (
+          <span className={styles.staleBadge} role="status">
+            ⚠ AI 예측 지연 · 기준 {basisClock}
+          </span>
+        )}
         <span>
           AI 예측 적용 <strong className={styles.summaryStrong}>{summary.appliedCount}곳</strong>
         </span>
         <span className={styles.summarySep} aria-hidden="true">·</span>
         <span>
-          준비 중 <strong className={styles.summaryStrong}>{summary.pendingCount}</strong>
+          예측 없음 <strong className={styles.summaryStrong}>{summary.pendingCount}</strong>
         </span>
         <span className={styles.summarySep} aria-hidden="true">·</span>
         <span>
@@ -50,6 +112,7 @@ export function ForecastSummaryStrip({ summary, riskFilterOn, onToggleRiskFilter
         </span>
         <span className={styles.summarySep} aria-hidden="true">·</span>
         <span className={styles.summaryTime}>
+          {!stale && basisClock ? `기준 ${basisClock} · ` : ""}
           {summary.measuredTime} 측정 → {summary.targetTime} 예상
         </span>
       </div>
@@ -137,12 +200,12 @@ export function ForecastBasicStrip({ primary, pair, onExpand }: BasicStripProps)
             </span>
           </>
         ) : (
-          <span className={styles.pendingText}>{itemName} 예측 준비 중</span>
+          <span className={styles.pendingText}>{itemName} 예측 없음</span>
         )}
 
         {pendingOther && !grade && (
           <span className={styles.probSub}>
-            · {pendingOther === "nox" ? "NOx" : "SOx"} 준비 중
+            · {pendingOther === "nox" ? "NOx" : "SOx"} 예측 없음
           </span>
         )}
       </div>
@@ -264,28 +327,79 @@ interface ExpandedProps {
   siteKey: string;
   /** 상위 추세 그래프(TrendChart)에 예상점이 통합돼 있을 때 중복 미니 그래프를 숨긴다 */
   hideChart?: boolean;
+  status?: ForecastStatus;
+  asOf?: string | null;
+  nowMs?: number;
 }
 
-export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = false }: ExpandedProps) {
+export function ForecastExpandedAnalysis({
+  pair,
+  primary,
+  siteKey,
+  hideChart = false,
+  status,
+  asOf,
+  nowMs,
+}: ExpandedProps) {
   const defaultItem: ForecastItem = primary?.item ?? (pair.sox ? "sox" : "nox");
   const [selectedItem, setSelectedItem] = useState<ForecastItem>(defaultItem);
+  const [tickNow, setTickNow] = useState<number>(() => nowMs ?? Date.now());
+  const [predTipOpen, setPredTipOpen] = useState(false);
+  const [partialTipOpen, setPartialTipOpen] = useState(false);
+
+  useEffect(() => {
+    if (nowMs !== undefined) {
+      setTickNow(nowMs);
+      return;
+    }
+    const id = window.setInterval(() => setTickNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [nowMs]);
 
   // 사업장/굴뚝이 바뀌면 대표 예측 항목으로 맞춤
   useEffect(() => {
     setSelectedItem(primary?.item ?? (pair.sox ? "sox" : "nox"));
+    setPredTipOpen(false);
+    setPartialTipOpen(false);
   }, [siteKey, primary?.item, pair.sox]);
 
   const active = pair[selectedItem] ?? primary;
   if (!active) {
+    if (status === "loading") {
+      return (
+        <div className={styles.spotlightCard} data-tone="pending" role="status">
+          <div className={styles.noticeBanner} data-tone="hold">
+            <strong>불러오는 중…</strong>
+            <span>최신 AI 예측 결과를 불러오고 있습니다.</span>
+          </div>
+        </div>
+      );
+    }
+    if (status === "empty" || status === "error") {
+      return (
+        <div className={styles.spotlightCard} data-tone="pending" role="status">
+          <div className={styles.noticeBanner} data-tone="hold">
+            <strong>AI 예측 준비 중</strong>
+            <span>예측 결과를 아직 받지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다.</span>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className={styles.spotlightCard} data-tone="pending">
         <div className={styles.noticeBanner} data-tone="hold">
-          <strong>이 굴뚝의 1시간 예측 데이터가 아직 연결되지 않았습니다.</strong>
+          <strong>이 굴뚝의 AI 예측 없음</strong>
           <span>예측 대상 굴뚝이 준비되면 자동으로 채워집니다.</span>
         </div>
       </div>
     );
   }
+
+  const effectiveAsOf = asOf ?? active.measured_at;
+  const basisClock = formatForecastClock(effectiveAsOf);
+  const canBeStale =
+    status === "preview" ? nowMs !== undefined : asOf !== undefined || nowMs !== undefined;
+  const stale = canBeStale && isForecastStale(effectiveAsOf, nowMs ?? tickNow);
 
   const win = formatForecastWindow(active.measured_at);
   const already = isAlreadyInRisk(active);
@@ -321,7 +435,7 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
           ? `상승 주의 · 위험 구간 근접 가능`
           : grade === "낮음"
             ? `1시간 내 위험 진입 가능성 낮음`
-            : `${activeItemLabel} 예측 준비 중`;
+            : `${activeItemLabel} 예측 없음`;
 
   const verdictSub = already
     ? `${win.measuredLabel} 기준 이미 90% 이상이라 진입 확률 대신 실시간 추세를 집중 관제합니다.`
@@ -332,11 +446,6 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
         : grade && active.entry_prob_60m !== null && active.threshold !== null
           ? `${win.targetTime}까지 ${activeItemLabel} 기준 90% 도달 가능성을 예측했습니다.`
           : `해당 항목의 1시간 예측이 연결되면 확률과 주요 요인이 자동으로 표시됩니다.`;
-
-  // 지난 예측 채점 문구에서 중복되는 뒤쪽 ", 맞춤" 등 제거
-  const outcomeCleanText = active.last_outcome
-    ? formatLastOutcomeText(active.last_outcome).replace(/,\s*(맞춤|헛경보|놓침)$/, "")
-    : null;
 
   return (
     <section
@@ -354,6 +463,7 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
             AI 1시간 예측
           </span>
           <span className={styles.windowBadge}>
+            {!stale && basisClock ? `기준 ${basisClock} · ` : ""}
             {win.measuredTime} → {win.targetTime}
           </span>
         </div>
@@ -384,13 +494,20 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
                 </span>
                 {rowHi && <span className={styles.switchWarn} aria-label="위험 진입 예상">⚠</span>}
                 {!rowHi && row && !rowGrade && !isAlreadyInRisk(row) && row.stage !== "판단 보류" && (
-                  <span className={styles.switchPending}>준비 중</span>
+                  <span className={styles.switchPending}>예측 없음</span>
                 )}
               </button>
             );
           })}
         </div>
       </div>
+
+      {stale && basisClock && (
+        <div className={styles.staleBanner} role="status">
+          <span aria-hidden="true">⚠</span>
+          <span>AI 예측 지연 · 기준 {basisClock}</span>
+        </div>
+      )}
 
       {/* ── 핵심 임팩트 히어로 영역: 좌측 판정 + 변화폭, 우측 반원 아크 게이지 ── */}
       <div className={styles.heroBox} data-has-gauge={!already && !isHold && grade ? "true" : undefined}>
@@ -408,7 +525,28 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
             >
               {aiWarn ? "경고 · AI 예측" : `현재 ${active.stage}`}
             </span>
+            {!already && !isHold && grade && active.history_cohort === "partial" && (
+              <span className={styles.partialChip}>
+                <span>짧은 이력 모델</span>
+                <button
+                  type="button"
+                  className={styles.infoIconBtn}
+                  aria-label="짧은 이력 모델 설명"
+                  aria-expanded={partialTipOpen}
+                  title="최근 측정 기록이 짧아 이력 일부만으로 학습한 모델이 예측했습니다."
+                  onClick={() => setPartialTipOpen((v) => !v)}
+                >
+                  i
+                </button>
+              </span>
+            )}
           </div>
+
+          {partialTipOpen && (
+            <p className={styles.inlineTipNote} role="tooltip">
+              최근 측정 기록이 짧아 이력 일부만으로 학습한 모델이 예측했습니다.
+            </p>
+          )}
 
           <h4 className={styles.verdictHeadline} data-tone={cardTone}>
             {verdictHeadline}
@@ -425,7 +563,19 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
               <>
                 <span className={styles.trajArrow} aria-hidden="true">→</span>
                 <div className={styles.trajBlock}>
-                  <span className={styles.trajLabel}>1시간 뒤 ({win.targetTime})</span>
+                  <span className={styles.trajLabel}>
+                    <span>1시간 뒤 ({win.targetTime})</span>
+                    <button
+                      type="button"
+                      className={styles.infoIconBtn}
+                      aria-label="60분 뒤 예상 비율 설명"
+                      aria-expanded={predTipOpen}
+                      title="AI 회귀 모델이 예상한 60분 뒤 비율입니다. 참고값이며 단계 판정에는 쓰지 않습니다."
+                      onClick={() => setPredTipOpen((v) => !v)}
+                    >
+                      i
+                    </button>
+                  </span>
                   <strong
                     className={styles.trajPred}
                     data-danger={active.pred_ratio_60m >= 90 ? "true" : undefined}
@@ -446,17 +596,16 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
             )}
           </div>
 
-          <p className={styles.verdictDesc}>{verdictSub}</p>
-
-          {!already && !isHold && active.history_cohort === "partial" && (
-            <div className={styles.partialNote} role="status">
-              <span aria-hidden="true">ⓘ</span>
-              <span>최근 3시간 중 누락 구간이 있어 가용 이력 기준으로 예측했습니다.</span>
-            </div>
+          {predTipOpen && (
+            <p className={styles.inlineTipNote} role="tooltip">
+              AI 회귀 모델이 예상한 60분 뒤 비율입니다. 참고값이며 단계 판정에는 쓰지 않습니다.
+            </p>
           )}
+
+          <p className={styles.verdictDesc}>{verdictSub}</p>
         </div>
 
-        {/* 우측: 반원 아크 게이지 (이미 위험/보류/준비 중이 아닐 때) */}
+        {/* 우측: 반원 아크 게이지 (이미 위험/보류/예측 없음이 아닐 때) */}
         {!already && !isHold && grade && active.entry_prob_60m !== null && active.threshold !== null && (
           <div className={styles.heroRight}>
             <RiskArcGauge
@@ -488,9 +637,9 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
               <span className={styles.blockMeta}>영향 큰 요인 상위 3개</span>
             </div>
             <div className={styles.shapLegend} aria-hidden="true">
-              <span className={styles.shapDirSafe}>← 안전 쪽</span>
+              <span className={styles.shapDirSafe}>내림 ▼</span>
               <span className={styles.shapLegendSep}>|</span>
-              <span className={styles.shapDirRisk}>위험 쪽 →</span>
+              <span className={styles.shapDirRisk}>올림 ▲</span>
             </div>
           </div>
 
@@ -509,7 +658,7 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
                       </strong>
                     )}
                     <span className={styles.shapDirChip} data-dir={isRisk ? "risk" : "safe"}>
-                      {isRisk ? "▲ 위험 쪽" : "▼ 안전 쪽"}
+                      {isRisk ? "올림 ▲" : "내림 ▼"}
                     </span>
                   </div>
 
@@ -528,12 +677,12 @@ export function ForecastExpandedAnalysis({ pair, primary, siteKey, hideChart = f
         </div>
       )}
 
-      {/* ── 하단: 지난 예측 검증 한 줄 (중복 단어 제거) ── */}
-      {active.last_outcome && outcomeCleanText && (
+      {/* ── 하단: 지난 예측 검증 한 줄 ── */}
+      {active.last_outcome && (
         <div className={styles.outcomeFooter}>
           <span className={styles.outcomeLabel}>
             <span className={styles.outcomeDot} data-result={active.last_outcome.result} aria-hidden="true" />
-            {outcomeCleanText}
+            60분 전 예측: {active.last_outcome.result} · 실제 최고 {formatRatioPct(active.last_outcome.actual_max_ratio)}
           </span>
           <span className={styles.outcomeBadge} data-result={active.last_outcome.result}>
             {active.last_outcome.result === "맞춤" ? "✓ 맞춤" : active.last_outcome.result === "헛경보" ? "⚠ 헛경보" : "✕ 놓침"}

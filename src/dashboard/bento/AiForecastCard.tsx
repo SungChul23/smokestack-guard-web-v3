@@ -9,15 +9,17 @@ import { formatFactorValue, getFeatureLabel } from "../../forecast/featureLabels
 import {
   aiWarningDescription,
   formatDeltaPp,
+  formatForecastClock,
   formatRatioPct,
   holdReasonLabel,
   isAiWarning,
   isAlreadyInRisk,
+  isForecastStale,
   isImminentRiskHighlight,
   predDelta,
   riskGradeOf,
 } from "../../forecast/forecastLogic";
-import type { ForecastItem, StackForecast } from "../../forecast/types";
+import type { ForecastItem, ForecastStatus, StackForecast } from "../../forecast/types";
 import styles from "./BentoDashboard.module.css";
 
 interface AiForecastCardProps {
@@ -25,6 +27,12 @@ interface AiForecastCardProps {
   forecastPair: { nox: StackForecast | null; sox: StackForecast | null };
   /** 예측 데이터가 없는 굴뚝에서 빈 안내 카드를 표시할지 여부 */
   showEmptyState?: boolean;
+  /** 전체 AI 예측 로딩·수신 상태 */
+  forecastStatus?: ForecastStatus;
+  /** 전체 AI 예측 기준 시각(as_of) */
+  forecastAsOf?: string | null;
+  /** 테스트·고정 시각 검증용 현재 시각(ms) */
+  nowMs?: number;
 }
 
 const isEffectsOff = () =>
@@ -257,14 +265,124 @@ function ForecastHelpButton() {
   );
 }
 
+/** 작은 인라인 원형 (ⓘ) 버튼 + 클릭/호버 말풍선 */
+function InlineInfoTip({ label, text }: { label: string; text: string }) {
+  const tipId = useId();
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+
+  const updatePos = useCallback(() => {
+    const btn = btnRef.current;
+    if (!btn || typeof window === "undefined") return;
+    const rect = btn.getBoundingClientRect();
+    const margin = 12;
+    const popW = Math.min(290, window.innerWidth - margin * 2);
+    const popH = popRef.current?.offsetHeight ?? 72;
+    const left = Math.max(margin, Math.min(window.innerWidth - popW - margin, rect.left + rect.width / 2 - popW / 2));
+    const spaceAbove = rect.top - margin;
+    const top =
+      spaceAbove >= popH + 8
+        ? rect.top - popH - 8
+        : Math.min(window.innerHeight - popH - margin, rect.bottom + 8);
+    setCoords({ top, left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePos();
+    const raf = requestAnimationFrame(updatePos);
+    window.addEventListener("resize", updatePos);
+    window.addEventListener("scroll", updatePos, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updatePos);
+      window.removeEventListener("scroll", updatePos, true);
+    };
+  }, [open, updatePos]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        btnRef.current?.focus();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className={styles.aiInlineInfoBtn}
+        aria-label={label}
+        aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
+        title={text}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+      >
+        i
+      </button>
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={popRef}
+            id={tipId}
+            role="tooltip"
+            className={styles.aiInlineInfoPopover}
+            style={{ top: coords.top, left: coords.left }}
+          >
+            {text}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 export default function AiForecastCard({
   siteKey,
   forecastPair,
   showEmptyState = false,
+  forecastStatus,
+  forecastAsOf,
+  nowMs,
 }: AiForecastCardProps) {
   const reduced = useReducedMotion();
   const skipAnim = !!reduced || isEffectsOff() || import.meta.env.MODE === "test";
   const uid = useId();
+
+  const [tickNow, setTickNow] = useState<number>(() => nowMs ?? Date.now());
+  useEffect(() => {
+    if (nowMs !== undefined) {
+      setTickNow(nowMs);
+      return;
+    }
+    const id = window.setInterval(() => setTickNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [nowMs]);
+  const effectiveNowMs = nowMs ?? tickNow;
 
   const availableItems = useMemo<ForecastItem[]>(() => {
     const items: ForecastItem[] = [];
@@ -339,6 +457,54 @@ export default function AiForecastCard({
   };
 
   if (!primaryForecast) {
+    if (forecastStatus === "loading") {
+      return (
+        <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
+          <div className={styles.aiHeroTop}>
+            <div className={styles.aiEyebrowRow}>
+              <span className={styles.aiBadgePill}>
+                <span className={styles.aiPulseDot} aria-hidden="true" />
+                60분 뒤 위험 예측
+              </span>
+              <div className={styles.aiTitleWithHelp}>
+                <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+                <ForecastHelpButton />
+              </div>
+            </div>
+          </div>
+          <div className={styles.aiEmptyCardBody} role="status">
+            <strong className={styles.aiEmptyTitle}>불러오는 중…</strong>
+            <p className={styles.aiEmptySub}>최신 AI 예측 결과를 불러오고 있습니다.</p>
+          </div>
+        </section>
+      );
+    }
+
+    if (forecastStatus === "empty" || forecastStatus === "error") {
+      return (
+        <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
+          <div className={styles.aiHeroTop}>
+            <div className={styles.aiEyebrowRow}>
+              <span className={styles.aiBadgePill}>
+                <span className={styles.aiPulseDot} aria-hidden="true" />
+                60분 뒤 위험 예측
+              </span>
+              <div className={styles.aiTitleWithHelp}>
+                <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+                <ForecastHelpButton />
+              </div>
+            </div>
+          </div>
+          <div className={styles.aiEmptyCardBody} role="status">
+            <strong className={styles.aiEmptyTitle}>AI 예측 준비 중</strong>
+            <p className={styles.aiEmptySub}>
+              예측 결과를 아직 받지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다.
+            </p>
+          </div>
+        </section>
+      );
+    }
+
     if (!showEmptyState) return null;
     return (
       <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
@@ -355,14 +521,22 @@ export default function AiForecastCard({
           </div>
         </div>
         <div className={styles.aiOutcomeStrip}>
-          <span>현재 선택한 굴뚝은 예측 준비 중이거나 최근 실측 이력이 부족합니다.</span>
-          <span className={styles.gradeBadge}>준비 중</span>
+          <span>현재 선택한 굴뚝은 AI 예측 대상이 아니거나 최근 실측 이력이 부족합니다.</span>
+          <span className={styles.gradeBadge}>예측 없음</span>
         </div>
       </section>
     );
   }
 
   const fc = primaryForecast;
+  const effectiveAsOf = forecastAsOf ?? fc.measured_at ?? null;
+  const basisClock = formatForecastClock(effectiveAsOf);
+  const canBeStale =
+    forecastStatus === "preview"
+      ? nowMs !== undefined
+      : forecastAsOf !== undefined || nowMs !== undefined;
+  const stale = canBeStale && isForecastStale(effectiveAsOf, effectiveNowMs);
+
   const g = riskGradeOf(fc);
   const delta = predDelta(fc);
   const alreadyRisk = isAlreadyInRisk(fc);
@@ -399,42 +573,55 @@ export default function AiForecastCard({
           </div>
         </div>
 
-        {availableItems.length > 0 && (
-          <div className={styles.aiTabBar} role="tablist" aria-label="예측 물질 선택">
-            {availableItems.map((it) => {
-              const active = fc.item === it;
-              return (
-                <button
-                  key={it}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={styles.aiTabBtn}
-                  data-active={active ? "true" : undefined}
-                  onClick={() => handleSelectItem(it)}
-                >
-                  <span
-                    className={styles.pollutantDot}
-                    style={{ background: it === "nox" ? "var(--nox)" : "var(--sox)" }}
-                  />
-                  <span>{it === "nox" ? "NOx" : "SOx"}</span>
-                  {active && (
-                    <motion.span
-                      layoutId={`ai-tab-underline-${uid}`}
-                      className={styles.aiTabUnderline}
-                      transition={
-                        skipAnim
-                          ? { duration: 0 }
-                          : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
-                      }
+        <div className={styles.aiHeroTopRight}>
+          {!stale && basisClock && (
+            <span className={styles.aiBasisClock}>기준 {basisClock}</span>
+          )}
+
+          {availableItems.length > 0 && (
+            <div className={styles.aiTabBar} role="tablist" aria-label="예측 물질 선택">
+              {availableItems.map((it) => {
+                const active = fc.item === it;
+                return (
+                  <button
+                    key={it}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={styles.aiTabBtn}
+                    data-active={active ? "true" : undefined}
+                    onClick={() => handleSelectItem(it)}
+                  >
+                    <span
+                      className={styles.pollutantDot}
+                      style={{ background: it === "nox" ? "var(--nox)" : "var(--sox)" }}
                     />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
+                    <span>{it === "nox" ? "NOx" : "SOx"}</span>
+                    {active && (
+                      <motion.span
+                        layoutId={`ai-tab-underline-${uid}`}
+                        className={styles.aiTabUnderline}
+                        transition={
+                          skipAnim
+                            ? { duration: 0 }
+                            : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                        }
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
+
+      {stale && basisClock && (
+        <div className={styles.aiStaleBanner} role="status">
+          <span aria-hidden="true">⚠</span>
+          <span>AI 예측 지연 · 기준 {basisClock}</span>
+        </div>
+      )}
 
       {/* 물질 전환 시 높이·슬라이드·숫자·막대가 부드럽게 전환되는 본문 래퍼 */}
       <motion.div
@@ -490,7 +677,13 @@ export default function AiForecastCard({
                   </div>
 
                   <div className={styles.aiStatBlock}>
-                    <span className={styles.aiStatLabel}>60분 뒤 예상 비율</span>
+                    <span className={styles.aiStatLabel}>
+                      <span>60분 뒤 예상 비율</span>
+                      <InlineInfoTip
+                        label="60분 뒤 예상 비율 설명"
+                        text="AI 회귀 모델이 예상한 60분 뒤 비율입니다. 참고값이며 단계 판정에는 쓰지 않습니다."
+                      />
+                    </span>
                     {fc.pred_ratio_60m !== null ? (
                       <TransitionMetric
                         value={fc.pred_ratio_60m}
@@ -502,35 +695,47 @@ export default function AiForecastCard({
                       />
                     ) : (
                       <span className={styles.aiStatNum} style={{ color: predColor }}>
-                        {alreadyRisk ? "위험 유지" : "산출 중"}
+                        {alreadyRisk ? "위험 유지" : "—"}
                       </span>
                     )}
                   </div>
                 </div>
 
                 <div className={styles.aiGradeHero}>
-                  {alreadyRisk ? (
-                    <span className={styles.aiGradeHeroPill} data-grade="높음">
-                      이미 위험 구간
-                    </span>
-                  ) : fc.stage === "판단 보류" ? (
-                    <span className={styles.aiGradeHeroPill}>{holdReasonLabel(fc.rule)}</span>
-                  ) : g ? (
-                    <span className={styles.aiGradeHeroPill} data-grade={g}>
-                      <span>진입 위험 · {g}</span>
-                      {probPct !== null && (
-                        <TransitionMetric
-                          value={probPct}
-                          fromValue={fromMetrics.probPct}
-                          decimals={0}
-                          suffix="%"
-                          className={styles.aiGradeProb}
+                  <div className={styles.aiGradeRow}>
+                    {alreadyRisk ? (
+                      <span className={styles.aiGradeHeroPill} data-grade="높음">
+                        이미 위험 구간
+                      </span>
+                    ) : fc.stage === "판단 보류" ? (
+                      <span className={styles.aiGradeHeroPill}>{holdReasonLabel(fc.rule)}</span>
+                    ) : g ? (
+                      <span className={styles.aiGradeHeroPill} data-grade={g}>
+                        <span>진입 위험 · {g}</span>
+                        {probPct !== null && (
+                          <TransitionMetric
+                            value={probPct}
+                            fromValue={fromMetrics.probPct}
+                            decimals={0}
+                            suffix="%"
+                            className={styles.aiGradeProb}
+                          />
+                        )}
+                      </span>
+                    ) : (
+                      <span className={styles.aiGradeHeroPill}>예측 없음</span>
+                    )}
+
+                    {!alreadyRisk && fc.stage !== "판단 보류" && g && fc.history_cohort === "partial" && (
+                      <span className={styles.aiPartialBadge}>
+                        <span>짧은 이력 모델</span>
+                        <InlineInfoTip
+                          label="짧은 이력 모델 설명"
+                          text="최근 측정 기록이 짧아 이력 일부만으로 학습한 모델이 예측했습니다."
                         />
-                      )}
-                    </span>
-                  ) : (
-                    <span className={styles.aiGradeHeroPill}>예측 준비 중</span>
-                  )}
+                      </span>
+                    )}
+                  </div>
                   <span className={styles.cardSub}>
                     {aiWarnDesc
                       ? aiWarnDesc
@@ -541,14 +746,14 @@ export default function AiForecastCard({
                 </div>
               </div>
 
-              {/* 판단 근거 TOP 3 (한 줄 구성: [▲/▼] [한글 이름] [값] + 가로 막대) */}
+              {/* 판단 근거 TOP 3 (한 줄 구성: [올림 ▲ / 내림 ▼] [한글 이름] [값] + 가로 막대) */}
               {fc.shap_top3.length > 0 && (
                 <div className={styles.shapSection}>
                   <div className={styles.shapHead}>
                     <span className={styles.shapHeading}>판단 근거 TOP 3</span>
                     <span className={styles.shapLegend}>
-                      <span className={styles.shapLegendRisk}>▲ 가능성 올림</span>
-                      <span className={styles.shapLegendSafe}>▼ 가능성 내림</span>
+                      <span className={styles.shapLegendRisk}>올림 ▲</span>
+                      <span className={styles.shapLegendSafe}>내림 ▼</span>
                     </span>
                   </div>
 
@@ -573,7 +778,7 @@ export default function AiForecastCard({
                               data-dir={dir}
                               aria-label={dir === "risk" ? "가능성 올림" : "가능성 내림"}
                             >
-                              {dir === "risk" ? "▲" : "▼"}
+                              {dir === "risk" ? "올림 ▲" : "내림 ▼"}
                             </span>
                             <span className={styles.factorName}>{label}</span>
                             {valText && <strong className={styles.factorVal}>{valText}</strong>}
@@ -603,11 +808,8 @@ export default function AiForecastCard({
               {fc.last_outcome && (
                 <div className={styles.aiOutcomeStrip}>
                   <span>
-                    직전 예측 검증:{" "}
-                    <strong>
-                      {fc.last_outcome.predicted_entry ? "위험 진입 예상" : "진입 안 함"}
-                    </strong>{" "}
-                    → 실제 최고 <strong>{formatRatioPct(fc.last_outcome.actual_max_ratio)}</strong>
+                    60분 전 예측: <strong>{fc.last_outcome.result}</strong> · 실제 최고{" "}
+                    <strong>{formatRatioPct(fc.last_outcome.actual_max_ratio)}</strong>
                   </span>
                   <span
                     className={styles.gradeBadge}

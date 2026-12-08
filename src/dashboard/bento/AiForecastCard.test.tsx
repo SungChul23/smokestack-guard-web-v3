@@ -187,4 +187,127 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     );
     expect(screen.queryByText("경고 · AI 예측")).not.toBeInTheDocument();
   });
+
+  it("status가 empty 또는 error이고 데이터가 없으면 'AI 예측 준비 중'을 표시하고 샘플 사업장명을 보이지 않는다", () => {
+    const { rerender } = render(
+      <AiForecastCard
+        siteKey="S001:1"
+        forecastPair={{ nox: null, sox: null }}
+        forecastStatus="empty"
+      />,
+    );
+    expect(screen.getByText("AI 예측 준비 중")).toBeInTheDocument();
+    expect(
+      screen.getByText("예측 결과를 아직 받지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/온산그린에너지/)).not.toBeInTheDocument();
+
+    rerender(
+      <AiForecastCard
+        siteKey="S001:1"
+        forecastPair={{ nox: null, sox: null }}
+        forecastStatus="error"
+      />,
+    );
+    expect(screen.getByText("AI 예측 준비 중")).toBeInTheDocument();
+    expect(screen.queryByText(/온산그린에너지/)).not.toBeInTheDocument();
+
+    rerender(
+      <AiForecastCard
+        siteKey="S001:1"
+        forecastPair={{ nox: null, sox: null }}
+        forecastStatus="loading"
+      />,
+    );
+    expect(screen.getByText("불러오는 중…")).toBeInTheDocument();
+  });
+
+  it("기준 시각이 90분 넘게 지났으면 주황색 지연 배너('AI 예측 지연 · 기준 16:30')를 표시하고 예측값도 유지한다", () => {
+    const asOf = "2026-12-08T16:30:00";
+    // KST 18:01 = UTC 09:01 (+91분)
+    const staleNow = Date.UTC(2026, 11, 8, 9, 1, 0);
+    const freshNow = Date.UTC(2026, 11, 8, 8, 59, 0);
+
+    const { rerender } = render(
+      <AiForecastCard
+        siteKey="S001:1"
+        forecastPair={{ nox: makeForecast({ measured_at: asOf }), sox: null }}
+        forecastStatus="ready"
+        forecastAsOf={asOf}
+        nowMs={staleNow}
+      />,
+    );
+
+    expect(screen.getByText("AI 예측 지연 · 기준 16:30")).toBeInTheDocument();
+    expect(screen.getByText("92.4%")).toBeInTheDocument();
+
+    rerender(
+      <AiForecastCard
+        siteKey="S001:1"
+        forecastPair={{ nox: makeForecast({ measured_at: asOf }), sox: null }}
+        forecastStatus="ready"
+        forecastAsOf={asOf}
+        nowMs={freshNow}
+      />,
+    );
+    expect(screen.queryByText(/AI 예측 지연/)).not.toBeInTheDocument();
+    expect(screen.getByText("기준 16:30")).toBeInTheDocument();
+  });
+
+  it("짧은 이력 모델 배지, 60분 뒤 예상 비율 ⓘ, 예측 없음, SHAP 올림/내림, 직전 예측 결과를 정확히 표시한다", () => {
+    const partialFc = makeForecast({
+      item: "sox",
+      history_cohort: "partial",
+      last_outcome: {
+        predicted_entry: false,
+        actual_max_ratio: 74.9,
+        result: "맞춤",
+      },
+    });
+    const { rerender } = render(
+      <AiForecastCard siteKey="S001:1" forecastPair={{ nox: null, sox: partialFc }} />,
+    );
+
+    // 짧은 이력 모델 배지 + ⓘ 설명
+    expect(screen.getByText("짧은 이력 모델")).toBeInTheDocument();
+    const partialInfoBtn = screen.getByRole("button", { name: "짧은 이력 모델 설명" });
+    fireEvent.click(partialInfoBtn);
+    expect(
+      screen.getByText("최근 측정 기록이 짧아 이력 일부만으로 학습한 모델이 예측했습니다."),
+    ).toBeInTheDocument();
+
+    // 60분 뒤 예상 비율 ⓘ 설명
+    const predInfoBtn = screen.getByRole("button", { name: "60분 뒤 예상 비율 설명" });
+    fireEvent.click(predInfoBtn);
+    expect(
+      screen.getByText("AI 회귀 모델이 예상한 60분 뒤 비율입니다. 참고값이며 단계 판정에는 쓰지 않습니다."),
+    ).toBeInTheDocument();
+
+    // SHAP 방향 표시
+    expect(screen.getAllByText("올림 ▲").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("내림 ▼").length).toBeGreaterThan(0);
+
+    // 60분 전 예측 표시
+    expect(screen.getByText(/60분 전 예측:/)).toBeInTheDocument();
+    expect(screen.getByText(/74\.9%/)).toBeInTheDocument();
+
+    // 모델 미적용(entry_prob_60m === null) → '예측 없음' 및 last_outcome null이면 미표시
+    const noModelFc = makeForecast({
+      stage: "정상",
+      rule: "normal",
+      ratio_pct: 52.0,
+      entry_prob_60m: null,
+      threshold: null,
+      pred_ratio_60m: null,
+      shap_top3: [],
+      last_outcome: null,
+    });
+    rerender(
+      <AiForecastCard siteKey="S002:1" forecastPair={{ nox: noModelFc, sox: null }} />,
+    );
+    expect(screen.getByText("예측 없음")).toBeInTheDocument();
+    expect(screen.queryByText(/예측 준비 중/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/60분 전 예측:/)).not.toBeInTheDocument();
+  });
 });
+

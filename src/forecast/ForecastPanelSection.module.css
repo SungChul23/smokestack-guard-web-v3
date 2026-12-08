@@ -926,7 +926,7 @@
 
 .shapBar[data-dir="safe"] {
   right: 50%;
-  background: linear-gradient(270deg, #22c55e, #38bdf8);
+  background: linear-gradient(270deg, #16a34a, #4ade80);
 }
 
 /* ── 하단: 지난 예측 검증 한 줄 ── */
@@ -1107,4 +1107,82 @@
   .heroBox[data-has-gauge="true"] {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.staleBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--lv-warn) 58%, transparent);
+  background: color-mix(in srgb, var(--lv-warn) 16%, transparent);
+  color: var(--lv-warn);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.staleBanner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-inner);
+  border: 1px solid color-mix(in srgb, var(--lv-warn) 58%, transparent);
+  background: color-mix(in srgb, var(--lv-warn) 16%, transparent);
+  color: var(--lv-warn);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.partialChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text-3) 14%, var(--panel-elevated));
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.infoIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-left: 4px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.infoIconBtn:hover,
+.infoIconBtn:focus-visible {
+  color: var(--ink);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.inlineTipNote {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--panel-elevated);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
 }

@@ -11,7 +11,8 @@ import { useFavoritesSync } from "../data/useFavorites";
 import { useStackHistory, withHistory, type SeriesFetcher } from "../data/useStackHistory";
 import { fetchStackForecasts } from "../forecast/api";
 import { primaryForecastForSite, summarizeForecasts } from "../forecast/forecastLogic";
-import type { StackForecast } from "../forecast/types";
+import { fillHistory } from "../forecast/history";
+import type { ForecastStatus, StackForecast } from "../forecast/types";
 import { isPreviewMode, PREVIEW_FRESHNESS_OFFSET_MS } from "../preview/mode"; // PREVIEW-ONLY
 import { setSmokeLiveToken } from "../smokeLive/api";
 import { useSelection } from "../state/selection";
@@ -52,21 +53,59 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentSiteContext, setAgentSiteContext] = useState<AgentSiteContext | null>(null);
   const [trendStackKey, setTrendStackKey] = useState<string | null>(null);
-  const [forecasts, setForecasts] = useState<StackForecast[]>([]);
+  const previewMode = isPreviewMode();
+  const [rawForecasts, setRawForecasts] = useState<StackForecast[]>([]);
+  const [forecastStatus, setForecastStatus] = useState<ForecastStatus>(
+    previewMode ? "preview" : "loading",
+  );
+  const [forecastAsOf, setForecastAsOf] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    fetchStackForecasts()
-      .then((rows) => {
-        if (alive) setForecasts(rows);
-      })
-      .catch(() => {
-        if (alive) setForecasts([]);
-      });
+    const FORECAST_POLL_MS = 5 * 60 * 1000;
+
+    const loadForecasts = () => {
+      fetchStackForecasts(tokenRef.current)
+        .then((bundle) => {
+          if (!alive) return;
+          setRawForecasts(bundle.forecasts);
+          setForecastAsOf(bundle.as_of);
+          setForecastStatus(
+            previewMode ? "preview" : bundle.forecasts.length > 0 ? "ready" : "empty",
+          );
+        })
+        .catch(() => {
+          if (!alive) return;
+          // 오류 시 기존에 화면에 있던 예측 데이터(rawForecasts, forecastAsOf)는 지우지 않는다.
+          setForecastStatus(previewMode ? "preview" : "error");
+        });
+    };
+
+    loadForecasts();
+
+    if (previewMode) {
+      return () => {
+        alive = false;
+      };
+    }
+
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      loadForecasts();
+    }, FORECAST_POLL_MS);
+
     return () => {
       alive = false;
+      window.clearInterval(timer);
     };
-  }, []);
+  }, [accessToken, previewMode]);
+
+  const ready = state.status === "ready" ? state.data : null;
+
+  const forecasts = useMemo(
+    () => (forecastStatus === "preview" ? rawForecasts : fillHistory(rawForecasts, ready?.day ?? null)),
+    [forecastStatus, rawForecasts, ready],
+  );
 
   const forecastSummary = useMemo(
     () => (forecasts.length > 0 ? summarizeForecasts(forecasts) : null),
@@ -88,8 +127,6 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
     }
     return map;
   }, [forecasts]);
-
-  const ready = state.status === "ready" ? state.data : null;
 
   const firstTime = useRef<number | null>(null);
   useEffect(() => {
@@ -229,6 +266,8 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
         risingNotices={risingNotices}
         forecasts={forecasts}
         forecastSummary={forecastSummary}
+        forecastStatus={forecastStatus}
+        forecastAsOf={forecastAsOf}
         imminentRiskIds={imminentRiskIds}
         forecastBySiteId={forecastBySiteId}
         onOpenNoticesPage={() => setNoticesPageOpen(true)}
