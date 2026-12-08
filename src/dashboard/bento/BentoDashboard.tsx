@@ -233,6 +233,8 @@ export interface BentoDashboardProps {
   onTrendStackKeyChange?: (key: string | null) => void;
 }
 
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+
 export default function BentoDashboard({
   email,
   userName,
@@ -866,15 +868,19 @@ export default function BentoDashboard({
               <span className={styles.aiAskLabelShort}>AI</span>
             </button>
 
+            {/* 12-08: 동그라미 대신 검색창 모양(직사각형) + 단축키 안내. 좁은 화면은 아이콘만 */}
             <button
               type="button"
-              className={styles.circleBtn}
+              className={styles.searchPill}
               data-tour="top-search"
               aria-label="전국 사업장 검색 (Ctrl+K)"
               title="전국 사업장 검색 (Ctrl+K)"
+              aria-keyshortcuts="Control+K Meta+K"
               onClick={() => setSearchOpen(true)}
             >
               <SearchIcon />
+              <span className={styles.searchPillText}>사업장 검색</span>
+              <kbd className={styles.searchPillKbd}>{IS_MAC ? "⌘ K" : "Ctrl K"}</kbd>
             </button>
 
             <button

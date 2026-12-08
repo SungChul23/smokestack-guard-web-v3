@@ -203,6 +203,58 @@
   display: none;
 }
 
+/* 상단 검색: 검색창 모양 직사각형 버튼(12-08) */
+.searchPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 46px;
+  width: 210px;
+  padding: 0 8px 0 15px;
+  border-radius: 14px;
+  border: 1px solid var(--border-pill);
+  background: var(--panel-solid);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: text;
+  flex: none;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.searchPill svg {
+  flex: none;
+  color: var(--text-2);
+}
+.searchPill:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-elevated);
+}
+.searchPill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.searchPillText {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.searchPillKbd {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-elevated);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
 /* 오른쪽 원형 액션 버튼 (52px) */
 .topActions {
   justify-self: end;
@@ -3455,6 +3507,15 @@
 }
 
 @media (max-width: 1180px) {
+  .searchPill {
+    width: 46px;
+    padding: 0;
+    justify-content: center;
+  }
+  .searchPillText,
+  .searchPillKbd {
+    display: none;
+  }
   .topBar {
     grid-template-columns: auto 1fr;
     grid-template-rows: auto auto;
@@ -3579,6 +3640,11 @@
   .circleBtn {
     width: 36px;
     height: 36px;
+  }
+  .searchPill {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
   }
   .notifDot {
     top: 7px;
