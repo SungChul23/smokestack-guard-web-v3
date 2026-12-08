@@ -671,7 +671,7 @@ export default function AiForecastCard({
                           title={aiWarnDesc ?? undefined}
                           data-ai-warning="true"
                         >
-                          경고 · AI 사전 예측
+                          AI 사전 예측
                         </span>
                       ) : (
                         <span>{fc.stage}</span>

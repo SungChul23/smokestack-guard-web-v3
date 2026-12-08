@@ -234,6 +234,9 @@ export interface BentoDashboardProps {
   onTrendStackKeyChange?: (key: string | null) => void;
 }
 
+/** AI 사전 예측 표시 색(12-08: 경고 주황과 헷갈리지 않게 파랑, 경고 목록 탭 점과 같은 색) */
+const AI_FORECAST_BLUE = "#4C9AFF";
+
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
 export default function BentoDashboard({
@@ -1542,8 +1545,8 @@ export default function BentoDashboard({
                                                 data-ai-warning="true"
                                                 title={aiWarningDescription(fc)}
                                               >
-                                                <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                                                경고 · AI 사전 예측
+                                                <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
+                                                AI 사전 예측
                                               </span>
                                             ) : lv ? (
                                               <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
@@ -1883,8 +1886,8 @@ export default function BentoDashboard({
                                           data-ai-warning="true"
                                           title={aiWarningDescription(fc)}
                                         >
-                                          <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                                          경고 · AI 사전 예측
+                                          <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
+                                          AI 사전 예측
                                         </span>
                                       ) : lv ? (
                                         <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
@@ -1968,10 +1971,10 @@ export default function BentoDashboard({
                                       <span
                                         className={styles.stageTag}
                                         data-ai-warning="true"
-                                        title={`경고 · AI 사전 예측 — ${aiWarningDescription(fc)}`}
+                                        title={`AI 사전 예측 — ${aiWarningDescription(fc)}`}
                                       >
-                                        <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                                        경고 · AI
+                                        <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
+                                        AI 예측
                                       </span>
                                     ) : lv ? (
                                       <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
@@ -2217,8 +2220,8 @@ export default function BentoDashboard({
                               data-ai-warning="true"
                               title={aiWarningDescription(detailPrimaryFc)}
                             >
-                              <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                              경고 · AI 사전 예측
+                              <span className={styles.stageDot} style={{ background: AI_FORECAST_BLUE }} />
+                              AI 사전 예측
                             </span>
                           );
                         }

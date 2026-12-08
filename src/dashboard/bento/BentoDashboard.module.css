@@ -1889,12 +1889,57 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.stageTag[data-ai-warning="true"] {
+/* AI 사전 예측 배지(12-08): 경고(주황)와 구분되는 파랑 + 테두리를 따라 빛이 도는 애니메이션 */
+@property --ai-ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes aiRingSpin {
+  to {
+    --ai-ring-angle: 360deg;
+  }
+}
+.stageTag[data-ai-warning="true"],
+.aiWarnStageChip {
+  position: relative;
+  isolation: isolate;
   padding: 2px 9px;
   border-radius: 999px;
-  border: 1px dashed color-mix(in srgb, var(--lv-warn) 78%, transparent);
-  background: color-mix(in srgb, var(--lv-warn) 14%, transparent);
-  color: var(--lv-warn);
+  border: 1px solid rgba(76, 154, 255, 0.38);
+  background: rgba(76, 154, 255, 0.13);
+  color: #4c9aff;
+}
+.stageTag[data-ai-warning="true"]::before,
+.aiWarnStageChip::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--ai-ring-angle),
+    transparent 0deg 220deg,
+    rgba(76, 154, 255, 0.85) 285deg,
+    #d6e8ff 330deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: aiRingSpin 2.4s linear infinite;
+  pointer-events: none;
+}
+:global(:root[data-theme="light"]) .stageTag[data-ai-warning="true"],
+:global(:root[data-theme="light"]) .aiWarnStageChip {
+  color: #1f6fe0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stageTag[data-ai-warning="true"]::before,
+  .aiWarnStageChip::before {
+    animation: none;
+    background: rgba(76, 154, 255, 0.7);
+  }
 }
 
 .stageDot {
@@ -3242,10 +3287,6 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px dashed color-mix(in srgb, var(--lv-warn) 78%, transparent);
-  background: color-mix(in srgb, var(--lv-warn) 15%, transparent);
-  color: var(--lv-warn);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;

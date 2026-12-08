@@ -151,7 +151,7 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     expect(screen.getByText("29%p")).toBeInTheDocument();
   });
 
-  it("rule === model_entry일 때 '경고 · AI 사전 예측' 배지와 사유 문구를 표시하고 current_warn에는 표시하지 않는다", () => {
+  it("rule === model_entry일 때 'AI 사전 예측' 배지와 사유 문구를 표시하고 current_warn에는 표시하지 않는다", () => {
     const modelEntry = makeForecast({
       item: "sox",
       ratio_pct: 45.0,
@@ -164,8 +164,9 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
       <AiForecastCard siteKey="PV-17:1" forecastPair={{ nox: null, sox: modelEntry }} />,
     );
 
-    const badge = screen.getByText("경고 · AI 사전 예측");
-    expect(badge).toBeInTheDocument();
+    // 카드 머리에도 'AI 사전 예측'이 있어 배지는 data-ai-warning으로 찾는다(12-08: '경고 ·'를 뺌)
+    const badge = document.querySelector('[data-ai-warning="true"]') as HTMLElement;
+    expect(badge).toHaveTextContent("AI 사전 예측");
     expect(badge).toHaveAttribute(
       "title",
       "지금 45.0%지만 AI가 60분 안에 기준의 90% 진입을 예측했습니다",
@@ -185,7 +186,7 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     rerender(
       <AiForecastCard siteKey="PV-07:2" forecastPair={{ nox: null, sox: measuredWarn }} />,
     );
-    expect(screen.queryByText("경고 · AI 사전 예측")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-ai-warning="true"]')).toBeNull();
   });
 
   it("status가 empty 또는 error이고 데이터가 없으면 'AI 예측 준비 중'을 표시하고 샘플 사업장명을 보이지 않는다", () => {
