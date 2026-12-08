@@ -34,6 +34,7 @@ import LiveMonitor from "../../smokeLive/LiveMonitor";
 import { useSelection } from "../../state/selection";
 import { useTheme } from "../../theme/theme";
 import CoachTour from "../../tour/CoachTour";
+import { OverviewSkeleton, PageSkeleton } from "./OverviewSkeleton";
 import FirstVisitBanner from "../../tour/FirstVisitBanner";
 import { hasSeenTourPrompt, markTourPromptSeen } from "../../tour/tourLogic";
 import { userDisplayName, userInitial } from "../freshness";
@@ -209,6 +210,8 @@ export interface BentoDashboardProps {
   /** 선택 굴뚝의 전체 이력이 합쳐진 DayData (운영 환경, 없으면 ready.day 사용) */
   chartDay?: DayData | null;
   statusNote?: string;
+  /** 처음 데이터를 받는 중(스켈레톤). 연결 실패는 false라 안내 문구를 보인다 */
+  loading?: boolean;
   slot: number;
   onSlot: (next: number | null) => void;
   states: SiteState[];
@@ -246,6 +249,7 @@ export default function BentoDashboard({
   ready,
   chartDay,
   statusNote,
+  loading = false,
   slot,
   onSlot,
   states,
@@ -1065,7 +1069,9 @@ export default function BentoDashboard({
 
         {/* ── 메인 페이지 영역 ── */}
         <main id="main" className={styles.pageHost}>
-          {!ready ? (
+          {!ready && loading ? (
+            nav === "overview" ? <OverviewSkeleton /> : <PageSkeleton />
+          ) : !ready ? (
             <div className={styles.bentoCard} style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
               <p style={{ color: "var(--text-2)", margin: 0 }}>{statusNote ?? "데이터를 불러오는 중…"}</p>
             </div>

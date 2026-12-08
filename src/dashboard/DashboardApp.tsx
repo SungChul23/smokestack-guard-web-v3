@@ -259,6 +259,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
         ready={ready}
         chartDay={chartDay}
         statusNote={statusNote}
+        loading={state.status === "loading"}
         slot={slot}
         onSlot={setSlotPick}
         states={states}

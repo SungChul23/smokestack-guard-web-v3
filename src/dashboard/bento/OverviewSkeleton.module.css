@@ -1,0 +1,120 @@
+/* 스켈레톤(12-08): 카드 모양 회색 블록 + 은은한 반짝임 */
+.bone {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  background: linear-gradient(
+    100deg,
+    var(--panel-elevated) 30%,
+    color-mix(in srgb, var(--panel-elevated) 55%, var(--text-2)) 50%,
+    var(--panel-elevated) 70%
+  );
+  background-size: 300% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  opacity: 0.85;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bone {
+    animation: none;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.heroHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.heroSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 20px;
+  min-height: 330px;
+}
+.heroLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tiles {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 96px;
+  padding: 15px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+.center {
+  align-self: center;
+}
+.chart {
+  min-height: 300px;
+}
+.watchRow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.watchItems {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  flex: 1;
+}
+.bottomCard {
+  min-height: 330px;
+}
+.grow {
+  flex: 1 1 auto;
+}
+.page {
+  flex: 1;
+  min-height: 520px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .heroSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chart {
+    min-height: 220px;
+  }
+  .watchRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .watchItems {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

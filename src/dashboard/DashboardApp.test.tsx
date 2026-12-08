@@ -72,6 +72,16 @@ describe("관제 화면 통합", () => {
     expect(text("주의")).toBe("0곳"); // S3는 최신이 공백이라 세지 않는다
   });
 
+  it("데이터를 받는 동안 첫 화면은 카드 모양 스켈레톤을 보인다(12-08)", async () => {
+    render(
+      <ThemeProvider>
+        <DashboardApp email="a@b.c" onLogout={() => {}} load={() => new Promise(() => {})} />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole("status", { name: "관제 화면을 불러오는 중" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("region", { name: "단계별 사업장 수" })).toBeNull();
+  });
+
   it("지도 페이지 단계 버튼과 첫 화면 단계 칸은 같은 필터로 함께 바뀐다(12-08)", async () => {
     setup();
     await screen.findByRole("region", { name: "단계별 사업장 수" });
