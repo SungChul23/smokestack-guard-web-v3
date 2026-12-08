@@ -203,6 +203,11 @@
   display: none;
 }
 
+.trendSearchBox {
+  width: 100%;
+  margin: 0 0 10px;
+}
+
 /* 상단 검색: 검색창 모양 직사각형 버튼(12-08) */
 .searchPill {
   display: inline-flex;

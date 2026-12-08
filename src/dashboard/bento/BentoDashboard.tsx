@@ -53,6 +53,7 @@ import {
 import {
   CAROUSEL_INTERVAL_MS,
   buildBriefingData,
+  buildTrendSiteList,
   buildFavoriteStackEntries,
   computeRiskExceedDelta,
   nextCarouselIndex,
@@ -445,10 +446,9 @@ export default function BentoDashboard({
   };
 
   // 추세 분석 페이지 좌측 사업장 선택 목록 (경고 우선 + 정상 보충 최대 24곳)
-  const trendSiteList = useMemo(
-    () => [...sortedAlerts, ...states.filter((s) => !s.level || s.level === "ok")].slice(0, 24),
-    [sortedAlerts, states],
-  );
+  // 12-08: 24곳으로 자르던 것을 전체 사업장 가나다 순 + 검색으로
+  const [trendSearch, setTrendSearch] = useState("");
+  const trendSiteList = useMemo(() => buildTrendSiteList(states, trendSearch), [states, trendSearch]);
   const trendPickerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   // 추세 분석 페이지 선택 사업장
@@ -458,8 +458,9 @@ export default function BentoDashboard({
       const found = states.find((s) => s.site.id === trendSiteId);
       if (found) return found;
     }
-    return trendSiteList[0] ?? heroState ?? states[0] ?? null;
-  }, [ready, trendSiteId, states, trendSiteList, heroState]);
+    // 처음에는 가장 급한 곳(가나다 첫 사업장이 아니라)
+    return heroState ?? sortedAlerts[0] ?? trendSiteList[0] ?? states[0] ?? null;
+  }, [ready, trendSiteId, states, trendSiteList, heroState, sortedAlerts]);
 
   const [trendStackCode, setTrendStackCode] = useState<string>("");
   useEffect(() => {
@@ -473,6 +474,16 @@ export default function BentoDashboard({
     trendState && trendState.site.stacks.some((st) => st.code === trendStackCode)
       ? trendStackCode
       : (trendState?.worstStack ?? trendState?.site.stacks[0]?.code ?? "1");
+
+  // 추세 분석에 들어오면 고른 사업장이 목록에서 보이게(전체 목록이라 길다)
+  useEffect(() => {
+    if (nav !== "trends" || !trendState) return;
+    const id = window.setTimeout(() => {
+      trendPickerRefs.current.get(trendState.site.id)?.scrollIntoView?.({ block: "nearest" });
+    }, 60);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nav]);
 
   // 추세 분석 페이지에서 방향키(↑↓ / Home / End)로 사업장 이동
   useEffect(() => {
@@ -2021,13 +2032,26 @@ export default function BentoDashboard({
                     <section className={styles.bentoCard} aria-label="사업장 선택" data-tour="trends-picker">
                       <div className={styles.cardHead}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <h2 className={styles.cardTitle}>사업장 선택</h2>
+                          <h2 className={styles.cardTitle} style={{ whiteSpace: "nowrap" }}>사업장 선택</h2>
                           <span className={styles.kbdHint} title="위/아래 방향키로 사업장 전환">
                             ↑↓ 방향키
                           </span>
                         </div>
-                        <span className={styles.cardSub}>{trendSiteList.length}곳</span>
+                        <span className={styles.cardSub} style={{ whiteSpace: "nowrap" }} title="가나다순">{trendSiteList.length}곳</span>
                       </div>
+                      <div className={`${styles.searchInputBox} ${styles.trendSearchBox}`}>
+                        <SearchIcon />
+                        <input
+                          type="search"
+                          aria-label="추세 분석 사업장 검색"
+                          placeholder="가나다순 · 이름·지역 검색"
+                          value={trendSearch}
+                          onChange={(e) => setTrendSearch(e.target.value)}
+                        />
+                      </div>
+                      {trendSiteList.length === 0 && (
+                        <p className={styles.cardSub} role="status">'{trendSearch.trim()}'에 맞는 사업장이 없습니다.</p>
+                      )}
                       <div className={styles.sitePickerList} role="listbox" aria-label="추세 분석 사업장 목록">
                         {trendSiteList.map((st) => {
                           const active = trendState.site.id === st.site.id;

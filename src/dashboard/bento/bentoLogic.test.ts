@@ -16,6 +16,8 @@ import {
   nextCarouselIndex,
   paginateItems,
   pickRandomBriefingCitations,
+  buildTrendSiteList,
+  siteSortName,
   resolveNonOverlappingLabels,
   stepIndexByKey,
   topExceedState,
@@ -211,6 +213,23 @@ describe("bentoLogic 순수 함수", () => {
     expect(qs.some((q) => q.includes("울산정유 5번 굴뚝"))).toBe(true);
     expect(qs.some((q) => q.includes("포항제철 12번 굴뚝"))).toBe(true);
     expect(qs.some((q) => q.startsWith("울산 지역"))).toBe(true);
+  });
+
+  it("추세 분석 사업장 목록은 전체를 가나다 순으로, (주)·㈜는 빼고 비교하고 검색으로 거른다(12-08)", () => {
+    const mk = (id: string, name: string, sido = "충남"): SiteState => ({
+      site: { id, name, sido, sigungu: "", address: "", lon: 0, lat: 0, stacks: [] },
+      ratio: null,
+      level: null,
+      worstStack: null,
+    });
+    const states = Array.from({ length: 30 }, (_, i) => mk(`S${i}`, `하${String(i).padStart(2, "0")}공장`)).concat([
+      mk("A", "(주)다라화학"), mk("B", "가나에너지"), mk("C", "㈜나라제철", "울산"),
+    ]);
+    expect(siteSortName("(주)다라화학")).toBe("다라화학");
+    const list = buildTrendSiteList(states, "");
+    expect(list).toHaveLength(33); // 24곳으로 자르지 않는다
+    expect(list.slice(0, 3).map((s) => s.site.name)).toEqual(["가나에너지", "㈜나라제철", "(주)다라화학"]);
+    expect(buildTrendSiteList(states, "울산").map((s) => s.site.id)).toEqual(["C"]);
   });
 
   it("추세 분석 사업장 목록에서 방향키(위/아래/Home/End) 이동 인덱스를 계산한다", () => {

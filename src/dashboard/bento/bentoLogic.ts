@@ -707,3 +707,26 @@ export function computeRpmSweepRatio(targetRatio: number, progress: number): num
   return 1 - (1 - target) * eased;
 }
 
+
+/** 사업장 가나다 정렬용 이름: 앞의 (주)·㈜·주식회사 같은 회사 형태 표시는 빼고 비교한다(12-08) */
+export function siteSortName(name: string): string {
+  return name
+    .replace(/^\s*(\((주|유|재|사|합)\)|㈜|주식회사|유한회사|재단법인|사단법인)\s*/u, "")
+    .trim();
+}
+
+const KO_COLLATOR = new Intl.Collator("ko", { numeric: true, sensitivity: "base" });
+
+/** 추세 분석 사업장 목록: 전체 사업장을 가나다 순으로, 검색어(이름·지역·코드)로 거른다 */
+export function buildTrendSiteList(states: readonly SiteState[], query: string): SiteState[] {
+  const q = query.trim().toLowerCase();
+  const list = q
+    ? states.filter(
+        (st) =>
+          st.site.name.toLowerCase().includes(q) ||
+          `${st.site.sido} ${st.site.sigungu}`.toLowerCase().includes(q) ||
+          st.site.id.toLowerCase().includes(q),
+      )
+    : [...states];
+  return list.sort((a, b) => KO_COLLATOR.compare(siteSortName(a.site.name), siteSortName(b.site.name)) || a.site.id.localeCompare(b.site.id));
+}
