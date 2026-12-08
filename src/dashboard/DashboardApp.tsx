@@ -59,6 +59,8 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
     previewMode ? "preview" : "loading",
   );
   const [forecastAsOf, setForecastAsOf] = useState<string | null>(null);
+  // 계산 시각: 'AI 예측 지연'은 이 시각으로 판단한다(as_of는 공개 자료 지연으로 평소 1~2시간 전)
+  const [forecastGeneratedAt, setForecastGeneratedAt] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -70,6 +72,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
           if (!alive) return;
           setRawForecasts(bundle.forecasts);
           setForecastAsOf(bundle.as_of);
+          setForecastGeneratedAt(bundle.generated_at);
           setForecastStatus(
             previewMode ? "preview" : bundle.forecasts.length > 0 ? "ready" : "empty",
           );
@@ -268,6 +271,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
         forecastSummary={forecastSummary}
         forecastStatus={forecastStatus}
         forecastAsOf={forecastAsOf}
+        forecastGeneratedAt={forecastGeneratedAt}
         imminentRiskIds={imminentRiskIds}
         forecastBySiteId={forecastBySiteId}
         onOpenNoticesPage={() => setNoticesPageOpen(true)}

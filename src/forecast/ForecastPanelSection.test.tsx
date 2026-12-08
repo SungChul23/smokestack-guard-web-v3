@@ -72,6 +72,7 @@ describe("ForecastPanelSection live API states", () => {
         onToggleRiskFilter={onToggle}
         status="ready"
         asOf="2026-12-08T16:30:00"
+        generatedAt="2026-12-08T16:52:00"
         nowMs={Date.UTC(2026, 11, 8, 9, 5, 0)}
       />,
     );
@@ -100,6 +101,7 @@ describe("ForecastPanelSection live API states", () => {
         siteKey="PV-10:1"
         status="ready"
         asOf="2026-12-08T16:30:00"
+        generatedAt="2026-12-08T16:52:00"
         nowMs={Date.UTC(2026, 11, 8, 9, 5, 0)}
       />,
     );

@@ -222,11 +222,13 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     expect(screen.getByText("불러오는 중…")).toBeInTheDocument();
   });
 
-  it("기준 시각이 90분 넘게 지났으면 주황색 지연 배너('AI 예측 지연 · 기준 16:30')를 표시하고 예측값도 유지한다", () => {
+  it("계산 시각(generated_at)이 70분 넘게 지났으면 지연 배너('AI 예측 지연 · 기준 16:30')를 표시하고 예측값도 유지한다", () => {
     const asOf = "2026-12-08T16:30:00";
-    // KST 18:01 = UTC 09:01 (+91분)
-    const staleNow = Date.UTC(2026, 11, 8, 9, 1, 0);
-    const freshNow = Date.UTC(2026, 11, 8, 8, 59, 0);
+    const generatedAt = "2026-12-08T16:52:00";
+    // KST 18:03 = UTC 09:03 (계산 뒤 71분) → 지연
+    const staleNow = Date.UTC(2026, 11, 8, 9, 3, 0);
+    // KST 18:01 = 기준 뒤 91분이지만 계산 뒤 69분 → 정상(공개 자료 지연은 지연이 아니다)
+    const freshNow = Date.UTC(2026, 11, 8, 9, 1, 0);
 
     const { rerender } = render(
       <AiForecastCard
@@ -234,6 +236,7 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
         forecastPair={{ nox: makeForecast({ measured_at: asOf }), sox: null }}
         forecastStatus="ready"
         forecastAsOf={asOf}
+        forecastGeneratedAt={generatedAt}
         nowMs={staleNow}
       />,
     );
@@ -247,11 +250,13 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
         forecastPair={{ nox: makeForecast({ measured_at: asOf }), sox: null }}
         forecastStatus="ready"
         forecastAsOf={asOf}
+        forecastGeneratedAt={generatedAt}
         nowMs={freshNow}
       />,
     );
     expect(screen.queryByText(/AI 예측 지연/)).not.toBeInTheDocument();
-    expect(screen.getByText("기준 16:30")).toBeInTheDocument();
+    expect(screen.getByText(/기준 16:30/)).toBeInTheDocument();
+    expect(screen.getByText("· 16:52 계산")).toBeInTheDocument();
   });
 
   it("짧은 이력 모델 배지, 60분 뒤 예상 비율 ⓘ, 예측 없음, SHAP 올림/내림, 직전 예측 결과를 정확히 표시한다", () => {

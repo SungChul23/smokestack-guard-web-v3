@@ -37,6 +37,8 @@ interface SummaryProps {
   onToggleRiskFilter: () => void;
   status?: ForecastStatus;
   asOf?: string | null;
+  /** 계산 시각(generated_at). 지연 판단 기준(없으면 as_of 150분) */
+  generatedAt?: string | null;
   nowMs?: number;
 }
 
@@ -46,6 +48,7 @@ export function ForecastSummaryStrip({
   onToggleRiskFilter,
   status,
   asOf,
+  generatedAt,
   nowMs,
 }: SummaryProps) {
   const [tickNow, setTickNow] = useState<number>(() => nowMs ?? Date.now());
@@ -88,7 +91,7 @@ export function ForecastSummaryStrip({
   const basisClock = formatForecastClock(effectiveAsOf);
   const canBeStale =
     status === "preview" ? nowMs !== undefined : asOf !== undefined || nowMs !== undefined;
-  const stale = canBeStale && isForecastStale(effectiveAsOf, nowMs ?? tickNow);
+  const stale = canBeStale && isForecastStale(generatedAt, effectiveAsOf, nowMs ?? tickNow);
 
   return (
     <div className={styles.summaryBar} role="region" aria-label="1시간 AI 예측 요약">
@@ -329,6 +332,8 @@ interface ExpandedProps {
   hideChart?: boolean;
   status?: ForecastStatus;
   asOf?: string | null;
+  /** 계산 시각(generated_at). 지연 판단 기준(없으면 as_of 150분) */
+  generatedAt?: string | null;
   nowMs?: number;
 }
 
@@ -339,6 +344,7 @@ export function ForecastExpandedAnalysis({
   hideChart = false,
   status,
   asOf,
+  generatedAt,
   nowMs,
 }: ExpandedProps) {
   const defaultItem: ForecastItem = primary?.item ?? (pair.sox ? "sox" : "nox");
@@ -399,7 +405,7 @@ export function ForecastExpandedAnalysis({
   const basisClock = formatForecastClock(effectiveAsOf);
   const canBeStale =
     status === "preview" ? nowMs !== undefined : asOf !== undefined || nowMs !== undefined;
-  const stale = canBeStale && isForecastStale(effectiveAsOf, nowMs ?? tickNow);
+  const stale = canBeStale && isForecastStale(generatedAt, effectiveAsOf, nowMs ?? tickNow);
 
   const win = formatForecastWindow(active.measured_at);
   const already = isAlreadyInRisk(active);

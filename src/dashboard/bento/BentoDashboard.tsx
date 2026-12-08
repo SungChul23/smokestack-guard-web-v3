@@ -220,6 +220,8 @@ export interface BentoDashboardProps {
   forecastSummary: ForecastSummary | null;
   forecastStatus?: ForecastStatus;
   forecastAsOf?: string | null;
+  /** AI 예측 계산 시각(generated_at). 지연 판단 기준 */
+  forecastGeneratedAt?: string | null;
   imminentRiskIds: ReadonlySet<string>;
   forecastBySiteId: ReadonlyMap<string, StackForecast>;
   onOpenNoticesPage: () => void;
@@ -250,6 +252,7 @@ export default function BentoDashboard({
   forecastSummary,
   forecastStatus,
   forecastAsOf,
+  forecastGeneratedAt,
   imminentRiskIds,
   forecastBySiteId,
   onOpenNoticesPage,
@@ -274,7 +277,7 @@ export default function BentoDashboard({
   const overviewForecastStale =
     forecastStatus !== "preview" &&
     forecastAsOf !== undefined &&
-    isForecastStale(overviewForecastAsOf, forecastNowMs);
+    isForecastStale(forecastGeneratedAt, overviewForecastAsOf, forecastNowMs);
 
   const [heroSiteId, setHeroSiteId] = useState<string | null>(null);
   const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
@@ -2031,6 +2034,7 @@ export default function BentoDashboard({
                         forecastPair={trendForecastPair}
                         forecastStatus={forecastStatus}
                         forecastAsOf={forecastAsOf}
+                        forecastGeneratedAt={forecastGeneratedAt}
                         showEmptyState
                       />
 
@@ -2231,6 +2235,7 @@ export default function BentoDashboard({
                     forecastPair={detailForecastPair}
                     forecastStatus={forecastStatus}
                     forecastAsOf={forecastAsOf}
+                    forecastGeneratedAt={forecastGeneratedAt}
                   />
                 </div>
             </aside>

@@ -193,16 +193,23 @@ describe("forecastLogic", () => {
     expect(primary?.item).toBe("sox");
   });
 
-  it("checks staleness strictly at 90 minutes (89m false, 90m false, 91m true, null false)", () => {
+  it("checks staleness by generated_at (70m) and falls back to as_of (150m)", () => {
     const asOf = "2026-12-08T16:30:00";
     const asOfMs = parseKstIsoMs(asOf);
     expect(asOfMs).toBe(Date.UTC(2026, 11, 8, 7, 30, 0));
+    const gen = "2026-12-08T17:52:00";
+    const genMs = parseKstIsoMs(gen) as number;
+    const min = 60 * 1000;
 
-    expect(isForecastStale(asOf, (asOfMs as number) + 89 * 60 * 1000)).toBe(false);
-    expect(isForecastStale(asOf, (asOfMs as number) + 90 * 60 * 1000)).toBe(false);
-    expect(isForecastStale(asOf, (asOfMs as number) + 91 * 60 * 1000)).toBe(true);
-    expect(isForecastStale(null, (asOfMs as number) + 120 * 60 * 1000)).toBe(false);
-    expect(isForecastStale("not-a-date", (asOfMs as number) + 120 * 60 * 1000)).toBe(false);
+    expect(isForecastStale(gen, asOf, genMs + 69 * min)).toBe(false);
+    expect(isForecastStale(gen, asOf, genMs + 71 * min)).toBe(true);
+    // 공개 자료 지연으로 as_of가 100분 전이어도 계산이 10분 전이면 정상
+    expect(isForecastStale("2026-12-08T18:00:00", asOf, (asOfMs as number) + 100 * min)).toBe(false);
+    // generated_at 없음 → as_of 150분 기준
+    expect(isForecastStale(null, asOf, (asOfMs as number) + 149 * min)).toBe(false);
+    expect(isForecastStale(null, asOf, (asOfMs as number) + 151 * min)).toBe(true);
+    expect(isForecastStale(null, null, (asOfMs as number) + 600 * min)).toBe(false);
+    expect(isForecastStale(null, "not-a-date", (asOfMs as number) + 600 * min)).toBe(false);
 
     expect(formatForecastClock(asOf)).toBe("16:30");
     expect(formatForecastClock(null)).toBeNull();

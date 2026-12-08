@@ -31,6 +31,8 @@ interface AiForecastCardProps {
   forecastStatus?: ForecastStatus;
   /** 전체 AI 예측 기준 시각(as_of) */
   forecastAsOf?: string | null;
+  /** AI 예측 계산 시각(generated_at). 지연 판단 기준 */
+  forecastGeneratedAt?: string | null;
   /** 테스트·고정 시각 검증용 현재 시각(ms) */
   nowMs?: number;
 }
@@ -367,6 +369,7 @@ export default function AiForecastCard({
   showEmptyState = false,
   forecastStatus,
   forecastAsOf,
+  forecastGeneratedAt,
   nowMs,
 }: AiForecastCardProps) {
   const reduced = useReducedMotion();
@@ -535,7 +538,8 @@ export default function AiForecastCard({
     forecastStatus === "preview"
       ? nowMs !== undefined
       : forecastAsOf !== undefined || nowMs !== undefined;
-  const stale = canBeStale && isForecastStale(effectiveAsOf, effectiveNowMs);
+  const stale = canBeStale && isForecastStale(forecastGeneratedAt, effectiveAsOf, effectiveNowMs);
+  const generatedClock = formatForecastClock(forecastGeneratedAt);
 
   const g = riskGradeOf(fc);
   const delta = predDelta(fc);
@@ -577,7 +581,13 @@ export default function AiForecastCard({
 
         <div className={styles.aiHeroTopRight}>
           {!stale && basisClock && (
-            <span className={styles.aiBasisClock}>기준 {basisClock}</span>
+            <span
+              className={styles.aiBasisClock}
+              title="측정 자료가 공개되기까지 1시간 남짓 걸려, 기준 시각은 보통 지금보다 1~2시간 전입니다."
+            >
+              기준 {basisClock}
+              {generatedClock && <span className={styles.aiGeneratedClock}> · {generatedClock} 계산</span>}
+            </span>
           )}
 
           {availableItems.length > 0 && (

@@ -334,7 +334,10 @@ export function primaryForecastForSite(
 }
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const FORECAST_STALE_MS = 90 * 60 * 1000;
+/** 계산 시각(generated_at)이 이보다 오래되면 지연: 추론은 30분마다라 두 번 연속 빠졌다는 뜻 */
+const FORECAST_GENERATED_STALE_MS = 70 * 60 * 1000;
+/** generated_at이 없을 때만 쓰는 기준: 공개 자료 반영이 늦어 as_of는 평소에도 82~112분 전이다 */
+const FORECAST_ASOF_STALE_MS = 150 * 60 * 1000;
 
 /**
  * KST 기준 ISO 문자열(오프셋 없음, 예: "2026-12-08T16:30:00")을 UTC epoch ms로 변환한다.
@@ -369,12 +372,23 @@ export function parseKstIsoMs(iso: string | null | undefined): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** 기준 시각(as_of)이 현재 시각보다 90분 초과로 오래됐는지 판별한다. */
-export function isForecastStale(asOf: string | null, nowMs: number = Date.now()): boolean {
-  if (!asOf || !Number.isFinite(nowMs)) return false;
+/**
+ * AI 예측이 늦었는지 판별한다(계약 forecasts-latest 약속 6, 2026-12-08).
+ * - 계산 시각(generated_at)이 있으면: 지금 − generated_at > 70분이면 지연.
+ * - generated_at이 없으면: 지금 − as_of > 150분이면 지연(as_of는 공개 자료 지연으로 평소 1~2시간 전이라 기준이 넉넉하다).
+ * - 둘 다 없거나 읽을 수 없으면 지연이 아니다.
+ */
+export function isForecastStale(
+  generatedAt: string | null | undefined,
+  asOf: string | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!Number.isFinite(nowMs)) return false;
+  const genMs = parseKstIsoMs(generatedAt);
+  if (genMs !== null) return nowMs - genMs > FORECAST_GENERATED_STALE_MS;
   const asOfMs = parseKstIsoMs(asOf);
   if (asOfMs === null) return false;
-  return nowMs - asOfMs > FORECAST_STALE_MS;
+  return nowMs - asOfMs > FORECAST_ASOF_STALE_MS;
 }
 
 /** ISO 문자열에서 "HH:MM" 추출 (예: "2026-12-08T16:30:00" → "16:30") */
