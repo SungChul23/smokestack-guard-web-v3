@@ -55,6 +55,7 @@ import {
 import {
   CAROUSEL_INTERVAL_MS,
   buildBriefingData,
+  buildQuickSearch,
   buildTrendSiteList,
   buildFavoriteStackEntries,
   computeRiskExceedDelta,
@@ -710,18 +711,11 @@ export default function BentoDashboard({
   }, [states, sortedAlerts, alertSearch, alertLevelFilter]);
 
   // 빠른 검색 결과
-  const quickSearchRows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = q
-      ? latestStates.filter(
-          (st) =>
-            st.site.name.toLowerCase().includes(q) ||
-            shortRegion(st.site).toLowerCase().includes(q) ||
-            st.site.id.toLowerCase().includes(q),
-        )
-      : sortedAlerts;
-    return list.slice(0, 12);
-  }, [latestStates, sortedAlerts, searchQuery]);
+  const quickSearch = useMemo(
+    () => buildQuickSearch(latestStates, sortedAlerts, searchQuery),
+    [latestStates, sortedAlerts, searchQuery],
+  );
+  const quickSearchRows = quickSearch.rows;
 
   const displayName = userDisplayName(userName, email);
   const initial = userInitial(displayName);
@@ -2426,6 +2420,13 @@ export default function BentoDashboard({
                   </button>
                 </div>
                 <div style={{ padding: 12, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+                  <p className={styles.cardSub} role="status" style={{ margin: "0 4px 4px" }}>
+                    {quickSearch.searching
+                      ? quickSearch.total === 0
+                        ? `'${searchQuery.trim()}'에 맞는 사업장이 없습니다.`
+                        : `전국 ${latestStates.length}곳 중 ${quickSearch.total}곳`
+                      : `지금 경고 사업장 ${quickSearch.total}곳 · 이름·지역·코드로 전국 ${latestStates.length}곳을 찾습니다`}
+                  </p>
                   {quickSearchRows.map((st) => (
                     <button
                       key={st.site.id}
@@ -2446,6 +2447,11 @@ export default function BentoDashboard({
                       <span className={styles.priorityRatio}>{st.ratio !== null ? `${Math.round(st.ratio)}%` : "—"}</span>
                     </button>
                   ))}
+                  {quickSearch.total > quickSearchRows.length && (
+                    <p className={styles.cardSub} style={{ margin: "4px", textAlign: "center" }}>
+                      외 {quickSearch.total - quickSearchRows.length}곳 · 더 구체적으로 입력해 주세요
+                    </p>
+                  )}
                 </div>
               </motion.div>
             </motion.div>

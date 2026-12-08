@@ -750,3 +750,24 @@ export function buildTrendSiteList(states: readonly SiteState[], query: string):
     : [...states];
   return list.sort((a, b) => KO_COLLATOR.compare(siteSortName(a.site.name), siteSortName(b.site.name)) || a.site.id.localeCompare(b.site.id));
 }
+
+/** 빠른 검색(Ctrl+K)에 한 번에 그리는 최대 줄 수. 넘으면 '더 구체적으로' 안내 */
+export const QUICK_SEARCH_LIMIT = 50;
+
+/**
+ * 빠른 검색(12-08): 예전에는 결과를 12곳에서 잘라 흔한 말("화학")로는 뒤 사업장을 못 찾았다.
+ * 검색어가 있으면 전국 사업장에서 찾고(가나다순, 이름이 검색어로 시작하는 곳 먼저), 없으면 경고 사업장을 보여 준다.
+ */
+export function buildQuickSearch(
+  states: readonly SiteState[],
+  alerts: readonly SiteState[],
+  query: string,
+  limit = QUICK_SEARCH_LIMIT,
+): { rows: SiteState[]; total: number; searching: boolean } {
+  const q = query.trim().toLowerCase();
+  if (!q) return { rows: alerts.slice(0, limit), total: alerts.length, searching: false };
+  const matched = buildTrendSiteList(states, q);
+  const starts = (st: SiteState) => siteSortName(st.site.name).toLowerCase().startsWith(q);
+  const ordered = [...matched.filter(starts), ...matched.filter((st) => !starts(st))];
+  return { rows: ordered.slice(0, limit), total: ordered.length, searching: true };
+}

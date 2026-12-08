@@ -16,6 +16,7 @@ import {
   nextCarouselIndex,
   paginateItems,
   pickRandomBriefingCitations,
+  buildQuickSearch,
   buildTrendSiteList,
   siteSortName,
   resolveNonOverlappingLabels,
@@ -230,6 +231,26 @@ describe("bentoLogic 순수 함수", () => {
     expect(list).toHaveLength(33); // 24곳으로 자르지 않는다
     expect(list.slice(0, 3).map((s) => s.site.name)).toEqual(["가나에너지", "㈜나라제철", "(주)다라화학"]);
     expect(buildTrendSiteList(states, "울산").map((s) => s.site.id)).toEqual(["C"]);
+  });
+
+  it("빠른 검색은 전국에서 찾고 12곳으로 자르지 않는다. 이름이 검색어로 시작하는 곳 먼저(12-08)", () => {
+    const mk = (id: string, name: string, sido = "충남"): SiteState => ({
+      site: { id, name, sido, sigungu: "", address: "", lon: 0, lat: 0, stacks: [] },
+      ratio: null,
+      level: null,
+      worstStack: null,
+    });
+    const states = Array.from({ length: 40 }, (_, i) => mk(`S${i}`, `가${String(i).padStart(2, "0")}화학`)).concat([
+      mk("H", "(주)화학나라"),
+    ]);
+    const alerts = states.slice(0, 3);
+    const empty = buildQuickSearch(states, alerts, "");
+    expect(empty).toMatchObject({ total: 3, searching: false });
+    const r = buildQuickSearch(states, alerts, "화학");
+    expect(r.total).toBe(41);
+    expect(r.rows[0].site.id).toBe("H");
+    expect(r.rows).toHaveLength(41);
+    expect(buildQuickSearch(states, alerts, "화학", 10).rows).toHaveLength(10);
   });
 
   it("추세 분석 사업장 목록에서 방향키(위/아래/Home/End) 이동 인덱스를 계산한다", () => {
