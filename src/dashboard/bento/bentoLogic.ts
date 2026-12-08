@@ -324,13 +324,23 @@ export interface BriefingData {
 }
 
 /** 상황 · 예측 · 법령 3개 주제별 AI 예시 질문 풀 생성 */
+/** 초과 사업장 중 기준 대비가 가장 높은 곳(목록 순서가 아니라 비율 순). 없으면 undefined */
+export function topExceedState(states: readonly SiteState[]): SiteState | undefined {
+  let top: SiteState | undefined;
+  for (const s of states) {
+    if (s.level !== "exceed") continue;
+    if (!top || (s.ratio ?? -Infinity) > (top.ratio ?? -Infinity)) top = s;
+  }
+  return top;
+}
+
 export function buildBriefingQuestionPools(
   states: readonly SiteState[],
   forecasts: readonly StackForecast[],
   risingNotices: readonly Notice[],
 ): BriefingQuestionPools {
   const imminent = forecasts.filter(isImminentRiskHighlight);
-  const topExceed = states.find((s) => s.level === "exceed");
+  const topExceed = topExceedState(states);
   const topRising = risingNotices[0];
 
   const statusPool: BriefingCitation[] = [
@@ -351,7 +361,9 @@ export function buildBriefingQuestionPools(
           id: "status-top-exceed-site",
           short: "상황",
           title: `${topExceed.site.name} 지금 값`,
-          question: `${topExceed.site.name} ${topExceed.worstStack ?? "1"}번 굴뚝 지금 측정값과 추세를 알려줘`,
+          question: topExceed.worstStack
+            ? `${topExceed.site.name} ${topExceed.worstStack}번 굴뚝 지금 측정값과 추세를 알려줘`
+            : `${topExceed.site.name} 지금 측정값과 추세를 알려줘`,
         }
       : {
           id: "status-today-peak",
@@ -398,7 +410,9 @@ export function buildBriefingQuestionPools(
             id: "pred-top-rising-site",
             short: "예측",
             title: `${topRising.name} 상승 전망`,
-            question: `${topRising.name} 굴뚝의 최근 상승 추세와 60분 뒤 전망을 알려줘`,
+            question: topRising.stackCode
+              ? `${topRising.name} ${topRising.stackCode}번 굴뚝의 최근 상승 추세와 60분 뒤 전망을 알려줘`
+              : `${topRising.name} 굴뚝의 최근 상승 추세와 60분 뒤 전망을 알려줘`,
           }
         : {
             id: "pred-rising-check",
@@ -422,10 +436,10 @@ export function buildBriefingQuestionPools(
 
   const lawPool: BriefingCitation[] = [
     {
-      id: "law-32",
+      id: "law-33-35",
       short: "법령",
-      title: "대기환경보전법 제32조",
-      question: "배출허용기준 초과 시 대기환경보전법 제32조상 조치 절차를 알려줘",
+      title: "대기환경보전법 제33~35조",
+      question: "배출허용기준 초과 시 대기환경보전법 제33조(개선명령)·제34조(조업정지)·제35조(배출부과금) 절차를 알려줘",
     },
     {
       id: "law-exceed-action",
@@ -449,7 +463,7 @@ export function buildBriefingQuestionPools(
       id: "law-tms-inspection",
       short: "법령",
       title: "측정기기 정도검사 주기",
-      question: "굴뚝 자동측정기기(TMS) 정도검사와 자체개선 계획서 규정을 알려줘",
+      question: "굴뚝 자동측정기기(TMS) 정도검사 주기와 방법을 알려줘",
     },
   ];
 
@@ -490,7 +504,7 @@ export function buildBriefingData(
   const counts = countByLevel([...states]);
   const imminent = forecasts.filter(isImminentRiskHighlight);
   const imminentCount = summarizeForecasts(forecasts).imminentRiskCount;
-  const topExceed = states.find((s) => s.level === "exceed");
+  const topExceed = topExceedState(states);
   const topRising = risingNotices[0];
 
   let lead = "현재 전국 관제 기준 ";

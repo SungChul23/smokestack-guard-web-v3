@@ -559,9 +559,10 @@ export default function BentoDashboard({
     setFavPage((prev) => nextCarouselIndex(prev, favPagination.totalPages, step));
   };
 
+  // 브리핑은 '지금'을 묻는 질문이라 지도 시간 슬라이더가 아니라 최신 칸 상태로 만든다
   const briefing = useMemo(
-    () => buildBriefingData(states, forecasts, risingNotices),
-    [states, forecasts, risingNotices],
+    () => buildBriefingData(latestStates, forecasts, risingNotices),
+    [latestStates, forecasts, risingNotices],
   );
 
   const briefingPoolsRef = useRef(briefing.questionPools);

@@ -16,6 +16,7 @@ import {
   pickRandomBriefingCitations,
   resolveNonOverlappingLabels,
   stepIndexByKey,
+  topExceedState,
 } from "./bentoLogic";
 
 describe("bentoLogic 순수 함수", () => {
@@ -217,6 +218,27 @@ describe("bentoLogic 순수 함수", () => {
     expect(returning).toBeGreaterThan(target);
     expect(returning).toBeLessThan(1);
     expect(computeRpmSweepRatio(target, 1)).toBeCloseTo(target, 5);
+  });
+  it("AI 브리핑: 초과 중 비율이 가장 높은 사업장, 상승 공지는 굴뚝 번호, 법령 조문은 자료와 맞게(12-08)", () => {
+    const mk = (id: string, name: string, ratio: number, code: string): SiteState => ({
+      site: { id, name, sido: "강원", sigungu: "", address: "", lon: 129, lat: 37, stacks: [{ key: `${id}:${code}`, code }] },
+      ratio,
+      level: "exceed",
+      worstStack: code,
+    });
+    const states = [mk("A", "가나발전", 104, "1"), mk("B", "다라화력", 131, "3")];
+    expect(topExceedState(states)?.site.name).toBe("다라화력");
+    expect(buildBriefingData(states, [], []).tail).toContain("다라화력 (131%)");
+
+    const pools = buildBriefingQuestionPools(states, [], [
+      { key: "k", siteId: "C", name: "마바제철", stackCode: "91", level: "warn", ratio: 85, delta: 6 },
+    ]);
+    expect(pools["상황"].find((c) => c.id === "status-top-exceed-site")?.question).toBe("다라화력 3번 굴뚝 지금 측정값과 추세를 알려줘");
+    expect(pools["예측"].find((c) => c.id === "pred-top-rising-site")?.question).toContain("마바제철 91번 굴뚝");
+    const law = pools["법령"].map((c) => c.question).join(" ");
+    expect(law).not.toContain("제32조");
+    expect(law).toContain("제33조(개선명령)");
+    expect(law).not.toContain("자체개선");
   });
 });
 
