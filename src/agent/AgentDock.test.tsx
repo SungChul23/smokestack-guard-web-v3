@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMedia } from "../test/media";
 import AgentDock from "./AgentDock";
@@ -165,5 +166,28 @@ describe("에이전트 열기: 한 번에 하나만", () => {
     await userEvent.click(openButton()!);
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(within(dialog()!).getByText("무엇을 확인할까요?")).toBeInTheDocument();
+  });
+});
+
+describe("hideLauncher: 상단 바 버튼으로 여는 대시보드(2026-12-08)", () => {
+  it("떠 있는 열기 버튼이 없고, 바깥 버튼으로 열고 닫으면 초점이 그 버튼으로 돌아간다", async () => {
+    const ref = createRef<HTMLButtonElement>();
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button ref={ref} type="button" onClick={() => setOpen(true)}>상단 AI</button>
+          <AgentDock externalOpen={open} onExternalOpenChange={setOpen} hideLauncher returnFocusRef={ref} />
+        </>
+      );
+    }
+    const { container } = render(<Host />);
+    expect(launcher(container)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "상단 AI" }));
+    expect(dialog()).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    expect(dialog()).toBeNull();
+    expect(launcher(container)).toBeNull();
+    expect(screen.getByRole("button", { name: "상단 AI" })).toHaveFocus();
   });
 });

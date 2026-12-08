@@ -3,7 +3,9 @@
 // - 창이 열려 있으면 둘 다 숨고, 닫으면 다시 나타난다(마스코트는 우하단에서).
 // - 마스코트는 기본 꺼짐(옛 웹과 같음). 창 안의 "화면 돌아다니기" 스위치나 ?mascot=on으로 켠다. ?mascot=off가 가장 우선이다.
 // - 휴대폰(≤640px)에서는 hideFloatingOnMobile일 때 떠 있는 열기 버튼을 숨기고 하단 탭바의 AI 칸으로 연다.
-import { useEffect, useRef, useState } from "react";
+// - hideLauncher면 떠 있는 열기 버튼을 아예 두지 않는다(대시보드는 상단 바의 'AI에게 묻기'로 연다, 2026-12-08).
+//   창을 닫으면 returnFocusRef(상단 버튼)로 초점을 돌려준다.
+import { useEffect, useRef, useState, type RefObject } from "react";
 import AgentWindow, { type AgentPrefill, type AgentSiteContext } from "./AgentWindow";
 import Mascot from "./Mascot";
 import { mascotWanted, writeMascot } from "./prefs";
@@ -22,6 +24,10 @@ interface Props {
   siteContext?: AgentSiteContext | null;
   /** 하위 호환: 에이전트 입력창에 미리 채워 넣을 문구 */
   prefill?: AgentPrefill | null;
+  /** 떠 있는 열기 버튼을 두지 않는다(다른 곳의 버튼으로 연다) */
+  hideLauncher?: boolean;
+  /** 창을 닫을 때 초점을 돌려줄 버튼(hideLauncher일 때) */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export default function AgentDock({
@@ -31,6 +37,8 @@ export default function AgentDock({
   drawerOpen = false,
   siteContext = null,
   prefill = null,
+  hideLauncher = false,
+  returnFocusRef,
 }: Props = {}) {
   const [innerOpen, setInnerOpen] = useState(false);
   const open = externalOpen ?? innerOpen;
@@ -44,11 +52,11 @@ export default function AgentDock({
   const wasOpen = useRef(false);
 
   const roaming = mascotOn && !narrow; // 마스코트가 돌아다니는 상태(좁은 화면에서는 고정 버튼)
-  const showLauncher = !open && !roaming;
+  const showLauncher = !open && !roaming && !hideLauncher;
 
   // 창을 닫으면 열기 버튼으로 초점을 돌려준다(마스코트일 때는 마스코트가 다시 나타난다)
   useEffect(() => {
-    if (wasOpen.current && !open) launcherRef.current?.focus({ preventScroll: true });
+    if (wasOpen.current && !open) (launcherRef.current ?? returnFocusRef?.current)?.focus({ preventScroll: true });
     wasOpen.current = open;
   }, [open]);
 

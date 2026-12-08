@@ -163,31 +163,44 @@
 }
 
 /* 모바일 상단 헤더 통합 AI 버튼 (데스크톱 숨김) */
-.mobileAiBtn {
-  display: none;
+.aiAskBtn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  height: 36px;
-  padding: 0 11px 0 8px;
+  gap: 7px;
+  height: 46px;
+  padding: 0 18px 0 11px;
   border-radius: 999px;
   border: 1.5px solid color-mix(in srgb, var(--accent) 72%, var(--border-strong));
   background: var(--accent-weak);
   color: var(--accent);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.01em;
   cursor: pointer;
   white-space: nowrap;
   flex: none;
+  transition: transform 160ms var(--ease-out), border-color 160ms, background 160ms;
 }
-.mobileAiBtn:active {
+.aiAskBtn:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel-solid));
+  transform: translateY(-1px);
+}
+.aiAskBtn:active {
   transform: scale(0.95);
 }
-.mobileAiIcon {
+.aiAskBtn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.aiAskIcon {
   flex: none;
   object-fit: contain;
+}
+.aiAskLabelShort {
+  display: none;
 }
 
 /* 오른쪽 원형 액션 버튼 (52px) */
@@ -3490,9 +3503,21 @@
     gap: 5px;
     flex: none;
   }
-  .mobileAiBtn {
-    display: inline-flex;
-    white-space: nowrap;
+  .aiAskBtn {
+    height: 36px;
+    gap: 4px;
+    padding: 0 11px 0 8px;
+    font-size: 13px;
+  }
+  .aiAskIcon {
+    width: 18px;
+    height: 19px;
+  }
+  .aiAskLabelLong {
+    display: none;
+  }
+  .aiAskLabelShort {
+    display: inline;
   }
   .circleBtn {
     width: 36px;
@@ -4407,14 +4432,6 @@
   }
 }
 
-/* 데스크톱 스크롤 영역 하단 여백: 우하단 'AI에게 묻기' 버튼(46px + 14px)과 겹침 방지 */
-@media (min-width: 761px) {
-  .alertsPageGrid,
-  .trendsLayout,
-  .cctvTabWrap {
-    padding-bottom: 84px;
-  }
-}
 
 /* ═══════════════════════════════════════════
    모바일 전용 디테일 보정 (640px 이하)

@@ -560,6 +560,7 @@ export default function BentoDashboard({
   };
 
   // 브리핑은 '지금'을 묻는 질문이라 지도 시간 슬라이더가 아니라 최신 칸 상태로 만든다
+  const headerAiBtnRef = useRef<HTMLButtonElement>(null);
   const briefing = useMemo(
     () => buildBriefingData(latestStates, forecasts, risingNotices),
     [latestStates, forecasts, risingNotices],
@@ -845,15 +846,20 @@ export default function BentoDashboard({
           </nav>
 
           <div className={styles.topActions}>
+            {/* 에이전트 여는 버튼: 데스크톱·모바일 모두 상단 바에 둔다(떠 있는 버튼과 그 자리 여백을 없앰, 2026-12-08) */}
             <button
+              ref={headerAiBtnRef}
               type="button"
-              className={styles.mobileAiBtn}
+              className={styles.aiAskBtn}
               data-tour="mobile-agent-btn"
               aria-label="AI에게 묻기"
+              aria-controls="agent-window"
+              aria-expanded={agentOpen}
               onClick={() => onAgentOpenChange(true)}
             >
-              <img src="/mascot.png" alt="" width={18} height={19} className={styles.mobileAiIcon} />
-              <span>AI</span>
+              <img src="/mascot.png" alt="" width={22} height={23} className={styles.aiAskIcon} />
+              <span className={styles.aiAskLabelLong}>AI에게 묻기</span>
+              <span className={styles.aiAskLabelShort}>AI</span>
             </button>
 
             <button
@@ -2323,11 +2329,13 @@ export default function BentoDashboard({
           )}
         </AnimatePresence>
 
-        {/* ── 데스크톱 우하단 떠 있는 에이전트 버튼 (모바일에서는 상단 헤더 AI 버튼으로 통합) ── */}
+        {/* ── 에이전트 창·마스코트 (여는 버튼은 상단 바 'AI에게 묻기') ── */}
         <AgentDock
           externalOpen={agentOpen}
           onExternalOpenChange={onAgentOpenChange}
           hideFloatingOnMobile
+          hideLauncher
+          returnFocusRef={headerAiBtnRef}
           drawerOpen={Boolean(selectedSite)}
           siteContext={agentContext}
           prefill={agentPrefill}

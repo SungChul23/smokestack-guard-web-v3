@@ -13,8 +13,6 @@ interface Props {
   times: readonly number[];
   slot: number;
   onSlot: (slot: number) => void;
-  /** 데스크톱 전체 지도에서 우하단 'AI에게 묻기' 버튼 폭만큼 오른쪽 여백 확보 */
-  reserveRight?: boolean;
 }
 
 /** 1칸당 0.8초(800ms) 재생 */
@@ -27,7 +25,7 @@ export function formatKstClock(ms: number): string {
   return parts[1] ?? s;
 }
 
-export default function MapTimeline({ times, slot, onSlot, reserveRight = false }: Props) {
+export default function MapTimeline({ times, slot, onSlot }: Props) {
   const isMobile = useMediaQuery("(max-width: 640px)");
   const { docHidden } = useTheme();
   const [playing, setPlaying] = useState(false);
@@ -133,7 +131,6 @@ export default function MapTimeline({ times, slot, onSlot, reserveRight = false 
       ref={menuWrapRef}
       className={styles.wrap}
       data-past={isPast ? "true" : undefined}
-      data-reserve-right={reserveRight ? "true" : undefined}
       role="region"
       aria-label="지도 시간 타임라인"
       onKeyDown={onBarKeyDown}
