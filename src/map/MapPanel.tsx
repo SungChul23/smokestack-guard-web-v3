@@ -1275,7 +1275,7 @@ export default function MapPanel({
       </div>
 
       {/* 6단계 [0]: 아날로그 시계를 대신하는 30분 타임라인 */}
-      <MapTimeline times={times} slot={slot} onSlot={onSlot} />
+      <MapTimeline times={times} slot={slot} onSlot={onSlot} reserveRight={!compact} />
     </div>
   );
 }

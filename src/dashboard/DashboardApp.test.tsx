@@ -485,7 +485,7 @@ describe("즐겨찾기 화면", () => {
     await screen.findByRole("list", { name: "우선 확인 목록" });
     act(() => useSelection.setState({ favorites: ["S3", "S4"] })); // S3는 최신 공백, S4는 전부 공백
     const favBar = screen.getByRole("region", { name: "즐겨찾기한 굴뚝" });
-    expect(favBar).toHaveTextContent("2개");
+    expect(favBar).toHaveTextContent("2곳");
     expect(favBar).toHaveTextContent("사아자공장");
     expect(favBar).toHaveTextContent("공백공장");
     act(() => useSelection.getState().setFavoritesOnly(true));
@@ -606,6 +606,36 @@ describe("사용자 메뉴 → 그래프 설정", () => {
     expect(within(dialog).queryByRole("button", { name: "그래프로 이동" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "그래프 설정 닫기" }));
     expect(screen.queryByRole("dialog", { name: "그래프 설정" })).toBeNull();
+  });
+});
+
+describe("v3 관제·경고 문구 및 예측 표시 일관성", () => {
+  it("관제 화면에 동기화 막대가 없고 측정 기준 시각 칩이 표시되며, 경고 목록에 AI 사전 예측 필터와 개선된 컬럼 헤더가 보인다", async () => {
+    setup();
+    await screen.findByRole("list", { name: "우선 확인 목록" });
+
+    // 동기화 점수 막대 제거 & 측정 기준 시각 칩 표시
+    expect(screen.queryByText(/동기화/)).toBeNull();
+    expect(screen.getByTestId("data-basis-chip")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("행 클릭 시");
+    expect(document.body.textContent).not.toContain("자동 동기화됩니다");
+
+    // 경고 목록 탭 전환
+    await userEvent.click(
+      within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("button", { name: "경고 목록" }),
+    );
+    const filterGroup = await screen.findByRole("group", { name: "단계 필터" });
+    expect(within(filterGroup).getByRole("button", { name: /AI 사전 예측/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "60분 안 진입 가능성" })).toBeInTheDocument();
+
+    // 초과 행의 60분 안 진입 가능성 셀은 '위험 구간' 배지 없이 '—'만 표시
+    const tbody = screen.getByRole("table").querySelector("tbody")!;
+    const exceedRow = [...tbody.querySelectorAll("tr")].find((r) => r.textContent?.includes("라마바공장"))!;
+    const cells = exceedRow.querySelectorAll("td");
+    expect(cells[5]?.textContent?.trim()).toBe("—");
+    expect(cells[5]?.textContent).not.toContain("위험 구간");
+    expect(document.body.textContent).not.toContain("행 클릭 시");
+    expect(document.body.textContent).not.toContain("자동 동기화됩니다");
   });
 });
 

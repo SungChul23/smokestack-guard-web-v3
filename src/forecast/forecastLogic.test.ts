@@ -23,6 +23,7 @@ import {
   primaryForecastForSite,
   riskGradeOf,
   summarizeForecasts,
+  summarizeRiskGradesByStack,
 } from "./forecastLogic";
 import { SAMPLE_FORECASTS } from "./sampleData";
 import type { StackForecast } from "./types";
@@ -33,8 +34,8 @@ describe("forecastLogic", () => {
     expect(summary.appliedCount).toBe(10);
     expect(summary.pendingCount).toBe(4);
     expect(summary.holdCount).toBe(2);
-    expect(summary.imminentRiskCount).toBe(2);
-    expect(summary.imminentSiteIds).toEqual(["PV-17", "PV-10"]);
+    expect(summary.imminentRiskCount).toBe(3);
+    expect(summary.imminentSiteIds).toEqual(["PV-17", "PV-10", "PV-06"]);
     expect(summary.measuredTime).toBe("16:30");
     expect(summary.targetTime).toBe("17:30");
   });
@@ -72,7 +73,7 @@ describe("forecastLogic", () => {
     expect(riskGradeOf(synthetic)).toBeNull();
   });
 
-  it("distinguishes v2 model_entry warnings and highlights only ratio < 80% early warnings", () => {
+  it("distinguishes v2 model_entry warnings and highlights all model_entry warnings regardless of current ratio", () => {
     const onsan = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-17" && r.item === "sox")!;
     const pohang = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-10" && r.item === "sox")!;
     const dara = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-06" && r.item === "sox")!;
@@ -98,12 +99,12 @@ describe("forecastLogic", () => {
     expect(isImminentRiskHighlight(pohang)).toBe(true);
     expect(riskGradeOf(pohang)).toBe("높음");
 
-    // 80% + model_entry → AI warning (rule 4 precedes rule 5), but ratio >= 80 so NOT early-warning highlight
+    // 80% + model_entry → AI warning & AI 사전 예측 highlight (v3 unified counting)
     expect(dara.stage).toBe("경고");
     expect(dara.rule).toBe("model_entry");
     expect(isAiWarning(dara)).toBe(true);
     expect(isRiskPredicted(dara)).toBe(true);
-    expect(isImminentRiskHighlight(dara)).toBe(false);
+    expect(isImminentRiskHighlight(dara)).toBe(true);
     expect(riskGradeOf(dara)).toBe("높음");
 
     // 84% + current_warn (prob < threshold) → measured warning, NOT AI warning
@@ -205,5 +206,56 @@ describe("forecastLogic", () => {
 
     expect(formatForecastClock(asOf)).toBe("16:30");
     expect(formatForecastClock(null)).toBeNull();
+  });
+
+  it("handles v3 AI 사전 예측 highlight, stack deduplication, and stack-level risk grades", () => {
+    const base = SAMPLE_FORECASTS.find((r) => r.site_id === "PV-06" && r.item === "sox")!;
+
+    // rule: model_entry + ratio_pct: 87 -> true
+    const highRatioAi: StackForecast = {
+      ...base,
+      ratio_pct: 87,
+      stage: "경고",
+      rule: "model_entry",
+      entry_prob_60m: 0.62,
+      threshold: 0.481,
+    };
+    expect(isImminentRiskHighlight(highRatioAi)).toBe(true);
+
+    // rule: current_warn + ratio_pct: 85 -> false
+    const measuredWarn: StackForecast = {
+      ...base,
+      ratio_pct: 85,
+      stage: "경고",
+      rule: "current_warn",
+      entry_prob_60m: 0.25,
+      threshold: 0.481,
+    };
+    expect(isImminentRiskHighlight(measuredWarn)).toBe(false);
+
+    // Same stack with both NOx and SOx model_entry counts as 1 stack in summarizeForecasts
+    const bothNoxSox: StackForecast[] = [
+      { ...highRatioAi, site_id: "S-DUP", stack_no: "1", item: "nox" },
+      { ...highRatioAi, site_id: "S-DUP", stack_no: "1", item: "sox" },
+    ];
+    expect(summarizeForecasts(bothNoxSox).imminentRiskCount).toBe(1);
+
+    // summarizeRiskGradesByStack: excludes >=90% and 판단 보류, counts 1 highest grade per unique stack
+    const gradeRows: StackForecast[] = [
+      // Stack A: NOx 낮음, SOx 높음 -> counted once as 높음
+      { ...base, site_id: "ST-A", stack_no: "1", item: "nox", ratio_pct: 40, stage: "정상", rule: "normal", entry_prob_60m: 0.05, threshold: 0.4 },
+      { ...base, site_id: "ST-A", stack_no: "1", item: "sox", ratio_pct: 72, stage: "경고", rule: "model_entry", entry_prob_60m: 0.55, threshold: 0.4 },
+      // Stack B: NOx 보통, SOx 낮음 -> counted once as 보통
+      { ...base, site_id: "ST-B", stack_no: "1", item: "nox", ratio_pct: 82, stage: "경고", rule: "current_warn", entry_prob_60m: 0.25, threshold: 0.4 },
+      { ...base, site_id: "ST-B", stack_no: "1", item: "sox", ratio_pct: 30, stage: "정상", rule: "normal", entry_prob_60m: 0.02, threshold: 0.4 },
+      // Stack C: 낮음
+      { ...base, site_id: "ST-C", stack_no: "1", item: "nox", ratio_pct: 20, stage: "정상", rule: "normal", entry_prob_60m: 0.01, threshold: 0.4 },
+      // Stack D: SOx already >= 90% (초과), NOx 50% -> whole stack excluded
+      { ...base, site_id: "ST-D", stack_no: "1", item: "nox", ratio_pct: 50, stage: "정상", rule: "normal", entry_prob_60m: 0.5, threshold: 0.4 },
+      { ...base, site_id: "ST-D", stack_no: "1", item: "sox", ratio_pct: 105, stage: "초과", rule: "current_exceed", entry_prob_60m: null, threshold: null },
+      // Stack E: 판단 보류 -> excluded
+      { ...base, site_id: "ST-E", stack_no: "1", item: "nox", ratio_pct: null, stage: "판단 보류", rule: "observation_invalid", entry_prob_60m: null, threshold: null },
+    ];
+    expect(summarizeRiskGradesByStack(gradeRows)).toEqual({ high: 1, mid: 1, low: 1 });
   });
 });

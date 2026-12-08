@@ -88,17 +88,66 @@ export function aiWarningDescription(row: StackForecast): string {
 }
 
 /**
- * 지도·목록·상단 요약 강조 대상:
- * "실측이 아직 경고선(80%) 미만인데 1시간 내 위험(90%) 진입이 예측되는" 굴뚝만 강조한다.
- * v2에서는 rule === "model_entry"로 stage가 "경고"로 올라가므로 ratio_pct < 80으로 판별하고,
- * 옛 데이터(stage가 정상·주의로 남은 레코드)도 함께 호환한다.
+ * 지도·목록·상단 요약 강조 대상(AI 사전 예측):
+ * v2 규칙에서 AI가 60분 안 위험 구간(90%) 진입을 예측해 경고로 올린 굴뚝(`rule === "model_entry"`)을
+ * 비율 구간과 관계없이 모두 포함한다. 옛 데이터(stage가 정상·주의로 남은 레코드)도 함께 호환한다.
  */
 export function isImminentRiskHighlight(row: StackForecast): boolean {
-  if (row.rule === "model_entry") {
-    return row.ratio_pct !== null && Number.isFinite(row.ratio_pct) && row.ratio_pct < 80;
-  }
+  if (row.rule === "model_entry") return true;
   if (row.stage !== "정상" && row.stage !== "주의") return false;
   return isRiskPredicted(row);
+}
+
+/** 굴뚝 고유 키(site_id:stack_no 우선, 없으면 stack_key 또는 시설명:굴뚝번호) */
+function forecastStackKey(row: StackForecast): string {
+  if (row.site_id) return `${row.site_id}:${row.stack_no}`;
+  return row.stack_key || `${row.facility_name}:${row.stack_no}`;
+}
+
+const RISK_GRADE_RANK: Record<RiskGrade, number> = {
+  낮음: 1,
+  보통: 2,
+  높음: 3,
+};
+
+/**
+ * 지금 90% 미만 굴뚝의 60분 안 진입 가능성 등급(높음·보통·낮음)을 굴뚝 단위로 집계한다.
+ * - 이미 위험·초과(>=90%)이거나 판단 보류인 굴뚝은 제외한다.
+ * - 같은 굴뚝의 NOx·SOx 중 더 높은 등급 1개만 센다.
+ */
+export function summarizeRiskGradesByStack(rows: readonly StackForecast[]): {
+  high: number;
+  mid: number;
+  low: number;
+} {
+  const alreadyRiskStacks = new Set<string>();
+  for (const r of rows) {
+    if (isAlreadyInRisk(r)) {
+      alreadyRiskStacks.add(forecastStackKey(r));
+    }
+  }
+
+  const bestByStack = new Map<string, RiskGrade>();
+  for (const r of rows) {
+    const key = forecastStackKey(r);
+    if (alreadyRiskStacks.has(key)) continue;
+    const g = riskGradeOf(r);
+    if (!g) continue;
+    const prev = bestByStack.get(key);
+    if (!prev || RISK_GRADE_RANK[g] > RISK_GRADE_RANK[prev]) {
+      bestByStack.set(key, g);
+    }
+  }
+
+  let high = 0;
+  let mid = 0;
+  let low = 0;
+  for (const g of bestByStack.values()) {
+    if (g === "높음") high += 1;
+    else if (g === "보통") mid += 1;
+    else low += 1;
+  }
+  return { high, mid, low };
 }
 
 /**
@@ -197,7 +246,7 @@ export function formatLastOutcomeText(outcome: ForecastOutcome): string {
   return `직전 예측: ${predText} → ${actualText}, ${outcome.result}`;
 }
 
-/** 상단 1줄 요약 지표 집계 ("AI 예측 적용 10곳 · 준비 중 4 · 판단 보류 2", "곧 위험 구간 진입 예상 2곳") */
+/** 상단 1줄 요약 지표 집계 (AI 사전 예측은 같은 굴뚝 NOx·SOx 중복 없이 굴뚝 단위로 1곳으로 센다) */
 export function summarizeForecasts(rows: readonly StackForecast[]): ForecastSummary {
   const measuredAt = rows[0]?.measured_at ?? null;
   const win = measuredAt
@@ -207,8 +256,8 @@ export function summarizeForecasts(rows: readonly StackForecast[]): ForecastSumm
   let appliedCount = 0;
   let pendingCount = 0;
   let holdCount = 0;
-  const imminentSet = new Set<string>();
-  let imminentRiskCount = 0;
+  const imminentSiteSet = new Set<string>();
+  const imminentStackSet = new Set<string>();
 
   for (const r of rows) {
     if (r.stage === "판단 보류") {
@@ -219,12 +268,12 @@ export function summarizeForecasts(rows: readonly StackForecast[]): ForecastSumm
       // 이미 위험 구간(>=90%)은 진입 예측 대상이 아님
       continue;
     }
+    if (isImminentRiskHighlight(r)) {
+      imminentStackSet.add(forecastStackKey(r));
+      if (r.site_id) imminentSiteSet.add(r.site_id);
+    }
     if (r.entry_prob_60m !== null) {
       appliedCount += 1;
-      if (isImminentRiskHighlight(r)) {
-        imminentRiskCount += 1;
-        if (r.site_id) imminentSet.add(r.site_id);
-      }
     } else {
       pendingCount += 1;
     }
@@ -237,8 +286,8 @@ export function summarizeForecasts(rows: readonly StackForecast[]): ForecastSumm
     appliedCount,
     pendingCount,
     holdCount,
-    imminentRiskCount,
-    imminentSiteIds: Array.from(imminentSet),
+    imminentRiskCount: imminentStackSet.size,
+    imminentSiteIds: Array.from(imminentSiteSet),
   };
 }
 

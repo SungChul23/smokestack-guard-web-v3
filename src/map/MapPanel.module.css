@@ -373,6 +373,10 @@
 .pickerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pickerRatio { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 16px; }
 
+@media (max-width: 760px) {
+  .guide { display: none; }
+}
+
 @media (max-width: 640px) {
   .bar { gap: 6px 8px; }
   .right { width: 100%; gap: 6px 8px; }

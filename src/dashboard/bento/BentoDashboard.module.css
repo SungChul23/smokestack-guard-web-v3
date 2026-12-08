@@ -547,7 +547,7 @@
   display: grid;
   grid-template-rows: auto auto minmax(260px, 1fr);
   gap: 14px;
-  padding-bottom: 62px;
+  padding-bottom: 88px;
 }
 
 /* Row 1: Hero Bento Card (KPI + 신선도 + 초록 강조 추세 차트) */
@@ -564,7 +564,6 @@
 .heroTopBar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
 }
@@ -576,6 +575,12 @@
   flex-wrap: wrap;
 }
 
+.heroBasisSlot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .heroTitle {
   margin: 0;
   font-size: 21px;
@@ -585,6 +590,7 @@
 }
 
 .heroTopActions {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -669,6 +675,12 @@
   gap: 8px 10px;
 }
 
+.basisSoloWrap {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
 .basisGroup {
   display: inline-flex;
   align-items: center;
@@ -690,9 +702,24 @@
   max-width: 100%;
 }
 
+.basisChip[data-prominent="true"] {
+  min-height: 36px;
+  padding: 6px 15px;
+  gap: 8px;
+}
+
+.basisChip[data-stale="true"] {
+  background: color-mix(in srgb, var(--lv-warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--lv-warn) 60%, var(--border-strong));
+}
+
 .basisClockIcon {
   flex: none;
   color: var(--accent);
+}
+
+.basisChip[data-stale="true"] .basisClockIcon {
+  color: var(--lv-warn);
 }
 
 .basisPrefix {
@@ -700,11 +727,23 @@
   color: var(--accent);
 }
 
+.basisChip[data-prominent="true"] .basisPrefix {
+  font-size: 13px;
+}
+
+.basisChip[data-stale="true"] .basisPrefix {
+  color: var(--lv-warn);
+}
+
 .basisTime {
   font-size: 15px;
   font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+.basisChip[data-prominent="true"] .basisTime {
+  font-size: 16px;
 }
 
 .basisSep {
@@ -715,6 +754,14 @@
   font-weight: 600;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+.basisChip[data-prominent="true"] .basisAgo {
+  font-size: 13.5px;
+}
+
+.basisChip[data-stale="true"] .basisAgo {
+  color: var(--lv-warn);
 }
 
 .basisHelpBtn {
@@ -1799,6 +1846,19 @@
   overflow: visible;
 }
 
+.gaugeGradesBox {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gaugeGradesHeading {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 0 2px;
+}
+
 .gaugeGrades {
   display: flex;
   align-items: center;
@@ -1848,7 +1908,7 @@
   flex-direction: column;
   justify-content: flex-start;
   gap: 10px;
-  padding-bottom: 54px;
+  padding-bottom: 18px;
 }
 
 .briefingParagraph {
@@ -3027,10 +3087,23 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
+}
+
+.aiRefTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--panel-elevated);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  line-height: 1.3;
 }
 
 .aiWarnStageChip {
@@ -3736,6 +3809,10 @@
   .watchMobileLink {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    min-width: 40px;
+    padding: 0 8px;
   }
   .watchDesktopArrow,
   .watchPagerGroup,
@@ -4187,12 +4264,176 @@
 }
 
 /* ═══════════════════════════════════════════
+   태블릿·모바일 터치 영역 보정 (1024px 이하: >= 40x40px, 겉모양 유지)
+   ═══════════════════════════════════════════ */
+@media (max-width: 1024px) {
+  .heroCarouselDots {
+    gap: 4px;
+  }
+  .heroCarouselDot {
+    width: 40px;
+    height: 40px;
+    background: transparent;
+    overflow: visible;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .heroCarouselDot:hover {
+    background: transparent;
+  }
+  .heroCarouselDot[aria-current="true"] {
+    width: 40px;
+    background: transparent;
+  }
+  .heroCarouselDotTrack {
+    width: 14px;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.34);
+    transition: width 220ms var(--ease-out), background 160ms;
+  }
+  .heroCarouselDot[aria-current="true"] .heroCarouselDotTrack {
+    width: 28px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  .heroCarouselNavBtn {
+    position: relative;
+    isolation: isolate;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    background: transparent;
+    margin: -6px -4px;
+  }
+  .heroCarouselNavBtn::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    background: rgba(10, 10, 11, 0.24);
+    z-index: -1;
+    transition: background 140ms, border-color 140ms;
+  }
+  .heroCarouselNavBtn:hover {
+    background: transparent;
+  }
+  .heroCarouselNavBtn:hover::before {
+    background: rgba(10, 10, 11, 0.44);
+    border-color: rgba(255, 255, 255, 0.48);
+  }
+
+  .basisHelpBtn {
+    position: relative;
+    isolation: isolate;
+    width: 40px;
+    height: 40px;
+    margin: -5px -4px;
+    border: 0;
+    background: transparent;
+    font-size: 15px;
+  }
+  .basisHelpBtn::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-strong);
+    background: var(--panel-elevated);
+    z-index: -1;
+    transition: border-color 150ms var(--ease-out), background 150ms var(--ease-out);
+  }
+  .basisHelpBtn:hover,
+  .basisHelpBtn[aria-expanded="true"] {
+    background: transparent;
+  }
+  .basisHelpBtn:hover::before,
+  .basisHelpBtn[aria-expanded="true"]::before {
+    border-color: var(--accent);
+    background: var(--accent-weak);
+  }
+
+  .chartOpenBtn {
+    position: relative;
+    isolation: isolate;
+    min-height: 40px;
+    min-width: 40px;
+    padding: 0 11px;
+    border: 0;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .chartOpenBtn::before {
+    content: "";
+    position: absolute;
+    inset: 7px 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(10, 10, 11, 0.24);
+    z-index: -1;
+    transition: background 140ms;
+  }
+  .chartOpenBtn:hover {
+    background: transparent;
+  }
+  .chartOpenBtn:hover::before {
+    background: rgba(10, 10, 11, 0.44);
+  }
+  .surfaceChartCard .chartOpenBtn::before {
+    border-color: var(--border-strong);
+    background: var(--panel-solid);
+  }
+}
+
+/* 데스크톱 스크롤 영역 하단 여백: 우하단 'AI에게 묻기' 버튼(46px + 14px)과 겹침 방지 */
+@media (min-width: 761px) {
+  .alertsPageGrid,
+  .trendsLayout,
+  .cctvTabWrap {
+    padding-bottom: 84px;
+  }
+}
+
+/* ═══════════════════════════════════════════
    모바일 전용 디테일 보정 (640px 이하)
+   - 히어로 순서: 제목 → 측정 기준(전체 폭 17px) → 지금 위험·초과 굴뚝 → 5곳
    - 지도 타임라인 하단 탭바 가림 해소
    - 추세 분석 사업장 선택 가로 칩 스트립 (이중 스크롤 해소)
    - 글씨 가독성(>=12px) 및 터치 영역(>=40x40px) 보장
    ═══════════════════════════════════════════ */
 @media (max-width: 640px) {
+  .heroTopLeft {
+    order: 1;
+    flex: 1 1 auto;
+  }
+  .heroTopActions {
+    order: 2;
+    margin-left: auto;
+  }
+  .heroBasisSlot {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+  }
+  .heroBasisSlot .basisSoloWrap,
+  .heroBasisSlot .basisGroup {
+    width: 100%;
+  }
+  .basisChip[data-prominent="true"] {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 7px 14px;
+    justify-content: center;
+  }
+  .basisChip[data-prominent="true"] .basisTime {
+    font-size: 17px;
+  }
+  .basisChip[data-prominent="true"] .basisPrefix {
+    font-size: 13px;
+  }
   .overviewGrid {
     padding-bottom: 12px;
   }

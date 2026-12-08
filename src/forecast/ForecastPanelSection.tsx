@@ -130,7 +130,7 @@ export function ForecastSummaryStrip({
       >
         <span className={styles.imminentWarnIcon} aria-hidden="true">⚠</span>
         <span>
-          곧 위험 구간 진입 예상{" "}
+          AI 사전 예측{" "}
           <strong className={styles.imminentCount}>{summary.imminentRiskCount}곳</strong>
         </span>
         {riskFilterOn && <span className={styles.imminentResetTag}>필터 중 ×</span>}
@@ -187,7 +187,7 @@ export function ForecastBasicStrip({ primary, pair, onExpand }: BasicStripProps)
                 data-ai-warning="true"
                 title={aiWarningDescription(primary)}
               >
-                경고 · AI 예측
+                경고 · AI 사전 예측
               </span>
             )}
             <span className={styles.basicLabel}>위험 진입</span>
@@ -523,7 +523,7 @@ export function ForecastExpandedAnalysis({
               data-ai-warning={aiWarn ? "true" : undefined}
               title={aiWarnDesc ?? undefined}
             >
-              {aiWarn ? "경고 · AI 예측" : `현재 ${active.stage}`}
+              {aiWarn ? "경고 · AI 사전 예측" : `현재 ${active.stage}`}
             </span>
             {!already && !isHold && grade && active.history_cohort === "partial" && (
               <span className={styles.partialChip}>

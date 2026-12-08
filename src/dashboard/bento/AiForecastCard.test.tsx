@@ -151,7 +151,7 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     expect(screen.getByText("29%p")).toBeInTheDocument();
   });
 
-  it("rule === model_entry일 때 '경고 · AI 예측' 배지와 사유 문구를 표시하고 current_warn에는 표시하지 않는다", () => {
+  it("rule === model_entry일 때 '경고 · AI 사전 예측' 배지와 사유 문구를 표시하고 current_warn에는 표시하지 않는다", () => {
     const modelEntry = makeForecast({
       item: "sox",
       ratio_pct: 45.0,
@@ -164,7 +164,7 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
       <AiForecastCard siteKey="PV-17:1" forecastPair={{ nox: null, sox: modelEntry }} />,
     );
 
-    const badge = screen.getByText("경고 · AI 예측");
+    const badge = screen.getByText("경고 · AI 사전 예측");
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveAttribute(
       "title",
@@ -185,7 +185,7 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     rerender(
       <AiForecastCard siteKey="PV-07:2" forecastPair={{ nox: null, sox: measuredWarn }} />,
     );
-    expect(screen.queryByText("경고 · AI 예측")).not.toBeInTheDocument();
+    expect(screen.queryByText("경고 · AI 사전 예측")).not.toBeInTheDocument();
   });
 
   it("status가 empty 또는 error이고 데이터가 없으면 'AI 예측 준비 중'을 표시하고 샘플 사업장명을 보이지 않는다", () => {
@@ -308,6 +308,46 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     expect(screen.getByText("예측 없음")).toBeInTheDocument();
     expect(screen.queryByText(/예측 준비 중/)).not.toBeInTheDocument();
     expect(screen.queryByText(/60분 전 예측:/)).not.toBeInTheDocument();
+  });
+
+  it("카드 제목은 'AI 사전 예측 · 60분 뒤'이며 이미 초과/위험 굴뚝은 '위험 유지'·'법정 위험' 없이 참고값과 상태 배지를 표시한다", () => {
+    const exceedFc = makeForecast({
+      ratio_pct: 104.0,
+      stage: "초과",
+      rule: "current_exceed",
+      entry_prob_60m: null,
+      threshold: null,
+      pred_ratio_60m: 112.0,
+      shap_top3: [],
+    });
+    const { rerender } = render(
+      <AiForecastCard siteKey="PV-03:1" forecastPair={{ nox: exceedFc, sox: null }} />,
+    );
+
+    expect(screen.getByText("AI 사전 예측 · 60분 뒤")).toBeInTheDocument();
+    expect(screen.getByText("112.0%")).toBeInTheDocument();
+    expect(screen.getByText("참고값")).toBeInTheDocument();
+    expect(screen.getByText("이미 초과")).toBeInTheDocument();
+    expect(screen.queryByText(/위험 유지/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/법정 위험/)).not.toBeInTheDocument();
+
+    const dangerFc = makeForecast({
+      ratio_pct: 95.0,
+      stage: "위험",
+      rule: "current_danger",
+      entry_prob_60m: null,
+      threshold: null,
+      pred_ratio_60m: null,
+      shap_top3: [],
+    });
+    rerender(
+      <AiForecastCard siteKey="PV-04:1" forecastPair={{ nox: dangerFc, sox: null }} />,
+    );
+
+    expect(screen.getByText("이미 위험 구간")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.queryByText(/위험 유지/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/법정 위험/)).not.toBeInTheDocument();
   });
 });
 

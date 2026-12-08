@@ -153,10 +153,14 @@
   line-height: 1;
   white-space: nowrap;
 }
+.mobileBtnLabel {
+  display: none;
+}
 
 .grip { width: 30px; cursor: grab; border-color: transparent; }
 .grip:hover:not(:disabled) { border-color: var(--border-strong); }
 .grip svg { fill: currentColor; stroke: none; }
+.toggle { width: 36px; padding: 0; gap: 0; }
 .panel[data-mode="full"] .toggle svg { transform: rotate(180deg); }
 
 /* 화면 돌아다니기 스위치(머리에 놓는다) */
@@ -612,23 +616,35 @@
 .edge_sw::after { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 13px; }
 .edge_se::after { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 13px; }
 
-/* 좁은 화면(모바일): 전체 시트 + 안전 영역 + 헤더 아이콘 전용 */
-@media (max-width: 640px) {
-  .panel, .panel[data-mode="full"] { inset: 0; left: 0; width: 100%; border-radius: 0; }
-  .header { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
-  .composer { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+/* 사이드 모드 폭에 따른 헤더 정리: 데스크톱 사이드(430px)에서는 '돌아다니기' 글자를 유지하고, 아이콘 버튼은 title 툴팁으로 간결하게 표시 */
+@container (max-width: 480px) {
   .headerAction { width: 36px; padding: 0; gap: 0; }
   .btnLabel { display: none; }
-  .roamText { display: none; }
 }
 
-/* 사이드 모드 폭에 따른 헤더 정리: 기본 430px에서는 '최근 대화'·'새 대화' 글자 유지, 390px 이하는 아이콘 전용 */
-@container (max-width: 475px) {
-  .roamText { display: none; }
-}
-@container (max-width: 390px) {
-  .headerAction { width: 36px; padding: 0; gap: 0; }
+/* 좁은 화면(모바일): 전체 시트 + 안전 영역 + 돌아다니기 숨김 + 12px 글자 라벨 & 40px+ 터치 영역 */
+@media (max-width: 640px) {
+  .panel, .panel[data-mode="full"] { inset: 0; left: 0; width: 100%; border-radius: 0; }
+  .header { padding-top: calc(10px + env(safe-area-inset-top, 0px)); gap: 5px; }
+  .composer { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .roam { display: none; }
+  .btn { min-width: 40px; min-height: 44px; height: auto; }
+  .headerAction, .toggle {
+    flex-direction: column;
+    width: auto;
+    min-width: 46px;
+    min-height: 44px;
+    padding: 4px 6px;
+    gap: 3px;
+  }
   .btnLabel { display: none; }
+  .mobileBtnLabel {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
 }
 
 :global(:root[data-effects="off"]) .welcome img,

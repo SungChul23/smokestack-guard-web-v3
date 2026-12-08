@@ -384,7 +384,8 @@ describe("에이전트 창: 대화 틀(아직 모델에 연결하지 않음)", (
     open();
     const cards = within(screen.getByRole("group", { name: "지금 볼 만한 것" }));
     expect(cards.queryByRole("button", { name: /^지금 초과/ })).toBeNull();
-    expect(cards.getByRole("button", { name: /기준 90% 이상 · 굴뚝 4개/ })).toBeInTheDocument();
+    expect(cards.getByRole("button", { name: /기준 90% 이상 · NOx 4곳/ })).toBeInTheDocument();
+    expect(cards.queryByText(/굴뚝 4개/)).toBeNull();
   });
 
   it("굴뚝을 고른 상황이면 그 굴뚝 상태에 맞는 카드가 나오고, 서랍이 보여 주는 카드는 뺀다", () => {

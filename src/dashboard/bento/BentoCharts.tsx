@@ -8,7 +8,6 @@ import {
   computeRpmSweepRatio,
   gaugeArcPoint,
   resolveNonOverlappingLabels,
-  type FreshnessMetrics,
   type PeriodWindow,
 } from "./bentoLogic";
 import { useMediaQuery } from "../../agent/useMediaQuery";
@@ -165,52 +164,6 @@ export function AnimatedNumber({
   );
 }
 
-/** 데이터 신선도 15개 세로 눈금 막대 (노랑→초록 채움) + 동기화 시각 */
-export function FreshnessMeter({ metrics }: { metrics: FreshnessMetrics }) {
-  const reduced = useReducedMotion();
-  const ticks = Array.from({ length: metrics.totalTicks }, (_, i) => i);
-
-  const tickColor = (idx: number) => {
-    const t = idx / Math.max(1, metrics.totalTicks - 1);
-    if (t < 0.38) return "#F5C842";
-    if (t < 0.72) return "#8BE055";
-    return "#3DDC84";
-  };
-
-  return (
-    <div className={styles.freshnessWrap} aria-label={`데이터 신선도 ${metrics.score}점, ${metrics.syncLabel}`}>
-      <div className={styles.freshnessPill}>
-        <div className={styles.freshnessTicks} aria-hidden="true">
-          {ticks.map((i) => {
-            const active = i < metrics.filledTicks;
-            return (
-              <motion.span
-                key={i}
-                className={styles.freshnessTick}
-                initial={reduced ? false : { scaleY: 0.25, opacity: 0.2 }}
-                animate={{
-                  scaleY: active ? 1 : 0.78,
-                  opacity: active ? 1 : 0.22,
-                }}
-                transition={{
-                  duration: reduced ? 0 : 0.32,
-                  delay: reduced ? 0 : i * 0.025,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-                style={{
-                  backgroundColor: active ? tickColor(i) : "var(--text-3)",
-                }}
-              />
-            );
-          })}
-        </div>
-        <AnimatedNumber value={metrics.score} fromZero delay={0.04} duration={0.9} className={styles.freshnessScore} />
-      </div>
-      <span className={styles.freshnessText}>{metrics.syncLabel}</span>
-    </div>
-  );
-}
-
 /** Watchlist 가로 줄용 미니 추이선 + 끝점 빛나는 점 */
 export function WatchlistSparkline({
   values,
@@ -270,17 +223,16 @@ export function WatchlistSparkline({
   );
 }
 
-/** 60분 안 진입 예상 굴뚝 수 반원 게이지 (자동차 RPM 시동 세리머니: 끝까지 훑고 제자리 안착) */
+/** AI 사전 예측(60분 안 위험 구간 진입 가능성) 굴뚝 수 반원 게이지 */
 export function ImminentRiskGauge({
   imminentCount,
-  totalApplied,
   highCount,
   midCount,
   lowCount,
   onClickFilter,
 }: {
   imminentCount: number;
-  totalApplied: number;
+  totalApplied?: number;
   highCount: number;
   midCount: number;
   lowCount: number;
@@ -293,7 +245,7 @@ export function ImminentRiskGauge({
   const cx = 130;
   const cy = 122;
   const r = 92;
-  const targetRatio = Math.min(1, Math.max(0.14, totalApplied > 0 ? imminentCount / Math.max(4, totalApplied) : 0.14));
+  const targetRatio = Math.min(1, Math.max(0, imminentCount / 10));
   const arcLen = Math.PI * r;
 
   const [liveRatio, setLiveRatio] = useState(skip ? targetRatio : 0);
@@ -386,11 +338,11 @@ export function ImminentRiskGauge({
     <div className={styles.gaugeBody}>
       <div className={styles.gaugeHeadline}>
         <AnimatedNumber value={imminentCount} fromZero delay={0.22} duration={0.95} className={styles.gaugeBigNum} />
-        <span className={styles.gaugeUnit}>/ {Math.max(totalApplied, imminentCount)}곳</span>
+        <span className={styles.gaugeUnit}>곳</span>
       </div>
 
       <div className={styles.gaugeSvgWrap}>
-        <svg viewBox="0 0 260 140" className={styles.gaugeSvg} role="img" aria-label={`60분 내 위험 진입 예상 ${imminentCount}곳`}>
+        <svg viewBox="0 0 260 140" className={styles.gaugeSvg} role="img" aria-label={`AI 사전 예측 ${imminentCount}곳`}>
           <defs>
             <pattern
               id={`hatch-gauge-${uid}`}
@@ -481,24 +433,27 @@ export function ImminentRiskGauge({
         </svg>
       </div>
 
-      <div className={styles.gaugeGrades}>
-        <span className={styles.gradeItem}>
-          <span className={styles.gradeDot} style={{ background: "var(--lv-risk)" }} />
-          높음 <strong><AnimatedNumber value={highCount} fromZero delay={0.34} duration={0.75} /></strong>
-        </span>
-        <span className={styles.gradeItem}>
-          <span className={styles.gradeDot} style={{ background: "var(--lv-warn)" }} />
-          보통 <strong><AnimatedNumber value={midCount} fromZero delay={0.42} duration={0.75} /></strong>
-        </span>
-        <span className={styles.gradeItem}>
-          <span className={styles.gradeDot} style={{ background: "var(--accent)" }} />
-          낮음 <strong><AnimatedNumber value={lowCount} fromZero delay={0.5} duration={0.75} /></strong>
-        </span>
+      <div className={styles.gaugeGradesBox}>
+        <div className={styles.gaugeGradesHeading}>진입 가능성 등급</div>
+        <div className={styles.gaugeGrades}>
+          <span className={styles.gradeItem}>
+            <span className={styles.gradeDot} style={{ background: "var(--lv-risk)" }} />
+            높음 <strong><AnimatedNumber value={highCount} fromZero delay={0.34} duration={0.75} /></strong>
+          </span>
+          <span className={styles.gradeItem}>
+            <span className={styles.gradeDot} style={{ background: "var(--lv-warn)" }} />
+            보통 <strong><AnimatedNumber value={midCount} fromZero delay={0.42} duration={0.75} /></strong>
+          </span>
+          <span className={styles.gradeItem}>
+            <span className={styles.gradeDot} style={{ background: "var(--accent)" }} />
+            낮음 <strong><AnimatedNumber value={lowCount} fromZero delay={0.5} duration={0.75} /></strong>
+          </span>
+        </div>
       </div>
 
       {onClickFilter && (
         <button type="button" className={styles.gaugeFootLink} onClick={onClickFilter}>
-          {imminentCount > 0 ? `진입 예상 ${imminentCount}곳 우선 보기 →` : "전체 예측 현황 보기 →"}
+          {imminentCount > 0 ? `AI 사전 예측 ${imminentCount}곳 보기 →` : "전체 예측 보기 →"}
         </button>
       )}
     </div>
@@ -620,10 +575,11 @@ export function PollutantTrendChart({
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  // 예측 구간 폭 (데스크톱 14%, 모바일은 좁은 폭에서도 점선이 보이도록 20%)
+  // 예측 구간 폭: NOx·SOx 둘 다 null이면 +1h 영역을 생략하고 실측 선을 끝까지 넓힌다
   const fcForecastNox = forecastPair?.nox?.pred_ratio_60m ?? null;
   const fcForecastSox = forecastPair?.sox?.pred_ratio_60m ?? null;
-  const forecastRatioW = isMobile ? 0.2 : 0.14;
+  const hasForecast = fcForecastNox !== null || fcForecastSox !== null;
+  const forecastRatioW = hasForecast ? (isMobile ? 0.2 : 0.14) : 0;
   const actualW = plotW * (1 - forecastRatioW);
   const nowX = padL + actualW;
   const forecastEndX = padL + plotW;
@@ -671,8 +627,8 @@ export function PollutantTrendChart({
     return { lineD: segs.join(" "), areaD, last };
   };
 
-  const noxGeom = useMemo(() => buildPath("nox"), [points, maxYVal, H, W]);
-  const soxGeom = useMemo(() => buildPath("sox"), [points, maxYVal, H, W]);
+  const noxGeom = useMemo(() => buildPath("nox"), [points, maxYVal, H, W, actualW]);
+  const soxGeom = useMemo(() => buildPath("sox"), [points, maxYVal, H, W, actualW]);
 
   // 끝점 직접 라벨 겹침 해소 (넉넉한 26px 간격 + 연결선용 원본 좌표 보존)
   const endLabels = useMemo(() => {
@@ -856,32 +812,36 @@ export function PollutantTrendChart({
             </linearGradient>
           </defs>
 
-          {/* '지금' 세로선 오른쪽(예측 영역) 배경을 4% 밝게 */}
-          <rect
-            x={nowX}
-            y={padT}
-            width={forecastEndX - nowX}
-            height={plotH}
-            rx="6"
-            fill={isEmerald ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)"}
-          />
-          <line
-            x1={nowX}
-            y1={padT}
-            x2={nowX}
-            y2={padT + plotH}
-            stroke={isEmerald ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.18)"}
-            strokeDasharray="3 3"
-            strokeWidth="1"
-          />
-          <text
-            x={isMobile ? Math.min(W - 4, forecastEndX + 26) : (nowX + forecastEndX) / 2}
-            y={isMobile ? padT - 9 : padT - 7}
-            textAnchor={isMobile ? "end" : "middle"}
-            className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
-          >
-            지금 → +1h
-          </text>
+          {/* '지금' 세로선 오른쪽(예측 영역) — 예측값이 하나 이상 있을 때만 표시 */}
+          {hasForecast && (
+            <>
+              <rect
+                x={nowX}
+                y={padT}
+                width={forecastEndX - nowX}
+                height={plotH}
+                rx="6"
+                fill={isEmerald ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)"}
+              />
+              <line
+                x1={nowX}
+                y1={padT}
+                x2={nowX}
+                y2={padT + plotH}
+                stroke={isEmerald ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.18)"}
+                strokeDasharray="3 3"
+                strokeWidth="1"
+              />
+              <text
+                x={isMobile ? Math.min(W - 4, forecastEndX + 26) : (nowX + forecastEndX) / 2}
+                y={isMobile ? padT - 9 : padT - 7}
+                textAnchor={isMobile ? "end" : "middle"}
+                className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
+              >
+                지금 → +1h
+              </text>
+            </>
+          )}
 
           {/* 90% · 100% 기준선 (가로 점선) */}
           <line
@@ -1074,7 +1034,7 @@ export function PollutantTrendChart({
 
           {/* 선 끝 직접 라벨 (NOx / SOx 간격 확보 · 예측 끝점에만 짧은 연결선 표시) */}
           {endLabels.map((lbl) => {
-            const hasForecastEnd = lbl.dotX >= forecastEndX - 2;
+            const hasForecastEnd = hasForecast && lbl.dotX >= forecastEndX - 2;
             return (
               <g key={lbl.id}>
                 {hasForecastEnd && (

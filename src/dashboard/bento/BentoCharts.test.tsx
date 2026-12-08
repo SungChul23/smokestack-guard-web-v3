@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DayData, Site } from "../../data/model";
+import type { StackForecast } from "../../forecast/types";
 import { installMedia } from "../../test/media";
-import { PollutantTrendChart, pickHeadlineReading } from "./BentoCharts";
+import { ImminentRiskGauge, PollutantTrendChart, pickHeadlineReading } from "./BentoCharts";
 
 const DONGHAE_SITE: Site = {
   id: "donghae-1",
@@ -87,5 +88,84 @@ describe("PollutantTrendChart 상단 큰 숫자와 물질 표시", () => {
     const noxTag = container.querySelector('[data-pollutant="nox"]');
     expect(noxTag).not.toBeNull();
     expect(noxTag).toHaveTextContent("NOx");
+  });
+
+  it("예측값이 없으면 '지금 → +1h' 구간을 그리지 않고, 한 물질이라도 pred_ratio_60m이 있으면 표시한다", () => {
+    const { rerender } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="emerald"
+        defaultPollutant="both"
+      />,
+    );
+    expect(screen.queryByText("지금 → +1h")).not.toBeInTheDocument();
+
+    const nullForecast: StackForecast = {
+      site_id: "donghae-1",
+      stack_key: "강원|동해|1",
+      facility_name: "동해화력발전(주)",
+      stack_no: "1",
+      region: "강원 동해시",
+      item: "nox",
+      measured_at: "2026-12-07T16:30:00",
+      ratio_pct: 78,
+      stage: "주의",
+      rule: "current_caution",
+      history_ratio: [74, 76, 78],
+      entry_prob_60m: null,
+      threshold: null,
+      pred_ratio_60m: null,
+      model_id: "N5.2-C",
+      history_cohort: "complete",
+      shap_top3: [],
+      last_outcome: null,
+    };
+    rerender(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="emerald"
+        defaultPollutant="both"
+        forecastPair={{ nox: nullForecast, sox: null }}
+      />,
+    );
+    expect(screen.queryByText("지금 → +1h")).not.toBeInTheDocument();
+
+    rerender(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="emerald"
+        defaultPollutant="both"
+        forecastPair={{ nox: { ...nullForecast, pred_ratio_60m: 86.5 }, sox: null }}
+      />,
+    );
+    expect(screen.getByText("지금 → +1h")).toBeInTheDocument();
+  });
+});
+
+describe("ImminentRiskGauge", () => {
+  it("분모('/ N곳') 없이 AI 사전 예측 굴뚝 수와 진입 가능성 등급, 하단 버튼을 표시한다", () => {
+    const { container } = render(
+      <ImminentRiskGauge
+        imminentCount={3}
+        totalApplied={10}
+        highCount={3}
+        midCount={2}
+        lowCount={5}
+        onClickFilter={() => {}}
+      />,
+    );
+
+    expect(container.textContent).not.toMatch(/\/\s*\d+곳/);
+    expect(screen.getByText("진입 가능성 등급")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "AI 사전 예측 3곳 보기 →" })).toBeInTheDocument();
   });
 });

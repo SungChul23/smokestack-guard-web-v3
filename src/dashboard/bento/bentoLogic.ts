@@ -10,7 +10,11 @@ import {
   type SiteState,
 } from "../../data/model";
 import type { RiskGrade, StackForecast } from "../../forecast/types";
-import { isImminentRiskHighlight, riskGradeOf } from "../../forecast/forecastLogic";
+import {
+  isImminentRiskHighlight,
+  riskGradeOf,
+  summarizeForecasts,
+} from "../../forecast/forecastLogic";
 import type { LevelKey } from "../../logic/status";
 import type { Notice } from "../notices";
 
@@ -373,14 +377,14 @@ export function buildBriefingQuestionPools(
     {
       id: "pred-priority",
       short: "예측",
-      title: "60분 진입 예상 우선순위",
-      question: "지금 60분 내 위험 구간 진입 예상 굴뚝은 무엇부터 봐야 해?",
+      title: "AI 사전 예측 우선순위",
+      question: "지금 AI 사전 예측(60분 안 위험 구간 진입 가능성) 굴뚝은 무엇부터 봐야 해?",
     },
     {
       id: "pred-high-prob",
       short: "예측",
-      title: "위험 진입 확률 높은 곳",
-      question: "60분 뒤 위험 진입 확률이 높은 굴뚝과 주요 판단 근거를 알려줘",
+      title: "위험 진입 가능성 높은 곳",
+      question: "60분 안 위험 구간 진입 가능성이 높은 굴뚝과 주요 판단 근거를 알려줘",
     },
     imminent[0]
       ? {
@@ -485,6 +489,7 @@ export function buildBriefingData(
 ): BriefingData {
   const counts = countByLevel([...states]);
   const imminent = forecasts.filter(isImminentRiskHighlight);
+  const imminentCount = summarizeForecasts(forecasts).imminentRiskCount;
   const topExceed = states.find((s) => s.level === "exceed");
   const topRising = risingNotices[0];
 
@@ -494,9 +499,9 @@ export function buildBriefingData(
 
   if (counts.exceed > 0 && topExceed) {
     highlight = `초과 ${counts.exceed}곳 · 위험 ${counts.risk}곳`;
-    tail = `이 감지됐습니다. ${topExceed.site.name} (${Math.round(topExceed.ratio ?? 0)}%) 우선 확인과 60분 내 진입 예상 ${imminent.length}곳의 선제 점검을 권고합니다.`;
-  } else if (imminent.length > 0) {
-    highlight = `60분 내 위험 진입 예상 ${imminent.length}곳`;
+    tail = `이 감지됐습니다. ${topExceed.site.name} (${Math.round(topExceed.ratio ?? 0)}%) 우선 확인과 AI 사전 예측 ${imminentCount}곳의 선제 점검을 권고합니다.`;
+  } else if (imminentCount > 0 && imminent[0]) {
+    highlight = `AI 사전 예측 ${imminentCount}곳`;
     tail = `이 포착됐습니다. ${imminent[0].facility_name} 등 급상승 굴뚝의 방지시설 운전 상태를 먼저 점검하세요.`;
   } else if (topRising) {
     highlight = `${topRising.name} 상승 추세`;

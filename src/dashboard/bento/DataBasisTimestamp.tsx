@@ -10,9 +10,14 @@ export interface DataBasisTimestampProps {
   measuredMs: number | null;
   /** 테스트·외부 동기화용 현재 시각 오버라이드 (생략 시 클라이언트 시각을 1분마다 갱신) */
   nowMs?: number;
+  /** 히어로 제목줄에 단독 칩으로 배치할 때 앞의 '지금 위험·초과 굴뚝' 문구를 생략 */
+  hideHeading?: boolean;
+  /** 히어로 상단 강조 크기(데스크톱 16px, 모바일 전체 폭 17px) */
+  prominent?: boolean;
 }
 
 const MINUTE_MS = 60_000;
+const STALE_THRESHOLD_MS = 90 * MINUTE_MS;
 
 /** 기준 시각과 현재 시각의 차이를 쉬운 상대 시간 문구로 변환한다 (예: "1시간 54분 전") */
 export function formatRelativeElapsed(measuredMs: number | null, nowMs: number): string | null {
@@ -67,7 +72,12 @@ const supportsFineHover = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-export default function DataBasisTimestamp({ measuredMs, nowMs }: DataBasisTimestampProps) {
+export default function DataBasisTimestamp({
+  measuredMs,
+  nowMs,
+  hideHeading = false,
+  prominent = false,
+}: DataBasisTimestampProps) {
   const reduced = useReducedMotion();
   const popoverId = useId();
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -96,6 +106,11 @@ export default function DataBasisTimestamp({ measuredMs, nowMs }: DataBasisTimes
   const effectiveNowMs = nowMs ?? clientNowMs;
   const slotText = measuredMs !== null ? formatSlot(measuredMs) : "—";
   const relativeText = formatRelativeElapsed(measuredMs, effectiveNowMs);
+  const isStale =
+    measuredMs !== null &&
+    Number.isFinite(measuredMs) &&
+    Number.isFinite(effectiveNowMs) &&
+    effectiveNowMs - measuredMs > STALE_THRESHOLD_MS;
   const open = pinned || hovered;
 
   const updatePosition = useCallback(() => {
@@ -169,71 +184,83 @@ export default function DataBasisTimestamp({ measuredMs, nowMs }: DataBasisTimes
     closeTimerRef.current = window.setTimeout(() => setHovered(false), 120);
   };
 
-  return (
-    <div className={styles.totalHeadingRow}>
-      <span className={styles.totalLabel}>지금 위험·초과 굴뚝</span>
-
-      <div className={styles.basisGroup}>
-        <span className={styles.basisChip} data-testid="data-basis-chip">
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={styles.basisClockIcon}
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9.5" />
-            <path d="M12 7v5l3.2 2" />
-          </svg>
-          <span className={styles.basisPrefix}>측정 기준</span>
-          <time
-            className={styles.basisTime}
-            dateTime={measuredMs !== null ? new Date(measuredMs).toISOString() : undefined}
-          >
-            {slotText}
-          </time>
-          {relativeText && (
-            <>
-              <span className={styles.basisSep} aria-hidden="true">
-                ·
-              </span>
-              <span className={styles.basisAgo}>{relativeText}</span>
-            </>
-          )}
-        </span>
-
-        <button
-          ref={btnRef}
-          type="button"
-          className={styles.basisHelpBtn}
-          aria-label="데이터 기준 시각 설명"
-          aria-expanded={open}
-          aria-controls={open ? popoverId : undefined}
-          aria-haspopup="dialog"
-          onClick={(e) => {
-            e.stopPropagation();
-            cancelHoverClose();
-            setPinned((prev) => {
-              const next = !prev;
-              if (!next) setHovered(false);
-              return next;
-            });
-          }}
-          onMouseEnter={() => {
-            if (!supportsFineHover()) return;
-            cancelHoverClose();
-            setHovered(true);
-          }}
-          onMouseLeave={scheduleHoverClose}
+  const chipGroup = (
+    <div
+      className={styles.basisGroup}
+      data-prominent={prominent ? "true" : undefined}
+    >
+      <span
+        className={styles.basisChip}
+        data-testid="data-basis-chip"
+        data-prominent={prominent ? "true" : undefined}
+        data-stale={isStale ? "true" : undefined}
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={styles.basisClockIcon}
+          aria-hidden="true"
         >
-          ?
-        </button>
-      </div>
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M12 7v5l3.2 2" />
+        </svg>
+        <span className={styles.basisPrefix}>측정 기준</span>
+        <time
+          className={styles.basisTime}
+          dateTime={measuredMs !== null ? new Date(measuredMs).toISOString() : undefined}
+        >
+          {slotText}
+        </time>
+        {relativeText && (
+          <>
+            <span className={styles.basisSep} aria-hidden="true">
+              ·
+            </span>
+            <span className={styles.basisAgo}>{relativeText}</span>
+          </>
+        )}
+      </span>
+
+      <button
+        ref={btnRef}
+        type="button"
+        className={styles.basisHelpBtn}
+        aria-label="데이터 기준 시각 설명"
+        aria-expanded={open}
+        aria-controls={open ? popoverId : undefined}
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          e.stopPropagation();
+          cancelHoverClose();
+          setPinned((prev) => {
+            const next = !prev;
+            if (!next) setHovered(false);
+            return next;
+          });
+        }}
+        onMouseEnter={() => {
+          if (!supportsFineHover()) return;
+          cancelHoverClose();
+          setHovered(true);
+        }}
+        onMouseLeave={scheduleHoverClose}
+      >
+        ?
+      </button>
+    </div>
+  );
+
+  return (
+    <div className={hideHeading ? styles.basisSoloWrap : styles.totalHeadingRow}>
+      {!hideHeading && <span className={styles.totalLabel}>지금 위험·초과 굴뚝</span>}
+
+      {chipGroup}
 
       {open &&
         typeof document !== "undefined" &&

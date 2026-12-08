@@ -144,7 +144,7 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
             {level === "ok" && <>정상 범위 · {eta ? `현재 추세면 약 ${eta * 30}분 뒤 기준 도달` : "30분마다 새 측정값 반영"}</>}
             {level === "warn" && (
               <>
-                <b>AI 사전 예측</b> 주의 구간 진입 · {eta ? `약 ${eta * 30}분 뒤 기준 초과 예상` : "기준에 근접"}
+                <b>AI 사전 예측</b> 위험 구간(90%) 접근 · {eta ? `약 ${eta * 30}분 뒤 기준 초과 가능성` : "기준에 근접"}
               </>
             )}
             {level === "alarm" && (

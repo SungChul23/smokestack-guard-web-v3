@@ -673,12 +673,13 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
           </label>
           <button
             type="button"
-            className={`${styles.btn} ${styles.toggle}`}
+            className={`${styles.btn} ${styles.toggle} ${styles.headerAction}`}
             aria-label={full ? "사이드 창으로 줄이기" : "전체 창으로 넓히기"}
             title={full ? "사이드 창으로 줄이기" : "전체 창으로 넓히기"}
             onClick={() => setMode(full ? "side" : "full")}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17l-5-5 5-5" /><path d="M18 17l-5-5 5-5" /></svg>
+            <span className={styles.mobileBtnLabel}>{full ? "좁게" : "넓게"}</span>
           </button>
           <button
             type="button"
@@ -692,6 +693,7 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
             {/* 시계 모양: 지난 대화 */}
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
             <span className={styles.btnLabel}>최근 대화</span>
+            <span className={styles.mobileBtnLabel}>최근</span>
           </button>
           <button
             type="button"
@@ -704,6 +706,7 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
             {/* 새 글(종이+연필) 모양: 새로고침(↻)과 헷갈리지 않게 */}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></svg>
             <span className={styles.btnLabel}>새 대화</span>
+            <span className={styles.mobileBtnLabel}>새 대화</span>
           </button>
           <button type="button" className={styles.btn} aria-label="에이전트 닫기" title="에이전트 닫기" onClick={onClose}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -791,12 +794,12 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
                         const made = planFromPreset(def, picked);
                         if ("error" in made) { setStarterError(made.error); return; }
                         setStarterError(null);
-                        postPlan(count !== null ? `${def.title} · 굴뚝 ${count}개` : def.title, made.plan, "starter");
+                        postPlan(count !== null ? `${def.title} · NOx ${count}곳` : def.title, made.plan, "starter");
                       }}
                     >
                       <span className={styles.starterText}>
                         {/* 숫자는 굴뚝 단위·NOx·가장 최근 값(실행 결과와 같은 정의) */}
-                        <strong>{def.title}{count !== null && <> · <b className={styles.starterCount}>굴뚝 {count}개</b></>}</strong>
+                        <strong>{def.title}{count !== null && <> · <b className={styles.starterCount}>NOx {count}곳</b></>}</strong>
                         {def.hint && <small>{def.hint}</small>}
                       </span>
                       <span aria-hidden="true" className={styles.starterArrow}>›</span>

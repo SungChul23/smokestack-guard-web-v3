@@ -161,7 +161,7 @@ export default function SiteDetailDrawer({
   const aiWarnHeaderDesc =
     isAiWarnHeader && primaryForecast ? aiWarningDescription(primaryForecast) : undefined;
   const displayLevel = isAiWarnHeader ? "warn" : (state.level ?? "gap");
-  const levelText = isAiWarnHeader ? "경고 · AI 예측" : state.level ? labelOf(state.level) : "측정 없음";
+  const levelText = isAiWarnHeader ? "경고 · AI 사전 예측" : state.level ? labelOf(state.level) : "측정 없음";
   const worstRatioText = detail.ratio !== null ? formatPct(detail.ratio) : "—";
   const worstPollutantText = pollutantName(detail.pollutant);
   const preview = isPreviewMode(); // PREVIEW-ONLY
@@ -410,7 +410,7 @@ export default function SiteDetailDrawer({
             </div>
 
             <div className={styles.overviewFoot}>
-              <span className={styles.overviewMeta}>전체 굴뚝 {site.stacks.length}개</span>
+              <span className={styles.overviewMeta}>굴뚝 {site.stacks.length}곳</span>
               <button type="button" className={styles.primaryLink} onClick={() => setTab("trend")}>
                 추세 자세히 보기 →
               </button>
@@ -463,7 +463,7 @@ export default function SiteDetailDrawer({
                   );
                   const rowLevel = stackAiWarn ? "warn" : (r.worstLevel ?? "gap");
                   const rowLevelLabel = stackAiWarn
-                    ? "경고 · AI 예측"
+                    ? "경고 · AI 사전 예측"
                     : r.worstLevel
                       ? labelOf(r.worstLevel)
                       : "측정 없음";

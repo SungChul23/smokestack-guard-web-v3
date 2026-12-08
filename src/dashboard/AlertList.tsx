@@ -163,7 +163,7 @@ export default function AlertList({
 
   const totalShown = rows.length + nearbyMatches.length;
   const headingSub = forecastRiskOnly
-    ? `곧 위험 진입 예상 ${totalShown}곳`
+    ? `AI 사전 예측 ${totalShown}곳`
     : favoritesOnly
       ? searching
         ? `즐겨찾기 검색 ${totalShown}곳`
@@ -219,7 +219,7 @@ export default function AlertList({
             {aiWarn && fc ? (
               <span className={styles.forecastTag} title={aiWarnDesc}>
                 <span aria-hidden="true">⚠</span>
-                <span>경고 · AI 예측</span>
+                <span>경고 · AI 사전 예측</span>
                 <span className={styles.forecastProb}>{formatProbPct(fc.entry_prob_60m)}</span>
               </span>
             ) : isImminent && fcGrade ? (

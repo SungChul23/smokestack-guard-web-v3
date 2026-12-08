@@ -24,6 +24,7 @@ import {
   isForecastStale,
   primaryForecastForSite,
   riskGradeOf,
+  summarizeRiskGradesByStack,
 } from "../../forecast/forecastLogic";
 import type { ForecastStatus, ForecastSummary, StackForecast } from "../../forecast/types";
 import { ALERT_LEVELS, labelOf, type LevelKey } from "../../logic/status";
@@ -45,7 +46,6 @@ import DataBasisTimestamp from "./DataBasisTimestamp";
 import StackChips from "./StackChips";
 import {
   AnimatedNumber,
-  FreshnessMeter,
   ImminentRiskGauge,
   PollutantTrendChart,
   WatchlistSparkline,
@@ -54,7 +54,6 @@ import {
   CAROUSEL_INTERVAL_MS,
   buildBriefingData,
   buildFavoriteStackEntries,
-  computeFreshnessMetrics,
   computeRiskExceedDelta,
   nextCarouselIndex,
   paginateItems,
@@ -529,9 +528,8 @@ export default function BentoDashboard({
     selectSite(siteId, stackCode ?? undefined);
   };
 
-  // 데이터 신선도 · 위험 변화 · 즐겨찾기 전체 + 4개 페이지네이션 · AI 브리핑
+  // 현재 시각 기준 · 위험 변화 · 즐겨찾기 전체 + 4개 페이지네이션 · AI 브리핑
   const nowMs = freshnessNowMs ?? tickNow;
-  const freshness = useMemo(() => computeFreshnessMetrics(latestMs, nowMs), [latestMs, nowMs]);
 
   const riskDelta = useMemo(
     () => (ready ? computeRiskExceedDelta(ready.sites, ready.day, slot) : null),
@@ -605,19 +603,8 @@ export default function BentoDashboard({
     onAgentOpenChange(true);
   };
 
-  // 60분 진입 예상 등급별 집계 (숫자 % 대신 등급 높음·보통·낮음)
-  const gradeCounts = useMemo(() => {
-    let high = 0;
-    let mid = 0;
-    let low = 0;
-    for (const f of forecasts) {
-      const g = riskGradeOf(f);
-      if (g === "높음") high++;
-      else if (g === "보통") mid++;
-      else if (g === "낮음") low++;
-    }
-    return { high, mid, low };
-  }, [forecasts]);
+  // 지금 90% 미만 굴뚝 단위 60분 안 진입 가능성 등급 집계 (같은 굴뚝 NOx·SOx 중 높은 등급 1개만)
+  const gradeCounts = useMemo(() => summarizeRiskGradesByStack(forecasts), [forecasts]);
 
   // 경고 목록 탭별 건수 집계 (검색어가 있으면 검색 결과 기준, 60분 진입 예상은 실측 정상 굴뚝도 포함)
   const alertTabCounts = useMemo(() => {
@@ -1048,12 +1035,19 @@ export default function BentoDashboard({
                 {/* ═══════ 1. 관제 (첫 화면) ═══════ */}
                 {nav === "overview" && (
                   <div className={styles.overviewGrid}>
-                    {/* Row 1: Hero Bento (KPI + 신선도 15눈금 + 초록 강조 선택 굴뚝 추세) */}
+                    {/* Row 1: Hero Bento (KPI + 측정 기준 시각 + 초록 강조 선택 굴뚝 추세) */}
                     <motion.section className={styles.heroCard} {...cardMotion(0)} aria-label="관제 요약 및 선택 굴뚝 추세">
                       <div className={styles.heroTopBar}>
                         <div className={styles.heroTopLeft}>
                           <h1 className={styles.heroTitle}>전국 굴뚝 관제 현황</h1>
-                          <FreshnessMeter metrics={freshness} />
+                        </div>
+                        <div className={styles.heroBasisSlot}>
+                          <DataBasisTimestamp
+                            measuredMs={ready.day.times[slot] ?? null}
+                            nowMs={freshnessNowMs}
+                            hideHeading
+                            prominent
+                          />
                         </div>
                         <div className={styles.heroTopActions}>
                           <button
@@ -1072,10 +1066,7 @@ export default function BentoDashboard({
                         {/* 좌측: 위험·초과 큰 숫자 + 4단계 안쪽 칸 */}
                         <div className={styles.heroKpiCol}>
                           <div className={styles.totalBlock}>
-                            <DataBasisTimestamp
-                              measuredMs={ready.day.times[slot] ?? null}
-                              nowMs={freshnessNowMs}
-                            />
+                            <span className={styles.totalLabel}>지금 위험·초과 굴뚝</span>
                             <div className={styles.totalNumberRow}>
                               <span className={styles.bigHeroNum}>
                                 <AnimatedNumber value={riskDelta?.current ?? 0} fromZero delay={0.08} duration={0.9} />
@@ -1238,7 +1229,7 @@ export default function BentoDashboard({
                           </span>
                           <span>즐겨찾기한 굴뚝</span>
                           {allFavoriteEntries.length > 0 && (
-                            <span className={styles.watchCountBadge}>{allFavoriteEntries.length}개</span>
+                            <span className={styles.watchCountBadge}>{allFavoriteEntries.length}곳</span>
                           )}
                         </span>
                         <button
@@ -1409,7 +1400,7 @@ export default function BentoDashboard({
                                 {MAP_MODES.find((m) => m.key === mapMode)?.label ?? "기본"}
                               </span>
                             </div>
-                            <span className={styles.cardSub}>위험·초과 마커 클릭 시 상세 열기</span>
+                            <span className={styles.cardSub}>위험·초과 굴뚝을 누르면 상세가 열립니다</span>
                           </div>
                           <button
                             type="button"
@@ -1479,7 +1470,7 @@ export default function BentoDashboard({
                                                 title={aiWarningDescription(fc)}
                                               >
                                                 <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                                                경고 · AI 예측
+                                                경고 · AI 사전 예측
                                               </span>
                                             ) : lv ? (
                                               <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
@@ -1513,12 +1504,12 @@ export default function BentoDashboard({
                         </button>
                       </motion.section>
 
-                      {/* 3-3. 60분 안 진입 예상 굴뚝 수 (Risk Score 게이지) */}
-                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} data-tour="overview-imminent" {...cardMotion(4)} aria-label="60분 안 진입 예상 굴뚝 수">
+                      {/* 3-3. AI 사전 예측 (60분 안 위험 구간 진입 가능성 게이지) */}
+                      <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} data-tour="overview-imminent" {...cardMotion(4)} aria-label="AI 사전 예측">
                         <div className={styles.cardHead}>
                           <div>
-                            <h2 className={styles.cardTitle}>60분 진입 예상</h2>
-                            <span className={styles.cardSub}>위험(90%) 도달 예측</span>
+                            <h2 className={styles.cardTitle}>AI 사전 예측</h2>
+                            <span className={styles.cardSub}>60분 안 위험 구간(90%) 진입 가능성</span>
                             {forecasts.length > 0 && !overviewForecastStale && overviewForecastClock && (
                               <div className={styles.aiBasisClock}>기준 {overviewForecastClock}</div>
                             )}
@@ -1526,7 +1517,7 @@ export default function BentoDashboard({
                           <button
                             type="button"
                             className={styles.roundIconBtn}
-                            aria-label="진입 예상 목록 보기"
+                            aria-label="AI 사전 예측 목록 보기"
                             onClick={() => {
                               setAlertLevelFilter("imminent");
                               setNav("alerts");
@@ -1657,7 +1648,7 @@ export default function BentoDashboard({
                       <div>
                         <h1 className={styles.heroTitle}>전국 굴뚝 관제 지도</h1>
                         <span className={styles.cardSub}>
-                          전국 → 시도 → 시군 → 사업장 탐색 · 선택한 지도 방식은 관제 화면과 자동 동기화됩니다
+                          지역을 누르면 확대, 굴뚝을 누르면 상세가 열립니다
                         </span>
                       </div>
                       <div className={styles.mapModeSegGroup} role="group" aria-label="지도 배경 선택">
@@ -1705,7 +1696,7 @@ export default function BentoDashboard({
                     <div className={styles.filterToolbar}>
                       <div>
                         <h1 className={styles.heroTitle}>경고 목록 ({filteredAlertPageRows.length}곳)</h1>
-                        <span className={styles.cardSub}>행 클릭 시 상세 분석 패널이 겹쳐서 열립니다</span>
+                        <span className={styles.cardSub}>굴뚝을 누르면 상세가 열립니다</span>
                       </div>
 
                       <div className={styles.searchInputBox}>
@@ -1723,7 +1714,7 @@ export default function BentoDashboard({
                         {(
                           [
                             { key: "all", label: "전체 경고", dot: "var(--accent)" },
-                            { key: "imminent", label: "60분 진입 예상", dot: "#4C9AFF" },
+                            { key: "imminent", label: "AI 사전 예측", dot: "#4C9AFF" },
                             { key: "exceed", label: "초과 ≥100%", dot: "var(--lv-exceed)" },
                             { key: "risk", label: "위험 ≥90%", dot: "var(--lv-risk)" },
                             { key: "warn", label: "경고 ≥80%", dot: "var(--lv-warn)" },
@@ -1781,7 +1772,7 @@ export default function BentoDashboard({
                                 <th>단계</th>
                                 <th>NOx</th>
                                 <th>SOx</th>
-                                <th>60분 진입 예측</th>
+                                <th>60분 안 진입 가능성</th>
                                 <th style={{ textAlign: "right" }}>즐겨찾기</th>
                               </tr>
                             </thead>
@@ -1793,7 +1784,9 @@ export default function BentoDashboard({
                                 const soxR = s ? ratioOf(s.sox[slot] ?? null, s.soxLimit) : null;
                                 const lv = st.level;
                                 const fc = forecastBySiteId.get(st.site.id);
-                                const grade = fc ? riskGradeOf(fc) : null;
+                                const alreadyInRisk =
+                                  lv === "risk" || lv === "exceed" || Boolean(fc && isAlreadyInRisk(fc));
+                                const grade = !alreadyInRisk && fc ? riskGradeOf(fc) : null;
                                 const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
                                 const isFav = favorites.includes(st.site.id);
                                 return (
@@ -1817,7 +1810,7 @@ export default function BentoDashboard({
                                           title={aiWarningDescription(fc)}
                                         >
                                           <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                                          경고 · AI 예측
+                                          경고 · AI 사전 예측
                                         </span>
                                       ) : lv ? (
                                         <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
@@ -1835,13 +1828,11 @@ export default function BentoDashboard({
                                       {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
                                     </td>
                                     <td>
-                                      {grade ? (
+                                      {alreadyInRisk ? (
+                                        <span style={{ color: "var(--text-3)" }}>—</span>
+                                      ) : grade ? (
                                         <span className={styles.gradeBadge} data-grade={grade}>
                                           {grade}
-                                        </span>
-                                      ) : fc && isAlreadyInRisk(fc) ? (
-                                        <span className={styles.gradeBadge} data-grade="높음">
-                                          위험 구간
                                         </span>
                                       ) : (
                                         <span style={{ color: "var(--text-3)" }}>—</span>
@@ -1884,7 +1875,9 @@ export default function BentoDashboard({
                           const soxR = s ? ratioOf(s.sox[slot] ?? null, s.soxLimit) : null;
                           const lv = st.level;
                           const fc = forecastBySiteId.get(st.site.id);
-                          const grade = fc ? riskGradeOf(fc) : null;
+                          const alreadyInRisk =
+                            lv === "risk" || lv === "exceed" || Boolean(fc && isAlreadyInRisk(fc));
+                          const grade = !alreadyInRisk && fc ? riskGradeOf(fc) : null;
                           const aiWarn = Boolean(fc && isAiWarning(fc) && lv !== "risk" && lv !== "exceed");
                           const isFav = favorites.includes(st.site.id);
                           return (
@@ -1901,10 +1894,10 @@ export default function BentoDashboard({
                                       <span
                                         className={styles.stageTag}
                                         data-ai-warning="true"
-                                        title={aiWarningDescription(fc)}
+                                        title={`경고 · AI 사전 예측 — ${aiWarningDescription(fc)}`}
                                       >
                                         <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                                        경고 · AI 예측
+                                        경고 · AI
                                       </span>
                                     ) : lv ? (
                                       <span className={styles.stageTag} style={{ color: LEVEL_COLORS[lv] }}>
@@ -1942,13 +1935,11 @@ export default function BentoDashboard({
                                   </strong>
                                 </span>
                                 <span className={styles.alertMobileForecastSlot}>
-                                  {grade ? (
+                                  {alreadyInRisk ? (
+                                    <span style={{ color: "var(--text-3)" }}>—</span>
+                                  ) : grade ? (
                                     <span className={styles.gradeBadge} data-grade={grade}>
                                       60분 {grade}
-                                    </span>
-                                  ) : fc && isAlreadyInRisk(fc) ? (
-                                    <span className={styles.gradeBadge} data-grade="높음">
-                                      위험 구간
                                     </span>
                                   ) : null}
                                 </span>
@@ -2149,7 +2140,7 @@ export default function BentoDashboard({
                               title={aiWarningDescription(detailPrimaryFc)}
                             >
                               <span className={styles.stageDot} style={{ background: LEVEL_COLORS.warn }} />
-                              경고 · AI 예측
+                              경고 · AI 사전 예측
                             </span>
                           );
                         }

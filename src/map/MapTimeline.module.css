@@ -7,6 +7,12 @@
   gap: 6px;
 }
 
+@media (min-width: 761px) {
+  .wrap[data-reserve-right="true"] {
+    padding-right: 172px;
+  }
+}
+
 .pastBanner {
   align-self: flex-start;
   display: inline-flex;

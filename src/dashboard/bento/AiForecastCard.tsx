@@ -459,15 +459,15 @@ export default function AiForecastCard({
   if (!primaryForecast) {
     if (forecastStatus === "loading") {
       return (
-        <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
+        <section className={styles.aiHeroCard} aria-label="AI 사전 예측 · 60분 뒤">
           <div className={styles.aiHeroTop}>
             <div className={styles.aiEyebrowRow}>
               <span className={styles.aiBadgePill}>
                 <span className={styles.aiPulseDot} aria-hidden="true" />
-                60분 뒤 위험 예측
+                AI 사전 예측
               </span>
               <div className={styles.aiTitleWithHelp}>
-                <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+                <h3 className={styles.aiHeroTitle}>AI 사전 예측 · 60분 뒤</h3>
                 <ForecastHelpButton />
               </div>
             </div>
@@ -482,15 +482,15 @@ export default function AiForecastCard({
 
     if (forecastStatus === "empty" || forecastStatus === "error") {
       return (
-        <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
+        <section className={styles.aiHeroCard} aria-label="AI 사전 예측 · 60분 뒤">
           <div className={styles.aiHeroTop}>
             <div className={styles.aiEyebrowRow}>
               <span className={styles.aiBadgePill}>
                 <span className={styles.aiPulseDot} aria-hidden="true" />
-                60분 뒤 위험 예측
+                AI 사전 예측
               </span>
               <div className={styles.aiTitleWithHelp}>
-                <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+                <h3 className={styles.aiHeroTitle}>AI 사전 예측 · 60분 뒤</h3>
                 <ForecastHelpButton />
               </div>
             </div>
@@ -507,15 +507,15 @@ export default function AiForecastCard({
 
     if (!showEmptyState) return null;
     return (
-      <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
+      <section className={styles.aiHeroCard} aria-label="AI 사전 예측 · 60분 뒤">
         <div className={styles.aiHeroTop}>
           <div className={styles.aiEyebrowRow}>
             <span className={styles.aiBadgePill}>
               <span className={styles.aiPulseDot} aria-hidden="true" />
-              60분 뒤 위험 예측
+              AI 사전 예측
             </span>
             <div className={styles.aiTitleWithHelp}>
-              <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+              <h3 className={styles.aiHeroTitle}>AI 사전 예측 · 60분 뒤</h3>
               <ForecastHelpButton />
             </div>
           </div>
@@ -540,6 +540,8 @@ export default function AiForecastCard({
   const g = riskGradeOf(fc);
   const delta = predDelta(fc);
   const alreadyRisk = isAlreadyInRisk(fc);
+  const alreadyExceeded =
+    fc.stage === "초과" || (fc.ratio_pct !== null && Number.isFinite(fc.ratio_pct) && fc.ratio_pct >= 100);
   const aiWarn = isAiWarning(fc);
   const aiWarnDesc = aiWarn ? aiWarningDescription(fc) : null;
   const probPct =
@@ -560,15 +562,15 @@ export default function AiForecastCard({
   const fromMetrics = prevMetricsRef.current;
 
   return (
-    <section className={styles.aiHeroCard} aria-label="60분 뒤 위험 구간 진입 예측">
+    <section className={styles.aiHeroCard} aria-label="AI 사전 예측 · 60분 뒤">
       <div className={styles.aiHeroTop}>
         <div className={styles.aiEyebrowRow}>
           <span className={styles.aiBadgePill}>
             <span className={styles.aiPulseDot} aria-hidden="true" />
-            60분 뒤 위험 예측
+            AI 사전 예측
           </span>
           <div className={styles.aiTitleWithHelp}>
-            <h3 className={styles.aiHeroTitle}>60분 뒤 위험 구간 진입 예측</h3>
+            <h3 className={styles.aiHeroTitle}>AI 사전 예측 · 60분 뒤</h3>
             <ForecastHelpButton />
           </div>
         </div>
@@ -652,7 +654,7 @@ export default function AiForecastCard({
                           title={aiWarnDesc ?? undefined}
                           data-ai-warning="true"
                         >
-                          경고 · AI 예측
+                          경고 · AI 사전 예측
                         </span>
                       ) : (
                         <span>{fc.stage}</span>
@@ -679,6 +681,7 @@ export default function AiForecastCard({
                   <div className={styles.aiStatBlock}>
                     <span className={styles.aiStatLabel}>
                       <span>60분 뒤 예상 비율</span>
+                      <span className={styles.aiRefTag}>참고값</span>
                       <InlineInfoTip
                         label="60분 뒤 예상 비율 설명"
                         text="AI 회귀 모델이 예상한 60분 뒤 비율입니다. 참고값이며 단계 판정에는 쓰지 않습니다."
@@ -695,7 +698,7 @@ export default function AiForecastCard({
                       />
                     ) : (
                       <span className={styles.aiStatNum} style={{ color: predColor }}>
-                        {alreadyRisk ? "위험 유지" : "—"}
+                        —
                       </span>
                     )}
                   </div>
@@ -705,13 +708,13 @@ export default function AiForecastCard({
                   <div className={styles.aiGradeRow}>
                     {alreadyRisk ? (
                       <span className={styles.aiGradeHeroPill} data-grade="높음">
-                        이미 위험 구간
+                        {alreadyExceeded ? "이미 초과" : "이미 위험 구간"}
                       </span>
                     ) : fc.stage === "판단 보류" ? (
                       <span className={styles.aiGradeHeroPill}>{holdReasonLabel(fc.rule)}</span>
                     ) : g ? (
                       <span className={styles.aiGradeHeroPill} data-grade={g}>
-                        <span>진입 위험 · {g}</span>
+                        <span>진입 가능성 · {g}</span>
                         {probPct !== null && (
                           <TransitionMetric
                             value={probPct}
@@ -740,8 +743,8 @@ export default function AiForecastCard({
                     {aiWarnDesc
                       ? aiWarnDesc
                       : probPct !== null
-                        ? `60분 내 위험 구간(90%) 진입 확률 ${probPct}%`
-                        : "법정 위험 기준 90% 도달 예측"}
+                        ? `60분 안 위험 구간(90%) 진입 가능성 ${probPct}%`
+                        : "위험 구간(90%) 진입 가능성"}
                   </span>
                 </div>
               </div>
