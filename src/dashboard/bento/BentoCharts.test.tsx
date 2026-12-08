@@ -151,6 +151,32 @@ describe("PollutantTrendChart 상단 큰 숫자와 물질 표시", () => {
   });
 });
 
+describe("PollutantTrendChart 세로축 고정·기간 (2026-12-08)", () => {
+  const lineYs = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll("line[stroke-dasharray='4 4']")).map((l) => Number(l.getAttribute("y1")));
+
+  it("값이 304%여도 축은 0~150%이고 90·100 기준선 높이는 50% 굴뚝과 같다. 넘은 값은 ▲와 실제 최고값", () => {
+    const low = render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(50, null)} slot={2} />);
+    const lowYs = lineYs(low.container);
+    low.unmount();
+    const { container } = render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(304, null)} slot={2} />);
+    expect(lineYs(container)).toEqual(lowYs);
+    for (const t of ["0%", "50%", "100%", "150%"]) expect(screen.getByText(t)).toBeInTheDocument();
+    expect(screen.getByText("▲ 150% 넘음 · 최고 304%")).toBeInTheDocument();
+    expect(screen.getByText("304.0%")).toBeInTheDocument();
+  });
+
+  it("첫 화면 기본은 6·12·24시간(전체 없음), 이력이 있는 곳은 7일·30일까지", () => {
+    const { rerender } = render(<PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(50, null)} slot={2} />);
+    const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(tabs()).toEqual(["6시간", "12시간", "24시간"]);
+    rerender(
+      <PollutantTrendChart site={DONGHAE_SITE} stackCode="1" day={makeDay(50, null)} slot={2} periods={["6h", "12h", "24h", "7d", "30d"]} />,
+    );
+    expect(tabs()).toEqual(["6시간", "12시간", "24시간", "7일", "30일"]);
+  });
+});
+
 describe("ImminentRiskGauge", () => {
   it("분모('/ N곳') 없이 AI 사전 예측 굴뚝 수와 진입 가능성 등급, 하단 버튼을 표시한다", () => {
     const { container } = render(

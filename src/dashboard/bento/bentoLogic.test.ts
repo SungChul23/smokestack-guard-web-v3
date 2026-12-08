@@ -7,6 +7,7 @@ import {
   buildBriefingQuestionPools,
   buildFavoriteStackEntries,
   buildPollutantPoints,
+  seriesSegments,
   computeFreshnessMetrics,
   computeRiskExceedDelta,
   computeRpmSweepRatio,
@@ -86,6 +87,26 @@ describe("bentoLogic 순수 함수", () => {
     expect(buildPollutantPoints(day, "S1:1", 47, "6h")).toHaveLength(12);
     expect(buildPollutantPoints(day, "S1:1", 47, "12h")).toHaveLength(24);
     expect(buildPollutantPoints(day, "S1:1", 47, "24h")).toHaveLength(48);
+  });
+
+  it("추세선 조각: 끊긴 칸에서 나누고, 혼자 있는 값은 점, 채우기는 조각마다 따로(12-08)", () => {
+    const g = seriesSegments([10, 20, null, 30, null, null, 40, 50], (i) => i * 10, (v) => 100 - v, 100);
+    expect(g.dots.map((d) => d.v)).toEqual([30]);
+    expect(g.lineD.match(/M /g)).toHaveLength(2);
+    expect(g.areaD.match(/Z/g)).toHaveLength(2);
+    expect(g.last?.v).toBe(50);
+    expect(seriesSegments([null, 7], (i) => i, (v) => v, 0)).toMatchObject({ lineD: "", dots: [{ v: 7 }], last: { v: 7 } });
+  });
+
+  it("7일·30일은 그만큼(이력이 짧으면 있는 만큼) 칸을 쓰고 날짜를 붙인다", () => {
+    const t0 = Date.UTC(2026, 11, 1, 0, 0);
+    const long: DayData = {
+      times: Array.from({ length: 400 }, (_, i) => t0 + i * 30 * 60000),
+      stacks: { "S1:1": { nox: Array(400).fill("50"), sox: Array(400).fill(null), noxLimit: "100", soxLimit: "100" } },
+    };
+    expect(buildPollutantPoints(long, "S1:1", 399, "7d")).toHaveLength(336);
+    expect(buildPollutantPoints(long, "S1:1", 399, "30d")).toHaveLength(400);
+    expect(buildPollutantPoints(long, "S1:1", 399, "7d")[0].date).toMatch(/^\d{2}-\d{2}$/);
   });
 
   it("즐겨찾기한 사업장 목록만 순서대로 즐겨찾기 바로 변환한다", () => {

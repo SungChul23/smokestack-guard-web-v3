@@ -5,6 +5,9 @@ import type { DayData, Site } from "../../data/model";
 import type { StackForecast } from "../../forecast/types";
 import {
   buildPollutantPoints,
+  CHART_Y_MAX,
+  isLongPeriod,
+  seriesSegments,
   computeRpmSweepRatio,
   gaugeArcPoint,
   resolveNonOverlappingLabels,
@@ -460,12 +463,17 @@ export function ImminentRiskGauge({
   );
 }
 
-const PERIOD_OPTIONS: ReadonlyArray<{ key: PeriodWindow; label: string }> = [
-  { key: "6h", label: "6시간" },
-  { key: "12h", label: "12시간" },
-  { key: "24h", label: "24시간" },
-  { key: "all", label: "전체" },
-];
+const PERIOD_LABEL: Record<PeriodWindow, string> = {
+  "6h": "6시간",
+  "12h": "12시간",
+  "24h": "24시간",
+  "7d": "7일",
+  "30d": "30일",
+  all: "전체",
+};
+/** 첫 화면(하루치 자료만 있음) 기본 기간. 굴뚝 이력을 받는 상세·추세는 7일·30일을 더 준다 */
+export const DAY_PERIODS: readonly PeriodWindow[] = ["6h", "12h", "24h"];
+export const HISTORY_PERIODS: readonly PeriodWindow[] = ["6h", "12h", "24h", "7d", "30d"];
 
 export interface PollutantTrendChartProps {
   site: Site;
@@ -475,6 +483,8 @@ export interface PollutantTrendChartProps {
   forecastPair?: { nox: StackForecast | null; sox: StackForecast | null };
   variant?: "emerald" | "surface";
   defaultPeriod?: PeriodWindow;
+  /** 기간 버튼(기본 6·12·24시간). 굴뚝 이력(/api/series)을 쓰는 곳은 HISTORY_PERIODS */
+  periods?: readonly PeriodWindow[];
   defaultPollutant?: PollutantMode;
   height?: number;
   onOpenDetail?: () => void;
@@ -483,7 +493,8 @@ export interface PollutantTrendChartProps {
 /**
  * NOx(#4C9AFF) · SOx(#B48CFF) 고정색 추세 차트:
  * - 토글 [NOx | SOx | 둘 다] (기본 NOx)
- * - 기간 탭 6시간·12시간·24시간·전체 (선택 밑줄)
+ * - 기간 탭 6시간·12시간·24시간(+ 이력이 있으면 7일·30일, 선택 밑줄)
+ * - 세로축 0~150% 고정(기준선이 늘 같은 높이). 넘는 값은 맨 위에 붙이고 ▲, 숫자는 실제 값
  * - 사선 빗금 패턴 채우기 + 두 시점 세로 강조 띠 + 어두운 비교 툴팁 카드
  * - '지금' 세로선 오른쪽 배경 4% 밝게 + 점선 1시간 예측 + 옅은 신뢰 띠
  * - 90%("위험 90") · 100%("초과 100") 기준선 + 겹치지 않는 끝점 라벨
@@ -496,6 +507,7 @@ export function PollutantTrendChart({
   forecastPair,
   variant = "emerald",
   defaultPeriod = "12h",
+  periods = DAY_PERIODS,
   defaultPollutant = "nox",
   height = 216,
   onOpenDetail,
@@ -584,48 +596,21 @@ export function PollutantTrendChart({
   const nowX = padL + actualW;
   const forecastEndX = padL + plotW;
 
-  const maxYVal = useMemo(() => {
-    let m = 112;
-    for (const p of points) {
-      if (showNox && p.nox !== null) m = Math.max(m, p.nox + 12);
-      if (showSox && p.sox !== null) m = Math.max(m, p.sox + 12);
-    }
-    if (showNox && fcForecastNox !== null) m = Math.max(m, fcForecastNox + 12);
-    if (showSox && fcForecastSox !== null) m = Math.max(m, fcForecastSox + 12);
-    return Math.ceil(m / 10) * 10;
-  }, [points, showNox, showSox, fcForecastNox, fcForecastSox]);
+  // 세로축 고정(2026-12-08): 값에 따라 늘이지 않는다. 150%를 넘는 값은 맨 위에 붙여 그린다
+  const maxYVal = CHART_Y_MAX;
+  const overMax = useMemo(
+    () =>
+      points
+        .map((p, i) => ({ i, v: Math.max(showNox && p.nox !== null ? p.nox : -1, showSox && p.sox !== null ? p.sox : -1) }))
+        .filter((x) => x.v > CHART_Y_MAX),
+    [points, showNox, showSox],
+  );
 
   const xAt = (i: number) =>
     points.length <= 1 ? padL : padL + (i / (points.length - 1)) * actualW;
-  const yAt = (v: number) => padT + plotH - (Math.max(0, v) / maxYVal) * plotH;
+  const yAt = (v: number) => padT + plotH - (Math.min(maxYVal, Math.max(0, v)) / maxYVal) * plotH;
 
-  const buildPath = (key: "nox" | "sox") => {
-    const segs: string[] = [];
-    let areaD = "";
-    const validPts: Array<{ x: number; y: number; v: number; i: number }> = [];
-    points.forEach((p, i) => {
-      const v = p[key];
-      if (v !== null) {
-        validPts.push({ x: xAt(i), y: yAt(v), v, i });
-      }
-    });
-    if (validPts.length === 0) return { lineD: "", areaD: "", last: null as null | { x: number; y: number; v: number } };
-    let current = "";
-    validPts.forEach((pt, idx) => {
-      const prev = idx > 0 ? validPts[idx - 1] : null;
-      if (!prev || pt.i - prev.i > 1) {
-        if (current) segs.push(current);
-        current = `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
-      } else {
-        current += ` L ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
-      }
-    });
-    if (current) segs.push(current);
-    const first = validPts[0];
-    const last = validPts[validPts.length - 1];
-    areaD = `${segs.join(" ")} L ${last.x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${first.x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
-    return { lineD: segs.join(" "), areaD, last };
-  };
+  const buildPath = (key: "nox" | "sox") => seriesSegments(points.map((p) => p[key]), xAt, yAt, padT + plotH);
 
   const noxGeom = useMemo(() => buildPath("nox"), [points, maxYVal, H, W, actualW]);
   const soxGeom = useMemo(() => buildPath("sox"), [points, maxYVal, H, W, actualW]);
@@ -654,6 +639,7 @@ export function PollutantTrendChart({
 
   const y90 = yAt(90);
   const y100 = yAt(100);
+  const longPeriod = isLongPeriod(period);
   const xTickIndices = useMemo(() => {
     if (points.length <= 1) return [0];
     const steps = isMobile ? (W < 312 ? 2 : 3) : 4;
@@ -665,6 +651,14 @@ export function PollutantTrendChart({
       ),
     );
   }, [points.length, isMobile, W]);
+
+  // 긴 기간 눈금: 날짜가 겹치면(이력이 하루 남짓) 날짜+시각, 아니면 날짜만
+  const tickDatesRepeat = useMemo(() => {
+    const ds = xTickIndices.map((i) => points[i]?.date);
+    return new Set(ds).size < ds.length;
+  }, [xTickIndices, points]);
+  const tickText = (pt: (typeof points)[number]) =>
+    longPeriod ? (tickDatesRepeat ? `${pt.date} ${pt.label}` : pt.date) : pt.label;
 
   const primaryGeom = primaryKey === "sox" ? soxGeom : noxGeom;
   const hoverX = isHovering ? xAt(hoverIdx) : null;
@@ -753,19 +747,19 @@ export function PollutantTrendChart({
 
           {/* 기간 탭: 6시간 · 12시간 · 24시간 · 전체 (선택 시 밑줄) */}
           <div className={styles.periodTabs} role="tablist" aria-label="추세 기간">
-            {PERIOD_OPTIONS.map((p) => (
+            {periods.map((key) => (
               <button
-                key={p.key}
+                key={key}
                 type="button"
                 role="tab"
-                aria-selected={period === p.key}
+                aria-selected={period === key}
                 className={styles.periodTab}
                 onClick={() => {
-                  setPeriod(p.key);
+                  setPeriod(key);
                   setHoverIdx(null);
                 }}
               >
-                {p.label}
+                {PERIOD_LABEL[key]}
               </button>
             ))}
           </div>
@@ -843,6 +837,15 @@ export function PollutantTrendChart({
             </>
           )}
 
+          {/* 초과 구간(100% 이상) 옅은 띠: 기준을 넘은 값이 눈에 띄게 */}
+          <rect
+            x={padL}
+            y={padT}
+            width={forecastEndX - padL}
+            height={Math.max(0, y100 - padT)}
+            fill={isEmerald ? "rgba(90,8,48,0.34)" : "rgba(225,29,116,0.08)"}
+          />
+
           {/* 90% · 100% 기준선 (가로 점선) */}
           <line
             x1={padL}
@@ -853,9 +856,6 @@ export function PollutantTrendChart({
             strokeDasharray="4 4"
             strokeWidth="1.1"
           />
-          <text x={padL - 5} y={y100 + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
-            100%
-          </text>
 
           <line
             x1={padL}
@@ -866,9 +866,12 @@ export function PollutantTrendChart({
             strokeDasharray="4 4"
             strokeWidth="1"
           />
-          <text x={padL - 5} y={yAt(50) + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
-            50%
-          </text>
+          {/* 세로축 눈금: 0·50·100·150% 고정(겹치지 않게 넷만) */}
+          {[0, 50, 100, CHART_Y_MAX].map((t) => (
+            <text key={t} x={padL - 5} y={yAt(t) + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
+              {t}%
+            </text>
+          ))}
 
           {/* 바닥 축선 */}
           <line
@@ -944,6 +947,39 @@ export function PollutantTrendChart({
                 transition={{ duration: reduced ? 0 : 0.8, ease: [0.16, 1, 0.3, 1] }}
               />
             </>
+          )}
+
+          {/* 앞뒤가 끊겨 혼자 있는 값은 점으로(선으로는 보이지 않는다) */}
+          {showNox &&
+            noxGeom.dots.map((d) => (
+              <circle key={`nd-${d.i}`} cx={d.x} cy={d.y} r="3.4" fill={NOX_COLOR} stroke={isEmerald ? "rgba(10,16,14,0.5)" : "none"} strokeWidth="1.2" />
+            ))}
+          {showSox &&
+            soxGeom.dots.map((d) => (
+              <circle key={`sd-${d.i}`} cx={d.x} cy={d.y} r="3.4" fill={SOX_COLOR} stroke={isEmerald ? "rgba(10,16,14,0.5)" : "none"} strokeWidth="1.2" />
+            ))}
+
+          {/* 150%를 넘은 칸: 맨 위 ▲ (값은 끝 라벨·툴팁·큰 숫자에 실제로) */}
+          {overMax.length > 0 && (
+            <g aria-hidden="true">
+              {overMax
+                .filter((o, k) => k === 0 || o.i - overMax[k - 1].i > Math.max(1, Math.round(points.length / 48)))
+                .map((o) => (
+                  <path
+                    key={`over-${o.i}`}
+                    d={`M ${xAt(o.i).toFixed(1)} ${(padT - 7).toFixed(1)} l -4 6 l 8 0 z`}
+                    fill={isEmerald ? "#ffffff" : "var(--lv-exceed)"}
+                  />
+                ))}
+              <text
+                x={nowX - 4}
+                y={padT + 11}
+                textAnchor="end"
+                className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
+              >
+                ▲ {CHART_Y_MAX}% 넘음 · 최고 {Math.round(Math.max(...overMax.map((o) => o.v)))}%
+              </text>
+            </g>
           )}
 
           {/* 1시간 예측 점선 + 옅은 띠 (NOx / SOx 동일 색) */}
@@ -1081,7 +1117,7 @@ export function PollutantTrendChart({
                 textAnchor="middle"
                 className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}
               >
-                {pt.label}
+                {tickText(pt)}
               </text>
             );
           })}
@@ -1098,7 +1134,7 @@ export function PollutantTrendChart({
             transition={{ duration: reduced ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
             <div className={styles.tooltipRow}>
-              <span className={styles.tooltipTime}>{hoveredPoint.label}</span>
+              <span className={styles.tooltipTime}>{longPeriod ? `${hoveredPoint.date} ${hoveredPoint.label}` : hoveredPoint.label}</span>
               {hoverDelta !== null && (
                 <span className={styles.tooltipDeltaChip} data-pos={hoverDelta >= 0 ? "true" : "false"}>
                   {hoverDelta >= 0 ? "+" : ""}{hoverDelta.toFixed(1)}%p

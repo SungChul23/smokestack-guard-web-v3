@@ -268,12 +268,68 @@ export function resolveNonOverlappingLabels(
 
 export interface SeriesPoint {
   slot: number;
+  /** 시:분("13:00") */
   label: string;
+  /** 월-일("12-08"). 7일·30일 축 눈금용 */
+  date: string;
   nox: number | null;
   sox: number | null;
 }
 
-export type PeriodWindow = "6h" | "12h" | "24h" | "all";
+/** 추세 차트 기간. all은 예전 저장값 호환용(가진 자료 전부)이고 버튼으로는 내놓지 않는다 */
+export type PeriodWindow = "6h" | "12h" | "24h" | "7d" | "30d" | "all";
+
+/** 기간별 30분 칸 수 */
+export const PERIOD_SLOTS: Record<Exclude<PeriodWindow, "all">, number> = { "6h": 12, "12h": 24, "24h": 48, "7d": 336, "30d": 1440 };
+
+/** 하루보다 긴 기간이면 가로축을 날짜로 적는다 */
+export const isLongPeriod = (p: PeriodWindow): boolean => p === "7d" || p === "30d" || p === "all";
+
+/**
+ * 추세 차트 세로축 상한(기준 대비 %). 2026-12-08: 값에 따라 축이 늘면(304% → 0~320%) 90·100 기준선이 바닥에 깔려
+ * 보이지 않았다. 어느 굴뚝이든 기준선이 같은 높이에 있게 고정하고, 넘는 값은 맨 위에 붙여 ▲로 표시한다(숫자는 실제 값).
+ */
+export const CHART_Y_MAX = 150;
+
+export interface GeomPoint { x: number; y: number; v: number; i: number }
+
+/**
+ * 끊긴 칸(null)을 기준으로 선 조각을 나눈다. 조각마다 선(2점 이상) 또는 점(1점), 채우기는 조각마다 따로 바닥까지 닫는다.
+ * (예전에는 조각을 한 경로로 이어 채워 빈 구간을 가로지르는 빗금이 생기고, 따로 떨어진 값 하나는 보이지 않았다)
+ */
+export function seriesSegments(
+  values: ReadonlyArray<number | null>,
+  xAt: (i: number) => number,
+  yAt: (v: number) => number,
+  baseY: number,
+): { lineD: string; areaD: string; dots: GeomPoint[]; last: GeomPoint | null } {
+  const segs: GeomPoint[][] = [];
+  let cur: GeomPoint[] = [];
+  values.forEach((v, i) => {
+    if (v === null || !Number.isFinite(v)) {
+      if (cur.length) segs.push(cur);
+      cur = [];
+      return;
+    }
+    cur.push({ x: xAt(i), y: yAt(v), v, i });
+  });
+  if (cur.length) segs.push(cur);
+  const f = (n: number) => n.toFixed(1);
+  const lines: string[] = [];
+  const areas: string[] = [];
+  const dots: GeomPoint[] = [];
+  for (const seg of segs) {
+    if (seg.length === 1) {
+      dots.push(seg[0]);
+      continue;
+    }
+    const d = seg.map((p, k) => `${k ? "L" : "M"} ${f(p.x)} ${f(p.y)}`).join(" ");
+    lines.push(d);
+    areas.push(`${d} L ${f(seg[seg.length - 1].x)} ${f(baseY)} L ${f(seg[0].x)} ${f(baseY)} Z`);
+  }
+  const lastSeg = segs[segs.length - 1];
+  return { lineD: lines.join(" "), areaD: areas.join(" "), dots, last: lastSeg ? lastSeg[lastSeg.length - 1] : null };
+}
 
 /** 선택 굴뚝의 기간별 NOx·SOx 비율 시계열 생성 */
 export function buildPollutantPoints(
@@ -284,17 +340,17 @@ export function buildPollutantPoints(
 ): SeriesPoint[] {
   const s = day.stacks[stackKey];
   if (!s || day.times.length === 0) return [];
-  const count =
-    period === "6h" ? 12 : period === "12h" ? 24 : period === "24h" ? 48 : day.times.length;
+  const count = period === "all" ? day.times.length : PERIOD_SLOTS[period];
   const end = Math.min(slot, day.times.length - 1);
   const start = Math.max(0, end - count + 1);
   const out: SeriesPoint[] = [];
   for (let i = start; i <= end; i++) {
     const full = formatSlot(day.times[i]);
-    const hhmm = full.split(" ")[1] ?? full;
+    const [md, hhmm] = full.split(" ");
     out.push({
       slot: i,
-      label: hhmm,
+      label: hhmm ?? full,
+      date: md ?? full,
       nox: ratioOf(s.nox[i] ?? null, s.noxLimit),
       sox: ratioOf(s.sox[i] ?? null, s.soxLimit),
     });

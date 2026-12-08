@@ -46,6 +46,7 @@ import DataBasisTimestamp from "./DataBasisTimestamp";
 import StackChips from "./StackChips";
 import {
   AnimatedNumber,
+  HISTORY_PERIODS,
   ImminentRiskGauge,
   PollutantTrendChart,
   WatchlistSparkline,
@@ -2033,6 +2034,7 @@ export default function BentoDashboard({
                         site={trendState.site}
                         stackCode={trendStackCode || trendState.site.stacks[0]?.code || "1"}
                         day={activeChartDay ?? ready.day}
+                        periods={HISTORY_PERIODS}
                         slot={activeChartSlot}
                         forecastPair={trendForecastPair}
                         variant="surface"
@@ -2239,6 +2241,7 @@ export default function BentoDashboard({
                     site={selectedSite}
                     stackCode={activeDetailStackCode}
                     day={activeChartDay ?? ready.day}
+                    periods={HISTORY_PERIODS}
                     slot={activeChartSlot}
                     forecastPair={detailForecastPair}
                     variant="surface"
