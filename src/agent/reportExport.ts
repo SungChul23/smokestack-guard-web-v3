@@ -114,18 +114,26 @@ export const AI_WAIT_MS = 11_000;
 export async function fetchReportAi(result: ToolResultView, waitMs = AI_WAIT_MS): Promise<unknown> {
   if (!CARD_URL) return undefined; // 서버 없는 미리보기: 'AI 준비 중' 그대로
   const sec = (result.summary.sections ?? {}) as { overview?: Record<string, unknown>; reception?: { rate?: Record<string, unknown> }; change?: { items?: Record<string, Record<string, unknown>> } };
+  // 12-09: 표시 물질(7종 중 2종)은 summary.items, 표에 넣지 않은 물질은 sections.other_items(서버 AI 요약 재료)
+  const items = Array.isArray(result.summary.items) ? (result.summary.items as { id: string }[]) : [{ id: "nox" }, { id: "sox" }];
   const pick = (row: Record<string, unknown>) => {
     const out: Record<string, unknown> = { stack_key: row.stack_key, subject: row.subject };
-    for (const it of ["nox", "sox"]) for (const k of ["max", "limit", "exceed", "rate"]) out[`${it}_${k}`] = row[`${it}_${k}`];
+    for (const { id: it } of items) for (const k of ["max", "limit", "exceed", "rate"]) out[`${it}_${k}`] = row[`${it}_${k}`];
     return out;
   };
   const body = {
     target: sec.overview?.target ?? null,
     period_label: sec.overview?.period_label ?? null,
     as_of: sec.overview?.as_of ?? null,
+    // 12-09: 기간과 진행 중 여부를 함께 보낸다. 끝난 기간은 서버가 AI 예측(다음 60분)을 넣지 않고 요약을 저장해 다시 쓴다(빠져 있어 흐름 계산도 돌지 않았다)
+    period_start: sec.overview?.period_start ?? null,
+    period_end: sec.overview?.period_end ?? null,
+    in_progress: typeof sec.overview?.in_progress === "boolean" ? sec.overview.in_progress : null,
     reception: sec.reception?.rate ?? {},
     change: Object.fromEntries(Object.entries(sec.change?.items ?? {}).map(([it, v]) => [it, { exceed_now: v.exceed_now ?? null, exceed_prev: v.exceed_prev ?? null }])),
     rows: (result.rows as Record<string, unknown>[]).slice(0, 40).map(pick),
+    items: Array.isArray(result.summary.items) ? result.summary.items : [],
+    other_items: (sec as { other_items?: unknown }).other_items ?? {},
   };
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), waitMs);

@@ -52,7 +52,7 @@ describe("인쇄 문서(개선안)", () => {
     expect(html).toContain('<div class="eyebrow">굴뚝 TMS · 일일 운영 요약 · 전국</div><h1>전국</h1>');
     expect(html).toContain("<b>2026-11-11(수)</b><span>00:00 ~ 24:00 · 30분 칸 48개</span>");
     expect(html).toContain("생성 <b>2026-12-01 09:05</b>");
-    expect(html).toContain("허용기준 <b>NOx 50 · SOx 100 ppm</b>");
+    expect(html).toContain("허용기준 <b>NOx 50 ppm · SOx 100 ppm</b>");
     expect(html).toContain('<span class="pill">기준 초과 있음</span>');
     expect(html.match(/<div class="k /g)).toHaveLength(4);
     expect(html).toContain("<th class=\"n\">11/11(수)</th><th class=\"n\">11/10(화)</th>");
@@ -143,14 +143,18 @@ describe("AI 요약·예측 자리(개선안 2차)", () => {
     expect(html).toContain("숫자·표·그래프는 측정 자료에서 정상적으로 만들었습니다.");
   });
 
-  it("내용이 들어오면 AI 상자·위험 등급 개수·그래프 행 예측·부록 E, 같은 쪽 수를 지키려고 높이를 줄인다", () => {
+  it("내용이 들어오면 AI 상자·진입 점수(수치만)·그래프 행 예측·부록 E, 같은 쪽 수를 지키려고 높이를 줄인다", () => {
     const rows = many(4);
     const { html, bodyPages } = reportHtml(result(rows), { ai: okAi(rows.map((r) => String(r.stack_key))) });
     expect(bodyPages).toBe(2);
     expect(html).toContain('<span class="ai-tag">AI 요약</span>');
     expect(html).toContain("AI가 쓴 해석입니다. 숫자는 표·그래프가 기준입니다.");
-    expect(html).toContain('<span class="chip bad">높음</span>76%');
-    expect(html.match(/<div class="rs fc">AI 예측/g)).toHaveLength(4);
+    expect(html).toContain("<li><b>"); // 점수 높은 순 위 3곳
+    expect(html).toContain("점수 76%");
+    expect(html).not.toMatch(/높음|보통|낮음|초과 확률|초과 가능성/); // 12-09: 등급·'확률' 말 없이 수치만
+    expect(html).toContain("60분 안 위험(90%) 진입 점수");
+    expect(html).toContain("실제 확률이 아닙니다");
+    expect(html.match(/<div class="rs fc">AI 진입/g)).toHaveLength(4);
     expect(html).toContain("E. AI 요약·예측 (전문)");
     expect(html).toContain('<tr style="height:40px">'); // 280/4 = 70 → 상한 40(4곳은 그대로)
     expect(html).toContain('class="rc wide"');
@@ -160,13 +164,26 @@ describe("AI 요약·예측 자리(개선안 2차)", () => {
     expect(reportHtml(result(ten)).html).toContain('<tr style="height:33px">'); // 330/10
   });
 
-  it("위험 등급은 코드가 확률로 정하고, 예측이 없는 굴뚝·오래된 자료를 표시한다", () => {
+  it("예측이 없는 굴뚝·점수 없는 굴뚝(판단 보류·이미 위험 이상)·오래된 자료를 표시한다", () => {
     const rows = many(4);
     const ai = okAi([String(rows[0].stack_key)], { basis_at: "2026-11-12T05:30" });
     const { html } = reportHtml(result(rows), { ai });
     expect(html).toContain("오래된 자료(~11-12 05:30)");
     expect(html).toContain('<span class="muted">예측 없음 3</span>');
     expect(html.match(/<div class="rs fc">AI 예측 없음<\/div>/g)).toHaveLength(3);
+    const held = okAi([String(rows[0].stack_key)], { forecasts: { [String(rows[0].stack_key)]: { prob: null, peak_pct: null, window: "다음 60분", reason: "판정 때 이미 기준의 95%" } } });
+    const h2 = reportHtml(result(rows), { ai: held }).html;
+    expect(h2).toContain('<span class="muted">점수 없음 1</span>');
+    expect(h2).toContain("AI 진입 점수 없음");
+  });
+
+  it("끝난 기간 리포트는 예측 칸을 비우고 이유 한 줄만 둔다(12-09)", () => {
+    const rows = many(4);
+    const note = "지난 기간 리포트라 AI 예측(다음 60분)은 넣지 않았습니다. 예측은 진행 중인 기간의 리포트에만 넣습니다.";
+    const { html } = reportHtml(result(rows), { ai: okAi([], { forecast_note: note }) });
+    expect(html).toContain(`<div class="ai-f"><b>AI 예측</b><div class="muted">${note}</div></div>`);
+    expect(html).not.toContain('class="rs fc"'); // 그래프 행의 예측 칸도 비운다
+    expect(html).not.toContain("진입 점수</th>"); // 부록 E 예측 표 없음
   });
 
   it("AI 글도 이스케이프하고 마크다운·제어 문자를 지운다", () => {
@@ -179,9 +196,51 @@ describe("AI 요약·예측 자리(개선안 2차)", () => {
   });
 });
 
+describe("굴뚝 순서·값 없는 굴뚝 한 줄(12-09)", () => {
+  it("서버가 묶은 '값 없는 굴뚝' 줄은 그래프 없이 표 맨 아래 한 줄로만 낸다", () => {
+    const empty = { ...row("포항", 7, EMPTY), subject: "값 없는 굴뚝 3곳(대표 포항 7)", nox_n_rows: 30, no_data: 3 };
+    const { html } = reportHtml(result([row("사업장A", 1), row("사업장B", 0), empty]));
+    expect(html).toContain('<tr class="nodata">');
+    expect(html).toContain("값 없는 굴뚝 3곳(대표 포항 7)</b> <span class=\"muted\">기간 중 정상 값이 없어 그래프·최고값이 없습니다 · 명단은 부록 D·CSV");
+    expect(html).toContain("값 없는 굴뚝은 맨 아래 한 줄");
+    expect(html.match(/<tr style="height:/g)).toHaveLength(2); // 그래프·현황 행은 값이 있는 2곳만
+  });
+});
+
+describe("물질 7종 중 고른 2종(12-09)", () => {
+  const items = [{ id: "hcl", label: "HCl", unit: "ppm" }, { id: "tsp", label: "먼지(TSP)", unit: "mg/Sm³" }];
+  const hrow = (name: string, code: number) => {
+    const r: Record<string, unknown> = { subject: `${name} 굴뚝 ${code}`, stack_key: `${name}|${code}`, site_name: name, stack_code: String(code) };
+    for (const [i, lim] of [["hcl", 15], ["tsp", 20]] as const)
+      Object.assign(r, { [`${i}_max`]: 10, [`${i}_mean`]: 5, [`${i}_limit`]: lim, [`${i}_exceed`]: 0, [`${i}_n_near`]: 0, [`${i}_n_ok`]: 48, [`${i}_n_rows`]: 48,
+        [`${i}_max_at`]: "2026-11-11T00:00", [`${i}_gap_max`]: 0, [`${i}_gap_from`]: null, [`${i}_gap_to`]: null, [`${i}_gap_count`]: 0 });
+    return r;
+  };
+  it("표·KPI·허용기준이 고른 물질 이름과 단위(먼지 mg/Sm³)로 나온다", () => {
+    const res = result([hrow("가", 1), hrow("나", 2)]);
+    res.summary.items = items;
+    const sec = res.summary.sections as Record<string, unknown>;
+    sec.kpi = { now: { ...KPI, top_item: "HCl" }, prev: null }; // 서버는 KPI도 표시 물질로 계산한다
+    sec.change = { cols: ["11/11(수)", "11/10(화)"], items: { hcl: { max_now: 10, max_prev: 9 }, tsp: { max_now: 10, max_prev: 8 } } };
+    const { html } = reportHtml(res);
+    expect(html).toContain("허용기준 <b>HCl 15 ppm · 먼지(TSP) 20 mg/Sm³</b>");
+    expect(html).toContain("먼지(TSP) 최고 mg/Sm³");
+    expect(html).not.toMatch(/NOx|SOx/); // 표·허용기준·KPI에 고정 물질이 남지 않는다
+  });
+  it("표에 넣지 않은 물질 한 줄은 AI가 없어도 나오고, 초과가 있으면 눈에 띄게 한다", () => {
+    const res = result([row("가", 1), row("나", 2)]);
+    (res.summary.sections as Record<string, unknown>).other_items = {
+      hcl: { label: "HCl", exceed_slots: 2, exceed_stacks: 1, exceed_top: [{ subject: "가나에너지(주) 굴뚝 1", slots: 2 }], near_slots: 0 },
+      tsp: { label: "먼지(TSP)", exceed_slots: 0, exceed_stacks: 0, exceed_top: [], near_slots: 0 },
+    };
+    const { html } = reportHtml(res);
+    expect(html).toContain('<div class="other-items hit">표에 넣지 않은 물질: HCl 초과 2칸(굴뚝 1곳, 가장 많은 곳 가나에너지(주) 굴뚝 1), 먼지(TSP)은(는) 초과·근접 없음. <small>전체 물질은 CSV</small></div>');
+  });
+});
+
 describe("AI 입력 정리(normalizeAi)", () => {
   it("범위 밖 숫자는 자르고, 모르는 상태·빈 응답은 실패로 바꾼다", async () => {
-    const { normalizeAi, riskOf, cutText } = await import("./reportAi");
+    const { normalizeAi, cutText } = await import("./reportAi");
     const a = normalizeAi({ status: "ok", summary: "요약", forecasts: { k: { prob: 1.7, peak_pct: -5, window: "x".repeat(60), reason: "r" } } });
     expect(a.forecasts.k.prob).toBe(1);
     expect(a.forecasts.k.peak_pct).toBe(0);
@@ -189,8 +248,6 @@ describe("AI 입력 정리(normalizeAi)", () => {
     expect(normalizeAi({ status: "weird" }).status).toBe("failed");
     expect(normalizeAi({ status: "ok" })).toMatchObject({ status: "failed", error: "빈 응답" });
     expect(normalizeAi(null).status).toBe("off");
-    expect([0.6, 0.3, 0.29].map((p) => riskOf({ prob: p, peak_pct: null, window: "", reason: "" }))).toEqual(["높음", "보통", "낮음"]);
-    expect(riskOf({ prob: null, peak_pct: null, window: "", reason: "" })).toBe("판단 불가");
     expect(cutText("가나다. 라마바사아자차카.", 8)).toEqual(["가나다.", true]);
   });
 });

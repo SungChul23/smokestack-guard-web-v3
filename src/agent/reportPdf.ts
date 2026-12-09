@@ -3,16 +3,30 @@
 // - 기준 대비(%)·수신률은 내림 표시(99.6% → 99%). 값이 없으면 0이 아니라 "—".
 // - AI 판정은 아직 연결되지 않았으므로 "준비 중"만 쓴다(가짜 판정을 만들지 않는다, FR-8).
 // - AI 요약·예측 자리(개선안 2차): 1장째 AI 상자 + 그래프 행 예측 한 줄 + 부록 E. 결과는 summary.ai(없으면 "준비 중" 한 줄, 쪽 나눔 영향 없음).
-//   AI 글은 "AI" 표시 상자 안에만 쓰고, 위험 등급은 코드가 확률로 정한다(reportAi.ts). 내용이 들어오면 같은 쪽 수를 지키도록 높이 공식이 바뀐다.
+//   AI 글은 "AI" 표시 상자 안에만 쓰고, 예측은 진입 점수 수치로만 보인다(등급 없음, 12-09, reportAi.ts). 내용이 들어오면 같은 쪽 수를 지키도록 높이 공식이 바뀐다.
 // - 쪽 규칙: 굴뚝 1~3곳은 1장, 4~10곳은 2장(2장째는 그래프), 상세는 10곳까지이고 나머지와 본문 상한을 넘은 내용은 부록.
 // - 글꼴: Pretendard 파일을 번들해 고정한다(PC마다 쪽 나눔이 같게). @font-face는 reportExport.ts가 넣는다.
 import type { ToolResultView } from "./cards/ToolTable";
-import { AI_OFF, cutText, normalizeAi, riskOf, type AiResult, type Forecast } from "./reportAi";
+import { AI_OFF, cutText, normalizeAi, type AiResult, type Forecast } from "./reportAi";
 
 type Row = Record<string, unknown>;
-const ITEMS = ["nox", "sox"] as const;
-type ItemKey = (typeof ITEMS)[number];
-const LABEL: Record<ItemKey, string> = { nox: "NOx", sox: "SOx" };
+// 표시 물질(12-09): 서버가 7종 중 고른 2종을 summary.items로 준다(없으면 예전처럼 NOx·SOx). reportHtml이 그릴 때마다 useItems로 정한다
+type ItemKey = string;
+const DEFAULT_ITEMS = [{ id: "nox", label: "NOx", unit: "ppm" }, { id: "sox", label: "SOx", unit: "ppm" }];
+let ITEMS: ItemKey[] = DEFAULT_ITEMS.map((x) => x.id);
+let LABEL: Record<ItemKey, string> = { nox: "NOx", sox: "SOx" };
+let UNIT: Record<ItemKey, string> = { nox: "ppm", sox: "ppm" };
+
+/** 이 리포트의 표시 물질·이름·단위로 바꾼다(그리기는 동기라 한 번에 한 리포트만 쓴다) */
+function useItems(r: ToolResultView): void {
+  const raw = (r.summary as { items?: unknown }).items;
+  const its = Array.isArray(raw) && raw.length
+    ? raw.filter((x): x is { id: string; label?: string; unit?: string } => !!x && typeof (x as { id?: unknown }).id === "string")
+    : DEFAULT_ITEMS;
+  ITEMS = its.map((x) => x.id);
+  LABEL = Object.fromEntries(its.map((x) => [x.id, x.label || x.id]));
+  UNIT = Object.fromEntries(its.map((x) => [x.id, x.unit || "ppm"]));
+}
 const WEEK = "일월화수목금토"; // Date.getDay() 순서
 const GAP_FLAG_SLOTS = 6; // 연속 3시간 이상 비면 '공백'
 const DETAIL_CAP = 10;
@@ -90,6 +104,8 @@ interface Item {
 }
 export interface StackView {
   key: string;
+  /** 정상 값이 하나도 없는 굴뚝 수(서버가 한 줄로 묶음, 12-09). 0이면 보통 굴뚝 줄 */
+  noData: number;
   name: string;
   site: string;
   stack: string;
@@ -136,7 +152,7 @@ export function stackView(row: Row, expected: number): StackView {
     key: String(row.stack_key ?? subject), name: subject, site, stack, items, worst, top: worst ? items[worst].pct : null, exceed, near, missing,
     rate: missing === null || !expected ? null : (100 * (expected - missing)) / expected,
     gap, gapFrom: gap ? items[gi].gapFrom : null, gapTo: gap ? items[gi].gapTo : null, gapCount: ITEMS.reduce((s, i) => s + items[i].gapCount, 0),
-    noRows: !present.length, flags,
+    noRows: !present.length, flags, noData: num(row.no_data) ?? 0,
   };
 }
 
@@ -331,7 +347,27 @@ function limitsText(views: StackView[]): string {
     return [i, set.size === 0 ? "—" : set.size === 1 ? `${[...set][0]}` : "굴뚝별 상이"] as const;
   });
   if (parts.every(([, t]) => t === "굴뚝별 상이")) return "굴뚝별 상이";
-  return `${parts.map(([i, t]) => `${LABEL[i]} ${t}`).join(" · ")}${parts.some(([, t]) => /^\d/.test(t)) ? " ppm" : ""}`;
+  return parts.map(([i, t]) => `${LABEL[i]} ${t}${/^\d/.test(t) ? ` ${UNIT[i]}` : ""}`).join(" · ");
+}
+
+interface OtherItem { label: string; exceed_slots: number; exceed_stacks: number; exceed_top: { subject: string; slots: number }[]; near_slots: number }
+
+/** 표에 넣지 않은 물질 한 줄(12-09 결정 가: 코드가 늘 쓴다. AI가 없거나 실패해도 초과를 놓치지 않게). 서버 report.other_items_line과 같은 글 */
+export function otherItemsLine(other: Record<string, OtherItem> | undefined): string {
+  const os = Object.values(other ?? {});
+  if (!os.length) return "";
+  const hits = os.filter((o) => o.exceed_slots).map((o) => `${o.label} 초과 ${o.exceed_slots}칸(굴뚝 ${o.exceed_stacks}곳${o.exceed_top?.length ? `, 가장 많은 곳 ${o.exceed_top[0].subject}` : ""})`);
+  const near = os.filter((o) => !o.exceed_slots && o.near_slots).map((o) => `${o.label} 근접 ${o.near_slots}칸`);
+  const calm = os.filter((o) => !o.exceed_slots && !o.near_slots).map((o) => o.label);
+  return "표에 넣지 않은 물질: " + [...hits, ...near, ...(calm.length ? [`${calm.join("·")}은(는) 초과·근접 없음`] : [])].join(", ") + ".";
+}
+
+function otherItemsBox(c: Ctx): string {
+  const other = ((c.r.summary.sections ?? {}) as { other_items?: Record<string, OtherItem> }).other_items;
+  const line = otherItemsLine(other);
+  if (!line) return "";
+  const hit = Object.values(other ?? {}).some((o) => o.exceed_slots);
+  return `<div class="other-items${hit ? " hit" : ""}">${esc(line)} <small>전체 물질은 CSV</small></div>`;
 }
 
 function header(c: Ctx, made: string): string {
@@ -392,7 +428,7 @@ function kpis(c: Ctx): string {
     const cards = [kpiCard("기준 초과", fHours(s.exceed), `${s.exceed}칸 · 근접 ${s.near}칸`, p ? `${prevWord} ${fHours(p.exceed_slots)}` : `${prevWord} 자료 없음`, s.exceed ? "bad" : "")];
     for (const i of ITEMS) {
       const it = s.items[i];
-      cards.push(kpiCard(`${LABEL[i]} 최고 (기준 대비)`, fPct(it.pct), it.max === null ? "값 없음" : `${fPpm(it.max)} ppm · ${tl(c.sp, it.maxAt)}`, `평균 ${fPpm(it.mean)} ppm`, tone(it.pct) === "na" ? "" : tone(it.pct)));
+      cards.push(kpiCard(`${LABEL[i]} 최고 (기준 대비)`, fPct(it.pct), it.max === null ? "값 없음" : `${fPpm(it.max)} ${UNIT[i]} · ${tl(c.sp, it.maxAt)}`, `평균 ${fPpm(it.mean)} ${UNIT[i]}`, tone(it.pct) === "na" ? "" : tone(it.pct)));
     }
     cards.push(kpiCard("수신률", fRate(s.rate), s.missing === null ? "자료 없음" : `값 없음 ${s.missing}/${c.sp.slots}칸`, s.gap ? `최장 공백 ${fHours(s.gap)}` : s.noRows ? "기간 전체 자료 없음" : "공백 없음", s.gap >= GAP_FLAG_SLOTS || s.noRows ? "gray" : ""));
     return `<div class="kpis c4">${cards.join("")}</div>`;
@@ -414,7 +450,7 @@ function stackTable(c: Ctx): string {
   const rows = c.detail.map((s, k) => {
     const it = s.worst ? s.items[s.worst] : null;
     const ex = s.exceed ? `${fHours(s.exceed)}<small>${s.exceed}칸</small>` : '<span class="muted">—</span>';
-    const mx = it && s.worst ? `${LABEL[s.worst]} ${fPpm(it.max)} <small>ppm · ${tl(c.sp, it.maxAt)}</small>` : '<span class="muted">—</span>';
+    const mx = it && s.worst ? `${LABEL[s.worst]} ${fPpm(it.max)} <small>${UNIT[s.worst]} · ${tl(c.sp, it.maxAt)}</small>` : '<span class="muted">—</span>';
     return (
       `<tr style="height:${rh}px"><td class="n idx">${k + 1}</td><td class="nm"><b>${esc(s.site)}</b> ${esc(s.stack)}</td><td>${chips(s)}</td>` +
       `<td class="n ex">${ex}</td><td class="bc">${bullet(s.top)}</td><td class="n pv ${tone(s.top)}">${fPct(s.top)}</td><td class="mx">${mx}</td>` +
@@ -422,8 +458,13 @@ function stackTable(c: Ctx): string {
     );
   });
   const more = c.nAll > n ? ` · 상위 ${n}곳(전체 ${c.nAll}곳은 부록 D와 CSV)` : "";
-  const sub = c.views.some((s) => s.exceed) ? "초과 칸 많은 순, 같으면 공백 긴 순" : "공백 긴 순";
-  return `<h2>굴뚝별 현황 <small>${sub}${more} · 초과 = 허용기준 100% 이상인 30분 칸</small></h2><table class="main">${head}<tbody>${rows.join("")}</tbody></table>`;
+  const sub = (c.views.some((s) => s.exceed) ? "초과 칸 많은 순, 같으면 기준 대비 최고 높은 순" : "기준 대비 최고 높은 순") +
+    (c.views.some((s) => s.noData > 1) ? " · 값 없는 굴뚝은 맨 아래 한 줄" : ""); // 12-09: 미수신 굴뚝이 위를 채우지 않게
+  const empty = c.single ? undefined : c.views.find((s) => s.noData > 0); // 정상 값이 하나도 없는 굴뚝(들): 그래프 없이 한 줄
+  const tail = empty
+    ? `<tr class="nodata"><td class="n idx">—</td><td colspan="7"><b>${esc(empty.name)}</b> <span class="muted">기간 중 정상 값이 없어 그래프·최고값이 없습니다${empty.noData > 1 ? " · 명단은 부록 D·CSV" : ""}</span></td></tr>`
+    : "";
+  return `<h2>굴뚝별 현황 <small>${sub}${more} · 초과 = 허용기준 100% 이상인 30분 칸</small></h2><table class="main">${head}<tbody>${rows.join("")}${tail}</tbody></table>`;
 }
 
 function prevRows(c: Ctx): string[][] {
@@ -447,7 +488,7 @@ function prevRows(c: Ctx): string[][] {
       ];
   for (const i of ITEMS) {
     const ch = c.change[i];
-    rows.push([`${LABEL[i]} 최고(ppm)`, fPpm(ch?.max_now ?? null), p ? fPpm(ch?.max_prev ?? null) : "—", delta(ch?.max_now ?? null, p ? (ch?.max_prev ?? null) : null, " ppm", 1)]);
+    rows.push([`${LABEL[i]} 최고(${UNIT[i]})`, fPpm(ch?.max_now ?? null), p ? fPpm(ch?.max_prev ?? null) : "—", delta(ch?.max_now ?? null, p ? (ch?.max_prev ?? null) : null, ` ${UNIT[i]}`, 1)]);
   }
   return rows;
 }
@@ -530,7 +571,7 @@ function notes(c: Ctx, compact: boolean): string {
 
 function rowCharts(c: Ctx, H: number): string {
   const rows = c.detail.map((s, k) => {
-    const pol = s.worst ?? "nox";
+    const pol = s.worst ?? ITEMS[0];
     const it = s.items[pol];
     const pts = pointsFor(c.r, c.sp, s.key, pol, it.limit);
     const name = `<div class="rn"><span class="idx">${k + 1}</span><b>${esc(s.name)}</b></div>`;
@@ -563,14 +604,10 @@ function chartTitle(c: Ctx): string {
 /** AI 글 본문 표시 길이(글자). 넘치면 문장 끝에서 자르고 전문은 부록 E */
 const AI_BODY_CHARS = { two: 230, one: 110, single: 120 } as const;
 const AI_REASON_BODY_CHARS = 40;
-const RISK_CLS: Record<string, string> = { 높음: "bad", 보통: "warn", 낮음: "ok", "판단 불가": "gray" };
-
-function riskChip(f: Forecast | undefined): string {
-  if (!f) return '<span class="chip gray">예측 없음</span>';
-  const r = riskOf(f);
-  return `<span class="chip ${RISK_CLS[r]}">${r}</span>`;
-}
+/** 예측 한 칸: 60분 안 위험(90%) 진입 점수 수치만(모델 참고). 등급(높음·보통·낮음)은 매기지 않는다(12-09) */
+const SCORE_LABEL = "60분 안 위험(90%) 진입 점수";
 const fProb = (f: Forecast | undefined) => (!f || f.prob === null ? "—" : `${Math.round(f.prob * 100)}%`);
+const scoreText = (f: Forecast | undefined) => (!f ? "예측 없음" : f.prob === null ? "점수 없음" : `점수 ${fProb(f)}`);
 
 function aiMeta(ai: AiResult): string {
   const at = parseTime(ai.generated_at);
@@ -579,9 +616,7 @@ function aiMeta(ai: AiResult): string {
 
 /** 예측 대상 날짜: 서버가 준 target이 없으면 리포트 다음 날 */
 function aiTarget(c: Ctx): string {
-  if (c.ai.target) return esc(c.ai.target);
-  const d = c.sp.midnight ? c.sp.end : new Date(c.sp.end.getTime() + 86_400_000);
-  return `${mdSlash(d)}(${wd(d)})`;
+  return c.ai.target ? esc(c.ai.target) : "다음 60분(AI 판정 기준)"; // AI 판정은 60분 앞만 본다(다음 날 예측이 아니다)
 }
 
 /** 1장째 AI 상자. [HTML, 부록 E 필요]. 연결 전·실패도 한 줄로 자리를 지킨다(높이가 작아 쪽 나눔에 영향 없음). */
@@ -595,29 +630,32 @@ function aiBox(c: Ctx): [string, boolean] {
   const kind = c.single ? "single" : c.onePage ? "one" : "two";
   const [text, wasCut] = cutText(ai.summary, AI_BODY_CHARS[kind]);
   const needE = wasCut || Object.keys(ai.forecasts).length > 0;
+  const noFc = ai.forecast_note && !Object.keys(ai.forecasts).length; // 끝난 기간: 예측 칸을 비운다(12-09)
   const basis = parseTime(ai.basis_at);
   const stale = basis && c.asOf && basis < c.asOf ? `<span class="ai-stale">오래된 자료(~${mdDash(basis)} ${hm(basis)})</span>` : ""; // 머리 줄 안에 넣어 높이를 늘리지 않는다
   const more = needE ? '<span class="more">전문·근거 → 부록 E</span>' : "";
   const tgt = aiTarget(c);
   let side: string;
-  if (c.single) {
+  if (noFc) side = `<div class="ai-f"><b>AI 예측</b><div class="muted">${esc(ai.forecast_note)}</div></div>`;
+  else if (c.single) {
     const f = ai.forecasts[c.views[0].key];
     if (!f) side = '<div class="ai-f"><b>AI 예측</b><div class="muted">이 굴뚝의 예측이 없습니다.</div></div>';
     else {
       const [rs] = cutText(f.reason, AI_REASON_BODY_CHARS);
       side =
-        `<div class="ai-f"><b>AI 예측 · ${tgt} 초과 가능성</b><div class="ai-big">${riskChip(f)}<strong>${fProb(f)}</strong>` +
+        `<div class="ai-f"><b>AI 예측 · ${SCORE_LABEL}</b> <small>${tgt}</small><div class="ai-big"><strong>${scoreText(f)}</strong>` +
         `<span>예상 최고 ${fPct(f.peak_pct)} · ${esc(f.window) || "시간대 없음"}</span></div><div class="ai-r">${esc(rs)}</div></div>`;
     }
   } else {
     const fs = c.detail.map((s) => [s, ai.forecasts[s.key]] as const);
     const have = fs.filter(([, f]) => f && f.prob !== null) as Array<readonly [StackView, Forecast]>;
-    const cnt = (["높음", "보통", "낮음"] as const).map((k) => `<span><span class="chip ${RISK_CLS[k]}">${k}</span>${have.filter(([, f]) => riskOf(f) === k).length}</span>`).join("");
-    const miss = fs.length - have.length;
+    const noScore = fs.filter(([, f]) => f && f.prob === null).length; // 판단 보류·이미 위험 이상
+    const cnt = `<span>점수 있음 ${have.length}</span>${noScore ? `<span class="muted">점수 없음 ${noScore}</span>` : ""}`;
+    const miss = fs.filter(([, f]) => !f).length;
     const topn = c.onePage ? [] : [...have].sort((a, b) => (b[1].prob as number) - (a[1].prob as number)).slice(0, 3); // 1장 틀은 그래프 행마다 예측이 있으니 목록 생략
-    const lst = topn.map(([s, f]) => `<li><b>${esc(s.name)}</b> ${riskChip(f)}${fProb(f)} <small>${esc(f.window)}</small></li>`).join("");
+    const lst = topn.map(([s, f]) => `<li><b>${esc(s.name)}</b> 점수 ${fProb(f)} <small>${esc(f.window)}</small></li>`).join("");
     side =
-      `<div class="ai-f"><b>AI 예측 · ${tgt} 초과 가능성</b><div class="ai-cnt">${cnt}${miss ? `<span class="muted">예측 없음 ${miss}</span>` : ""}</div>` +
+      `<div class="ai-f"><b>AI 예측 · ${SCORE_LABEL}</b> <small>${tgt}</small><div class="ai-cnt">${cnt}${miss ? `<span class="muted">예측 없음 ${miss}</span>` : ""}</div>` +
       (lst ? `<ol>${lst}</ol>` : '<div class="muted">굴뚝별 예측은 아래 그래프 행에 표시</div>') +
       "</div>";
   }
@@ -630,10 +668,10 @@ function aiBox(c: Ctx): [string, boolean] {
 
 /** 그래프 행 왼쪽 정보 칸의 예측 한 줄. AI가 꺼져 있으면 빈 글자 */
 function fcLine(c: Ctx, s: StackView): string {
-  if (!c.aiOn) return "";
+  if (!c.aiOn || c.ai.forecast_note) return ""; // 끝난 기간은 예측 칸을 비운다(12-09)
   const f = c.ai.forecasts[s.key];
   if (!f) return '<div class="rs fc">AI 예측 없음</div>';
-  return `<div class="rs fc">AI 예측 ${riskChip(f)}${fProb(f)} <small>${esc(f.window)}</small></div>`;
+  return `<div class="rs fc">AI 진입 ${scoreText(f)} <small>${esc(f.window)}</small></div>`;
 }
 
 function appendixE(c: Ctx): string {
@@ -641,7 +679,7 @@ function appendixE(c: Ctx): string {
   const order = [...c.views].sort((a, b) => (ai.forecasts[b.key]?.prob ?? -1) - (ai.forecasts[a.key]?.prob ?? -1));
   const rows = order.map((s) => {
     const f = ai.forecasts[s.key];
-    return [esc(s.name), riskChip(f), fProb(f), f ? fPct(f.peak_pct) : "—", f ? esc(f.window) : "—", f ? esc(f.reason) : '<span class="muted">이 굴뚝의 예측이 없습니다.</span>'];
+    return [esc(s.name), fProb(f), f ? fPct(f.peak_pct) : "—", f ? esc(f.window) : "—", f ? esc(f.reason) : '<span class="muted">이 굴뚝의 예측이 없습니다.</span>'];
   });
   const gen = parseTime(ai.generated_at);
   const basis = parseTime(ai.basis_at);
@@ -649,8 +687,8 @@ function appendixE(c: Ctx): string {
   return (
     `<section class="ap keep"><h2>E. AI 요약·예측 (전문) <small>AI가 쓴 해석 · 틀릴 수 있음</small></h2>` +
     `<div class="ai-full"><div class="ai-meta">${meta}</div><p>${esc(ai.summary)}</p></div>` +
-    (Object.keys(ai.forecasts).length ? tableHtml(["굴뚝", "위험", "초과 확률", "예상 최고", "예상 시간대", "근거"], rows, new Set([2, 3]), "fc") : "") +
-    `<div class="more">위험 등급은 코드가 초과 확률로 정합니다: 높음 60% 이상 · 보통 30% 이상 · 낮음 그 밖.</div></section>`
+    (Object.keys(ai.forecasts).length ? tableHtml(["굴뚝", "진입 점수", "예상 최고", "예상 시간대", "근거"], rows, new Set([1, 2]), "fc") : "") +
+    `<div class="more">진입 점수는 AI 판정 시각부터 60분 안에 기준의 90%(위험)에 들어설지에 대한 모델 점수(참고)로, 실제 확률이 아닙니다. 판단 보류·판정 때 이미 90% 이상인 굴뚝은 점수가 없습니다.</div></section>`
   );
 }
 
@@ -675,35 +713,35 @@ function segmentTable(c: Ctx, s: StackView): string {
       if (c.sp.unit !== "slot") return `<span class="${tone(top)}">${fPct(top)}</span>`;
       const lim = s.items[i].limit;
       const ppm = lim ? (top * lim) / 100 : null;
-      return `<span class="${tone(top)}">${ppm === null ? "" : ppm.toFixed(0)}</span> <small>ppm · ${fPct(top)}</small>`;
+      return `<span class="${tone(top)}">${ppm === null ? "" : ppm.toFixed(0)}</span> <small>${UNIT[i]} · ${fPct(top)}</small>`;
     });
     let ex: number, ok: number, tot: number;
     if (bucketData) {
       ex = ITEMS.reduce((t, i) => t + bucketData.items[i].slice(lo, hi).reduce((u, p) => u + p.exceed, 0), 0);
-      ok = bucketData.items.nox.slice(lo, hi).reduce((u, p) => u + p.ok, 0);
-      tot = bucketData.items.nox.slice(lo, hi).reduce((u, p) => u + p.expected, 0);
+      ok = (bucketData.items[ITEMS[0]] ?? []).slice(lo, hi).reduce((u, p) => u + p.ok, 0);
+      tot = (bucketData.items[ITEMS[0]] ?? []).slice(lo, hi).reduce((u, p) => u + p.expected, 0);
     } else {
       ex = series.reduce((t, ps) => t + (ps ?? []).slice(lo, hi).filter((p) => p.exceed).length, 0);
       ok = (series[0] ?? []).slice(lo, hi).filter((p) => !p.empty).length;
       tot = hi - lo;
     }
-    rows.push([label, cells[0], cells[1], ex ? `${ex}칸` : '<span class="muted">—</span>', `${ok}/${tot}`]);
+    rows.push([label, ...cells, ex ? `${ex}칸` : '<span class="muted">—</span>', `${ok}/${tot}`]);
   }
-  return tableHtml(["구간", "NOx 최고", "SOx 최고", "초과", "수신(NOx)"], rows, new Set([3, 4]), "compact");
+  return tableHtml(["구간", ...ITEMS.map((i) => `${LABEL[i]} 최고`), "초과", `수신(${LABEL[ITEMS[0]]})`], rows, new Set([ITEMS.length + 1, ITEMS.length + 2]), "compact");
 }
 
 function bodyPages(c: Ctx): { pages: string[]; ap: Set<string> } {
   const { left, right, ap } = bottomBlocks(c);
   const [box, needE] = aiBox(c);
   if (needE) ap.add("E");
-  const top = verdict(c) + kpis(c) + box;
+  const top = verdict(c) + kpis(c) + otherItemsBox(c) + box;
   const on = c.aiOn; // AI 상자가 크게 열리면 그래프 높이를 줄여 같은 쪽 수를 지킨다
   if (c.single) {
     const s = c.views[0];
     const charts = ITEMS.map((i) => {
       const pts = pointsFor(c.r, c.sp, s.key, i, s.items[i].limit);
       const lim = s.items[i].limit;
-      return `<h2>${LABEL[i]} ${chartTitle(c)} <small>허용기준 ${lim === null ? "—" : `${lim} ppm`} 대비 %</small></h2><div class="single-ch">${pts && pts.length ? chartSvg(c.sp, pts, 680, on ? 88 : 124) : NO_CHART}</div>`;
+      return `<h2>${LABEL[i]} ${chartTitle(c)} <small>허용기준 ${lim === null ? "—" : `${lim} ${UNIT[i]}`} 대비 %</small></h2><div class="single-ch">${pts && pts.length ? chartSvg(c.sp, pts, 680, on ? 88 : 124) : NO_CHART}</div>`;
     }).join("");
     const seg = segmentTable(c, s);
     return { pages: [top + charts + legend(c.sp) + `<div class="bottom single"><div><h3>구간별 최고값</h3>${seg || '<div class="empty">값이 없습니다.</div>'}</div><div>${left}${right}</div></div>` + notes(c, true)], ap };
@@ -748,7 +786,7 @@ function appendix(c: Ctx, ap: Set<string>, scope: string): string {
     }
     return row;
   });
-  const head = ["굴뚝", "수신률", ...ITEMS.flatMap((i) => ["최고 ppm", "대비", "평균", "초과", "근접"].map((h) => `${LABEL[i]} ${h}`))];
+  const head = ["굴뚝", "수신률", ...ITEMS.flatMap((i) => [`최고 ${UNIT[i]}`, "대비", "평균", "초과", "근접"].map((h) => `${LABEL[i]} ${h}`))];
   const cut = c.nAll > c.views.length ? ` 화면에 받은 ${c.views.length}곳만 실었습니다(전체 ${c.nAll}곳은 CSV).` : "";
   parts.push(`<section class="ap"><h2>D. 굴뚝별 물질 상세</h2>${tableHtml(head, det, new Set(Array.from({ length: 11 }, (_, k) => k + 1)), "dense")}<div class="more">초과·근접은 30분 칸 수. 최고값 옆은 시각.${cut}</div></section>`);
   if (ap.has("E")) parts.push(appendixE(c)); // 부록 맨 뒤, 쪽에서 쪼개지 않는다
@@ -848,6 +886,7 @@ section.ap.keep { break-inside:avoid; }
 section.ap { margin-bottom:4px; } table.gapfull td:first-child { white-space:nowrap; } table.gapfull td:last-child { font-size:7.8pt; }
 table.gapt td:nth-child(-n+2) { white-space:nowrap; } table.gapt td small { display:block; margin:0; line-height:1.1; }
 table.prevt th.n { white-space:normal; line-height:1.25; } table.prevt td:first-child { white-space:nowrap; }
+.other-items { margin:4px 0 6px; padding:4px 8px; border-left:3px solid #94a3b8; font-size:8pt; color:#334155; } .other-items.hit { border-left-color:#dc2626; }
 table.dense { font-size:7.6pt; } table.dense td, table.dense th { padding:2.5px 4px; } table.dense td:first-child { white-space:nowrap; }
 `;
 
@@ -856,18 +895,19 @@ const fmtNow = (d: Date) => `${ymd(d)} ${hm(d)}`;
 /** 리포트 결과 → 인쇄용 HTML(한 문서). fontCss: Pretendard @font-face 규칙(인쇄 창에 같이 넣는다).
  *  ai: AI 요약·예측(없으면 summary.ai, 그것도 없으면 연결 전 "준비 중"). 어떤 모양이 와도 normalizeAi를 거친다. */
 export function reportHtml(r: ToolResultView, opts: { now?: Date; fontCss?: string; ai?: unknown } = {}): { html: string; bodyPages: number } {
+  useItems(r);
   const sp = spanOf(r);
   const expected = num(r.summary.expected_slots) ?? sp.slots;
   const sec = (r.summary.sections ?? {}) as { overview?: Record<string, unknown>; kpi?: { now: Kpi; prev: Kpi | null }; change?: { cols?: string[]; items?: Record<string, { max_now: number | null; max_prev: number | null }> } };
   const views = r.rows.map((row) => stackView(row, expected));
   const single = Boolean(sec.overview?.single) || (views.length === 1 && num(sec.overview?.n_stacks) === 1);
-  const detail = views.slice(0, single ? 1 : DETAIL_CAP);
+  const detail = single ? views.slice(0, 1) : views.filter((v) => !v.noData).slice(0, DETAIL_CAP); // 그래프는 값이 있는 굴뚝만(12-09)
   const fallbackKpi: Kpi = { exceed_stacks: 0, exceed_slots: 0, near_stacks: 0, near_slots: 0, top_pct: null, top_subject: null, top_item: null, top_at: null, missing: 0, slots: 0, rate: null };
   const c: Ctx = {
     r, sp, views, detail, single, onePage: single || detail.length <= 3, nAll: num(sec.overview?.n_stacks) ?? views.length,
     now: sec.kpi?.now ?? fallbackKpi, prev: sec.kpi?.prev && sec.kpi.prev.slots > 0 && sec.kpi.prev.missing < sec.kpi.prev.slots ? sec.kpi.prev : null,
     cols: [sec.change?.cols?.[0] ?? "이번", sec.change?.cols?.[1] ?? "직전"],
-    change: { nox: sec.change?.items?.nox ?? { max_now: null, max_prev: null }, sox: sec.change?.items?.sox ?? { max_now: null, max_prev: null } },
+    change: Object.fromEntries(ITEMS.map((i) => [i, sec.change?.items?.[i] ?? { max_now: null, max_prev: null }])),
     ai: AI_OFF,
     aiOn: false,
     asOf: parseTime(r.meta.as_of),

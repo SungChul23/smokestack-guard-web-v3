@@ -1,22 +1,16 @@
 // 운영 요약 리포트의 AI 요약·예측 자리(spec 322 개선안 2차, report_ai.py를 옮김).
 // 리포트는 AI 결과를 '받아서 보여 주기만' 한다. 아직 연결 전이라 기본은 off("준비 중" 한 줄)다.
-// - 위험 등급(높음·보통·낮음)은 모델이 아니라 코드가 확률로 정한다(같은 확률이면 항상 같은 등급).
+// - 예측은 수치로만 보인다(12-09): 60분 안 위험(90%) 진입 점수(모델 참고, 실제 확률이 아님). 높음·보통·낮음 같은 등급은 매기지 않는다.
 // - AI 글은 '해석'으로 표시한다. 숫자의 기준은 코드가 만든 표·그래프다.
 // - 계약을 지키지 않은 입력(너무 긴 글, 마크다운, 제어 문자, 범위 밖 숫자, 모르는 상태)도 여기서 정리해 틀이 깨지지 않게 한다.
 
-/** 코드가 정하는 위험 등급 구간(확률 0~1). 기획 확정 전 값이라 바꾸면 이곳만 고친다. */
-export const RISK_BANDS: ReadonlyArray<readonly [number, string]> = [
-  [0.6, "높음"],
-  [0.3, "보통"],
-  [0, "낮음"],
-];
 // 입력 상한: 이보다 길면 자른다(무한히 긴 응답 방지). 본문 표시 길이는 렌더러가 틀별로 따로 정한다.
 export const SUMMARY_HARD_CHARS = 1500;
 export const REASON_HARD_CHARS = 200;
 export const WINDOW_HARD_CHARS = 24;
 
 export interface Forecast {
-  /** 예측 대상 기간 안에 초과가 한 번이라도 날 확률 0~1. 없으면 null */
+  /** 60분 안 위험(90%) 진입 점수 0~1(모델 참고, 실제 확률로 단정하지 않는다). 판단 보류·이미 위험 이상·예측 없음이면 null */
   prob: number | null;
   /** 예상 최고 기준 대비(%) */
   peak_pct: number | null;
@@ -38,15 +32,12 @@ export interface AiResult {
   basis_at: string | null;
   /** 예측 대상 기간, 예: "2026-11-27 00:00~24:00" */
   target: string;
+  /** 예측을 넣지 않은 이유(끝난 기간 리포트, 12-09). 있으면 예측 칸은 비우고 이 글만 보인다 */
+  forecast_note: string;
   error: string;
 }
 
-export const AI_OFF: AiResult = { status: "off", summary: "", forecasts: {}, model: "", generated_at: null, basis_at: null, target: "", error: "" };
-
-export function riskOf(f: Forecast): string {
-  if (f.prob === null) return "판단 불가";
-  return (RISK_BANDS.find(([lo]) => (f.prob as number) >= lo) ?? RISK_BANDS[RISK_BANDS.length - 1])[1];
-}
+export const AI_OFF: AiResult = { status: "off", summary: "", forecasts: {}, model: "", generated_at: null, basis_at: null, target: "", forecast_note: "", error: "" };
 
 const MD: Array<[RegExp, string]> = [
   [/\[([^\]]+)\]\([^)]*\)/g, "$1"], // [글](링크) → 글
@@ -104,6 +95,7 @@ export function normalizeAi(raw: unknown): AiResult {
     generated_at: isoOrNull(a.generated_at),
     basis_at: isoOrNull(a.basis_at),
     target: cleanText(a.target, 40, false),
+    forecast_note: cleanText(a.forecast_note, 120, false),
     error: cleanText(a.error, 80, false) || (known ? "" : "알 수 없는 상태"),
   };
   const fs = a.forecasts && typeof a.forecasts === "object" ? (a.forecasts as Record<string, unknown>) : {};
