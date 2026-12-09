@@ -20,6 +20,7 @@ import {
 } from "../../forecast/forecastLogic";
 import type { LevelKey } from "../../logic/status";
 import type { Notice } from "../notices";
+import { linePath } from "../curve";
 
 export interface FreshnessMetrics {
   score: number; // 0..100
@@ -379,6 +380,7 @@ export function seriesSegments(
   xAt: (i: number) => number,
   yAt: (v: number) => number,
   baseY: number,
+  smooth = false,
 ): { lineD: string; areaD: string; dots: GeomPoint[]; last: GeomPoint | null } {
   const segs: GeomPoint[][] = [];
   let cur: GeomPoint[] = [];
@@ -400,7 +402,9 @@ export function seriesSegments(
       dots.push(seg[0]);
       continue;
     }
-    const d = seg.map((p, k) => `${k ? "L" : "M"} ${f(p.x)} ${f(p.y)}`).join(" ");
+    const d = smooth
+      ? linePath(seg.map((p) => [p.x, p.y] as const), true)
+      : seg.map((p, k) => `${k ? "L" : "M"} ${f(p.x)} ${f(p.y)}`).join(" ");
     lines.push(d);
     areas.push(`${d} L ${f(seg[seg.length - 1].x)} ${f(baseY)} L ${f(seg[0].x)} ${f(baseY)} Z`);
   }

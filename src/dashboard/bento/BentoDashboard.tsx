@@ -333,6 +333,13 @@ export default function BentoDashboard({
   const { preference, setPreference, effectsEnabled, setEffectsEnabled } = useTheme();
   const { style: chartStyle } = useActiveStyle();
   const resolvedExtraColor = chartStyle.extraColor ?? "var(--extra-item)";
+  const pollutantCssVars = useMemo(() => {
+    const vars: Record<string, string> = {};
+    if (chartStyle.noxColor) vars["--nox"] = chartStyle.noxColor;
+    if (chartStyle.soxColor) vars["--sox"] = chartStyle.soxColor;
+    if (chartStyle.extraColor) vars["--extra-item"] = chartStyle.extraColor;
+    return Object.keys(vars).length > 0 ? (vars as React.CSSProperties) : undefined;
+  }, [chartStyle.noxColor, chartStyle.soxColor, chartStyle.extraColor]);
   const skipMotion = Boolean(reduced) || !effectsEnabled;
 
   // 새 측정분이 실제로 도착했을 때만 3초간 우하단 토스트 표시(애니메이션 줄이기에서도 토스트는 유지)
@@ -894,7 +901,7 @@ export default function BentoDashboard({
 
   return (
     <LayoutGroup>
-      <div className={styles.app}>
+      <div className={styles.app} style={pollutantCssVars}>
         <a className={styles.skip} href="#main">
           본문으로 건너뛰기
         </a>

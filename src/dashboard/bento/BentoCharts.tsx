@@ -24,6 +24,7 @@ import {
   type PeriodWindow,
 } from "./bentoLogic";
 import { useMediaQuery } from "../../agent/useMediaQuery";
+import { defaultsFor, useActiveStyle } from "../../state/chartStyle";
 import styles from "./BentoDashboard.module.css";
 
 export type PollutantMode = "nox" | "sox" | "both";
@@ -527,6 +528,10 @@ export interface PollutantTrendChartProps {
   extraStatus?: ExtraSeriesStatus;
   /** 추가 물질 불러오기 실패 시 재시도 */
   onRetryExtra?: () => void;
+  /** NOx 선 색 재정의(미지정 시 그래프 설정 → 기본 #4C9AFF) */
+  noxColor?: string;
+  /** SOx 선 색 재정의(미지정 시 그래프 설정 → 기본 #B48CFF) */
+  soxColor?: string;
   /** 추가 물질 선 색(기본 var(--extra-item)) */
   extraColor?: string;
   /** 상세 팝업처럼 바깥 헤더에 이미 사업장·굴뚝명이 있을 때 그래프 위 중복 표기를 숨긴다 */
@@ -560,11 +565,15 @@ export function PollutantTrendChart({
   extraSeries = null,
   extraStatus = "idle",
   onRetryExtra,
+  noxColor,
+  soxColor,
   extraColor,
   hideSiteName = false,
 }: PollutantTrendChartProps) {
   const reduced = useReducedMotion();
   const uid = useId();
+  const { style: cs, theme } = useActiveStyle();
+  const dflt = defaultsFor(theme);
   const [period, setPeriod] = useState<PeriodWindow>(defaultPeriod);
   const [mode, setMode] = useState<PollutantMode>(defaultPollutant);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -589,7 +598,9 @@ export function PollutantTrendChart({
 
   const stackKey = `${site.id}:${stackCode}`;
   const isViewingExtra = activeExtra !== null;
-  const resolvedExtraColor = extraColor ?? EXTRA_DEFAULT_COLOR;
+  const resolvedNoxColor = noxColor ?? cs.noxColor ?? NOX_COLOR;
+  const resolvedSoxColor = soxColor ?? cs.soxColor ?? SOX_COLOR;
+  const resolvedExtraColor = extraColor ?? cs.extraColor ?? EXTRA_DEFAULT_COLOR;
   const hasExtraChips = Boolean(extraItems && extraItems.length > 0 && onSelectExtra);
 
   const noxSoxPoints = useMemo(
@@ -642,7 +653,7 @@ export function PollutantTrendChart({
       list.push({
         id: "nox",
         label: "NOx",
-        color: NOX_COLOR,
+        color: resolvedNoxColor,
         values: noxSoxPoints.map((p) => p.nox),
         notes: noxSoxPoints.map((p) => p.noxNote ?? null),
         forecastRatio: fcForecastNox,
@@ -652,7 +663,7 @@ export function PollutantTrendChart({
       list.push({
         id: "sox",
         label: "SOx",
-        color: SOX_COLOR,
+        color: resolvedSoxColor,
         values: noxSoxPoints.map((p) => p.sox),
         notes: noxSoxPoints.map((p) => p.soxNote ?? null),
         forecastRatio: fcForecastSox,
@@ -664,6 +675,8 @@ export function PollutantTrendChart({
     activeExtra,
     extraSeries,
     extraPoints,
+    resolvedNoxColor,
+    resolvedSoxColor,
     resolvedExtraColor,
     showNox,
     showSox,
@@ -739,9 +752,9 @@ export function PollutantTrendChart({
     () =>
       activeSeries.map((s) => ({
         series: s,
-        geom: seriesSegments(s.values, xAt, yAt, padT + plotH),
+        geom: seriesSegments(s.values, xAt, yAt, padT + plotH, cs.smooth),
       })),
-    [activeSeries, slotMetas.length, maxYVal, H, W, actualW],
+    [activeSeries, slotMetas.length, maxYVal, H, W, actualW, cs.smooth],
   );
 
   const primaryGeom =
@@ -816,12 +829,53 @@ export function PollutantTrendChart({
   const isEmerald = variant === "emerald";
   const labelAnchorX = forecastEndX + (isMobile ? 9 : 14);
   const endLabelPillW = isMobile ? 74 : 80;
-  const hatchStroke = isEmerald
-    ? "rgba(255,255,255,0.28)"
-    : isViewingExtra
-      ? resolvedExtraColor
-      : "rgba(76,154,255,0.22)";
-  const hatchOpacity = !isEmerald && isViewingExtra ? 0.2 : undefined;
+
+  // 그래프 설정(ChartStylePanel) 반영: 사용자가 기본값에서 바꾼 항목은 즉시 적용, 미변경 항목은 벤토 기본 비율·질감 유지
+  const customLineWidth = cs.lineWidth !== dflt.lineWidth ? cs.lineWidth : (isEmerald ? 3.2 : 2.6);
+  const customLineGlow = cs.lineGlow !== dflt.lineGlow ? cs.lineGlow : 0;
+  const hatchStroke = cs.areaColor
+    ? cs.areaColor
+    : isEmerald
+      ? "rgba(255,255,255,0.28)"
+      : isViewingExtra
+        ? resolvedExtraColor
+        : (primarySeries?.color ?? resolvedNoxColor);
+  const hatchOpacity =
+    cs.areaOpacity !== dflt.areaOpacity
+      ? cs.areaOpacity
+      : cs.areaColor
+        ? 0.28
+        : isEmerald
+          ? undefined
+          : isViewingExtra
+            ? 0.2
+            : 0.24;
+  const customGapColor =
+    cs.gapLineColor !== null && cs.gapLineColor !== dflt.gapLineColor ? cs.gapLineColor : null;
+  const customGapWidth = cs.gapLineWidth !== dflt.gapLineWidth ? cs.gapLineWidth : 1.6;
+  const customGapOpacity = cs.gapLineOpacity !== dflt.gapLineOpacity ? cs.gapLineOpacity : 0.55;
+  const customGapFillOpacity = cs.gapFillOpacity !== dflt.gapFillOpacity ? cs.gapFillOpacity : null;
+  const customZoneColor =
+    cs.zoneColor !== null && cs.zoneColor !== dflt.zoneColor ? cs.zoneColor : null;
+  const customZoneOpacity = cs.zoneOpacity !== dflt.zoneOpacity ? cs.zoneOpacity : null;
+  const customLevelOpacity = cs.levelLineOpacity !== dflt.levelLineOpacity ? cs.levelLineOpacity : undefined;
+  const levelStrokeExceed =
+    cs.levelExceedColor ?? (isEmerald ? "rgba(255,255,255,0.52)" : "rgba(225,29,116,0.55)");
+  const levelStrokeRisk =
+    cs.levelRiskColor ?? (isEmerald ? "rgba(255,255,255,0.36)" : "rgba(224,75,53,0.5)");
+  const levelDash = cs.levelLinesDashed ? "4 4" : undefined;
+  const customTextColor =
+    cs.textColor !== null && cs.textColor !== dflt.textColor ? cs.textColor : undefined;
+  const customCrosshairColor =
+    cs.crosshairColor !== null && cs.crosshairColor !== dflt.crosshairColor ? cs.crosshairColor : null;
+  const customDotR = cs.dotR !== dflt.dotR ? cs.dotR : 4.8;
+  const customDotGlow = cs.dotGlow !== dflt.dotGlow ? cs.dotGlow : 0;
+  const customDotStroke =
+    cs.dotStrokeColor !== null && cs.dotStrokeColor !== dflt.dotStrokeColor ? cs.dotStrokeColor : null;
+  const showInnerBackdrop =
+    cs.innerColor !== null ||
+    (!isEmerald && (cs.innerOpacity !== dflt.innerOpacity || cs.innerRadius !== dflt.innerRadius));
+  const yTicks = chartYTicks(maxYVal);
 
   const extraStateOverlay =
     isViewingExtra &&
@@ -886,7 +940,7 @@ export function PollutantTrendChart({
                 >
                   <span
                     className={styles.chartBigSubstanceDot}
-                    style={{ background: noxSoxHeadline.pollutant === "sox" ? SOX_COLOR : NOX_COLOR }}
+                    style={{ background: noxSoxHeadline.pollutant === "sox" ? resolvedSoxColor : resolvedNoxColor }}
                     aria-hidden="true"
                   />
                   {noxSoxHeadline.pollutant === "sox" ? "SOx" : "NOx"}
@@ -910,8 +964,8 @@ export function PollutantTrendChart({
             <div className={styles.pollutantToggle} role="group" aria-label="오염물질 선택">
               {(
                 [
-                  { key: "nox", label: "NOx", dot: NOX_COLOR },
-                  { key: "sox", label: "SOx", dot: SOX_COLOR },
+                  { key: "nox", label: "NOx", dot: resolvedNoxColor },
+                  { key: "sox", label: "SOx", dot: resolvedSoxColor },
                   { key: "both", label: "둘 다", dot: null },
                 ] as const
               ).map((opt) => (
@@ -1069,6 +1123,38 @@ export function PollutantTrendChart({
                 </linearGradient>
               </defs>
 
+              {/* 안쪽 판(그래프 바탕) — 설정에서 바탕 색·진하기·모서리를 바꿨을 때 표시 */}
+              {showInnerBackdrop && (
+                <rect
+                  data-inner=""
+                  x={padL}
+                  y={padT}
+                  width={forecastEndX - padL}
+                  height={plotH}
+                  rx={cs.innerRadius}
+                  fill={cs.innerColor ?? "var(--stage-bg)"}
+                  fillOpacity={cs.innerOpacity}
+                />
+              )}
+
+              {/* 안쪽 가로 눈금선 (설정에서 켰을 때 표시) */}
+              {cs.gridOn &&
+                yTicks
+                  .filter((t) => t > 0)
+                  .map((t) => (
+                    <line
+                      key={`grid-${t}`}
+                      data-grid=""
+                      x1={padL}
+                      y1={yAt(t)}
+                      x2={forecastEndX}
+                      y2={yAt(t)}
+                      stroke={cs.gridColor ?? (isEmerald ? "rgba(255,255,255,0.16)" : "var(--stage-grid)")}
+                      strokeOpacity={cs.gridOpacity}
+                      strokeWidth="1"
+                    />
+                  ))}
+
               {/* '지금' 세로선 오른쪽(예측 영역) — NOx·SOx 예측값이 하나 이상 있을 때만 표시 */}
               {hasForecast && (
                 <>
@@ -1093,6 +1179,7 @@ export function PollutantTrendChart({
                     x={isMobile ? Math.min(W - 4, forecastEndX + 26) : (nowX + forecastEndX) / 2}
                     y={isMobile ? padT - 9 : padT - 7}
                     textAnchor={isMobile ? "end" : "middle"}
+                    fill={customTextColor}
                     className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
                   >
                     지금 → +1h
@@ -1102,37 +1189,55 @@ export function PollutantTrendChart({
 
               {/* 초과 구간(100% 이상) 옅은 띠: 기준을 넘은 값이 눈에 띄게 */}
               <rect
+                data-zone="exceed"
                 x={padL}
                 y={padT}
                 width={forecastEndX - padL}
                 height={Math.max(0, y100 - padT)}
-                fill={isEmerald ? "rgba(90,8,48,0.34)" : "rgba(225,29,116,0.08)"}
+                fill={customZoneColor ?? (isEmerald ? "rgba(90,8,48,0.34)" : "rgba(225,29,116,0.08)")}
+                fillOpacity={customZoneOpacity ?? (customZoneColor ? cs.zoneOpacity : undefined)}
               />
 
-              {/* 90% · 100% 기준선 (가로 점선) */}
-              <line
-                x1={padL}
-                y1={y100}
-                x2={forecastEndX}
-                y2={y100}
-                stroke={isEmerald ? "rgba(255,255,255,0.52)" : "rgba(225,29,116,0.55)"}
-                strokeDasharray="4 4"
-                strokeWidth="1.1"
-              />
+              {/* 90% · 100% 기준선 (가로 점선/실선) */}
+              {cs.levelLinesOn && (
+                <>
+                  <line
+                    data-level-line="exceed"
+                    x1={padL}
+                    y1={y100}
+                    x2={forecastEndX}
+                    y2={y100}
+                    stroke={levelStrokeExceed}
+                    strokeOpacity={customLevelOpacity}
+                    strokeDasharray={levelDash}
+                    strokeWidth="1.1"
+                  />
 
-              <line
-                x1={padL}
-                y1={y90}
-                x2={forecastEndX}
-                y2={y90}
-                stroke={isEmerald ? "rgba(255,255,255,0.36)" : "rgba(224,75,53,0.5)"}
-                strokeDasharray="4 4"
-                strokeWidth="1"
-              />
+                  <line
+                    data-level-line="risk"
+                    x1={padL}
+                    y1={y90}
+                    x2={forecastEndX}
+                    y2={y90}
+                    stroke={levelStrokeRisk}
+                    strokeOpacity={customLevelOpacity}
+                    strokeDasharray={levelDash}
+                    strokeWidth="1"
+                  />
+                </>
+              )}
 
               {/* 세로축 눈금: 0·50·100·150%, 늘었으면 상한까지 */}
-              {chartYTicks(maxYVal).map((t) => (
-                <text key={t} x={padL - 5} y={yAt(t) + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
+              {yTicks.map((t) => (
+                <text
+                  key={t}
+                  data-axis=""
+                  x={padL - 5}
+                  y={yAt(t) + 3}
+                  textAnchor="end"
+                  fill={customTextColor}
+                  className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}
+                >
                   {t}%
                 </text>
               ))}
@@ -1148,8 +1253,8 @@ export function PollutantTrendChart({
               />
 
               {/* 선 아래 사선 빗금 채우기 */}
-              {primaryGeom?.areaD && (
-                <path d={primaryGeom.areaD} fill={`url(#hatch-${uid})`} />
+              {cs.areaOn && primaryGeom?.areaD && (
+                <path data-area="" d={primaryGeom.areaD} fill={`url(#hatch-${uid})`} />
               )}
 
               {/* 빈 구간: 옅은 띠 + '미수신' + 앞뒤 값을 잇는 점선 */}
@@ -1159,9 +1264,29 @@ export function PollutantTrendChart({
                 const w = x2 - x1;
                 return (
                   <g key={`gap-${g.from}`} aria-hidden="true">
-                    <rect x={x1} y={padT} width={w} height={plotH} fill={isEmerald ? "rgba(0,0,0,0.16)" : "rgba(127,127,127,0.08)"} />
+                    <rect
+                      x={x1}
+                      y={padT}
+                      width={w}
+                      height={plotH}
+                      fill={
+                        customGapColor ??
+                        (customGapFillOpacity !== null
+                          ? (isEmerald ? "#000000" : "#7f7f7f")
+                          : isEmerald
+                            ? "rgba(0,0,0,0.16)"
+                            : "rgba(127,127,127,0.08)")
+                      }
+                      fillOpacity={customGapFillOpacity ?? (customGapColor ? cs.gapFillOpacity : undefined)}
+                    />
                     {w >= 44 && (
-                      <text x={x1 + w / 2} y={padT + plotH / 2} textAnchor="middle" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
+                      <text
+                        x={x1 + w / 2}
+                        y={padT + plotH / 2}
+                        textAnchor="middle"
+                        fill={customTextColor}
+                        className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}
+                      >
                         미수신
                       </text>
                     )}
@@ -1169,7 +1294,14 @@ export function PollutantTrendChart({
                       activeSeries.map((s) => {
                         const b = bridgeOf(s, g.from, g.to);
                         return b ? (
-                          <line key={s.id} {...b} stroke={s.color} strokeOpacity="0.55" strokeWidth="1.6" strokeDasharray="3 5" />
+                          <line
+                            key={s.id}
+                            {...b}
+                            stroke={customGapColor ?? s.color}
+                            strokeOpacity={customGapOpacity}
+                            strokeWidth={customGapWidth}
+                            strokeDasharray="3 5"
+                          />
                         ) : null;
                       })}
                   </g>
@@ -1177,8 +1309,21 @@ export function PollutantTrendChart({
               })}
 
               {/* 호버 시에만 표시되는 세로 강조 띠 */}
-              {isHovering && hoverX !== null && (
-                <rect x={hoverX - 5} y={padT + 6} width="10" height={plotH - 6} rx="4" fill={`url(#band-${uid})`} />
+              {cs.crosshairOn && isHovering && hoverX !== null && (
+                customCrosshairColor ? (
+                  <line
+                    data-crosshair=""
+                    x1={hoverX}
+                    y1={padT + 4}
+                    x2={hoverX}
+                    y2={padT + plotH}
+                    stroke={customCrosshairColor}
+                    strokeWidth="1.6"
+                    strokeOpacity="0.85"
+                  />
+                ) : (
+                  <rect x={hoverX - 5} y={padT + 6} width="10" height={plotH - 6} rx="4" fill={`url(#band-${uid})`} />
+                )
               )}
 
               {/* 실측 실선 (시리즈 목록 일반화 렌더링) */}
@@ -1190,19 +1335,25 @@ export function PollutantTrendChart({
                         d={geom.lineD}
                         fill="none"
                         stroke="rgba(6,12,10,0.6)"
-                        strokeWidth="6.5"
+                        strokeWidth={Math.max(5.5, customLineWidth + 3.2)}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
                     )}
                     <motion.path
                       key={`${series.id}-${stackKey}-${period}`}
+                      data-line={series.id}
                       d={geom.lineD}
                       fill="none"
                       stroke={series.color}
-                      strokeWidth={isEmerald ? 3.2 : 2.6}
+                      strokeWidth={customLineWidth}
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      style={
+                        customLineGlow > 0
+                          ? { filter: `drop-shadow(0 0 ${customLineGlow}px ${series.color})` }
+                          : undefined
+                      }
                       initial={reduced ? false : { pathLength: 0 }}
                       animate={{ pathLength: 1 }}
                       transition={{ duration: reduced ? 0 : 0.8, ease: [0.16, 1, 0.3, 1] }}
@@ -1218,10 +1369,15 @@ export function PollutantTrendChart({
                     key={`dot-${series.id}-${d.i}`}
                     cx={d.x}
                     cy={d.y}
-                    r="3.4"
+                    r={cs.dotR !== dflt.dotR ? Math.max(2.5, customDotR - 1) : 3.4}
                     fill={series.color}
-                    stroke={isEmerald ? "rgba(10,16,14,0.5)" : "none"}
+                    stroke={customDotStroke ?? (isEmerald ? "rgba(10,16,14,0.5)" : "none")}
                     strokeWidth="1.2"
+                    style={
+                      customDotGlow > 0
+                        ? { filter: `drop-shadow(0 0 ${customDotGlow}px ${series.color})` }
+                        : undefined
+                    }
                   />
                 )),
               )}
@@ -1243,10 +1399,17 @@ export function PollutantTrendChart({
                       x2={forecastEndX}
                       y2={yAt(fcVal)}
                       stroke={series.color}
-                      strokeWidth="2.4"
+                      strokeWidth={Math.max(1.8, customLineWidth * 0.85)}
                       strokeDasharray="5 4"
                     />
-                    <circle cx={forecastEndX} cy={yAt(fcVal)} r="4" fill={series.color} stroke="#ffffff" strokeWidth="1.6" />
+                    <circle
+                      cx={forecastEndX}
+                      cy={yAt(fcVal)}
+                      r="4"
+                      fill={series.color}
+                      stroke={customDotStroke ?? "#ffffff"}
+                      strokeWidth="1.6"
+                    />
                   </g>
                 );
               })}
@@ -1260,53 +1423,63 @@ export function PollutantTrendChart({
                   return (
                     <circle
                       key={`hover-${s.id}`}
+                      data-hover-dot={s.id}
                       cx={hoverX}
                       cy={yAt(v)}
-                      r="4.8"
-                      fill="#ffffff"
-                      stroke={s.color}
+                      r={customDotR}
+                      fill={customDotStroke ? s.color : "#ffffff"}
+                      stroke={customDotStroke ?? s.color}
                       strokeWidth="2.4"
+                      style={
+                        customDotGlow > 0
+                          ? { filter: `drop-shadow(0 0 ${customDotGlow}px ${s.color})` }
+                          : undefined
+                      }
                     />
                   );
                 })}
 
               {/* 90% · 100% 기준선 라벨 (곡선 위에 배경 캡슐과 함께 올려 글자 침범 방지) */}
-              <g aria-hidden="true">
-                <rect
-                  x={padL + 4}
-                  y={isMobile ? y100 - 18 : y100 - 15}
-                  width={isMobile ? 54 : 48}
-                  height={isMobile ? 16 : 13}
-                  rx="4"
-                  fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
-                  fillOpacity={isEmerald ? "0.78" : "0.88"}
-                />
-                <text
-                  x={padL + 8}
-                  y={isMobile ? y100 - 6 : y100 - 5}
-                  textAnchor="start"
-                  className={isEmerald ? styles.svgRefLight : styles.svgRefExceed}
-                >
-                  초과 100
-                </text>
-                <rect
-                  x={padL + 4}
-                  y={y90 + 2}
-                  width={isMobile ? 50 : 44}
-                  height={isMobile ? 16 : 13}
-                  rx="4"
-                  fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
-                  fillOpacity={isEmerald ? "0.78" : "0.88"}
-                />
-                <text
-                  x={padL + 8}
-                  y={isMobile ? y90 + 14 : y90 + 12}
-                  textAnchor="start"
-                  className={isEmerald ? styles.svgRefLight : styles.svgRefRisk}
-                >
-                  위험 90
-                </text>
-              </g>
+              {cs.levelLinesOn && (
+                <g aria-hidden="true">
+                  <rect
+                    x={padL + 4}
+                    y={isMobile ? y100 - 18 : y100 - 15}
+                    width={isMobile ? 54 : 48}
+                    height={isMobile ? 16 : 13}
+                    rx="4"
+                    fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
+                    fillOpacity={isEmerald ? "0.78" : "0.88"}
+                  />
+                  <text
+                    x={padL + 8}
+                    y={isMobile ? y100 - 6 : y100 - 5}
+                    textAnchor="start"
+                    fill={cs.levelExceedColor ?? undefined}
+                    className={isEmerald ? styles.svgRefLight : styles.svgRefExceed}
+                  >
+                    초과 100
+                  </text>
+                  <rect
+                    x={padL + 4}
+                    y={y90 + 2}
+                    width={isMobile ? 50 : 44}
+                    height={isMobile ? 16 : 13}
+                    rx="4"
+                    fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
+                    fillOpacity={isEmerald ? "0.78" : "0.88"}
+                  />
+                  <text
+                    x={padL + 8}
+                    y={isMobile ? y90 + 14 : y90 + 12}
+                    textAnchor="start"
+                    fill={cs.levelRiskColor ?? undefined}
+                    className={isEmerald ? styles.svgRefLight : styles.svgRefRisk}
+                  >
+                    위험 90
+                  </text>
+                </g>
+              )}
 
               {/* 선 끝 직접 라벨 (간격 확보 · 예측 끝점에만 짧은 연결선 표시) */}
               {endLabels.map((lbl) => {
@@ -1352,9 +1525,11 @@ export function PollutantTrendChart({
                 return (
                   <text
                     key={idx}
+                    data-axis=""
                     x={xAt(idx)}
                     y={H - 6}
                     textAnchor="middle"
+                    fill={customTextColor}
                     className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}
                   >
                     {tickText(pt)}

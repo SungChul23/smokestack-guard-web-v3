@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayData, Site } from "../../data/model";
 import type { StackForecast } from "../../forecast/types";
+import { useChartStyle } from "../../state/chartStyle";
 import { installMedia } from "../../test/media";
 import { ImminentRiskGauge, PollutantTrendChart, pickHeadlineReading } from "./BentoCharts";
 
@@ -433,5 +434,102 @@ describe("PollutantTrendChart 추가 물질 보기 전용", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PollutantTrendChart 그래프 설정(useChartStyle) 연동", () => {
+  it("설정에서 NOx·SOx 색을 바꾸면 선·토글 점·끝점 라벨·공백 점선 색이 즉시 반영되고 기본색으로 복원된다", () => {
+    const base = Date.parse("2026-12-07T14:00:00+09:00");
+    const dayWithGap: DayData = {
+      times: Array.from({ length: 6 }, (_, i) => base + i * 30 * 60_000),
+      stacks: {
+        "donghae-1:1": {
+          nox: ["50", "55", null, null, "60", "72"],
+          sox: ["40", "42", null, null, "45", "54"],
+          noxLimit: "100",
+          soxLimit: "100",
+        },
+      },
+    };
+    const { container } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={dayWithGap}
+        slot={5}
+        variant="surface"
+        defaultPollutant="both"
+      />,
+    );
+
+    act(() => {
+      useChartStyle.getState().set({ noxColor: "#ff5500", soxColor: "#00cc88" });
+    });
+
+    expect(container.querySelector('path[data-line="nox"]')?.getAttribute("stroke")).toBe("#ff5500");
+    expect(container.querySelector('path[data-line="sox"]')?.getAttribute("stroke")).toBe("#00cc88");
+    const bridges = Array.from(container.querySelectorAll("line[stroke-dasharray='3 5']"));
+    expect(bridges.map((b) => b.getAttribute("stroke"))).toEqual(["#ff5500", "#00cc88"]);
+
+    const toggleGroup = screen.getByRole("group", { name: "오염물질 선택" });
+    const noxDot = within(toggleGroup).getByRole("button", { name: "NOx" }).querySelector("span") as HTMLElement;
+    const soxDot = within(toggleGroup).getByRole("button", { name: "SOx" }).querySelector("span") as HTMLElement;
+    expect(noxDot.style.background).toBe("rgb(255, 85, 0)");
+    expect(soxDot.style.background).toBe("rgb(0, 204, 136)");
+
+    act(() => {
+      useChartStyle.getState().set({ noxColor: null, soxColor: null });
+    });
+    expect(container.querySelector('path[data-line="nox"]')?.getAttribute("stroke")).toBe("#4C9AFF");
+    expect(container.querySelector('path[data-line="sox"]')?.getAttribute("stroke")).toBe("#B48CFF");
+  });
+
+  it("굵기·부드러운 곡선·빛·영역·눈금선·기준선·초과영역·바탕·축 글자 설정이 NOx·SOx 차트에 반영된다", () => {
+    const { container } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="surface"
+        defaultPollutant="both"
+      />,
+    );
+
+    act(() => {
+      useChartStyle.getState().set({
+        lineWidth: 5,
+        smooth: true,
+        lineGlow: 8,
+        areaOn: false,
+        gridOn: true,
+        gridColor: "#223344",
+        levelLinesDashed: false,
+        levelRiskColor: "#f97316",
+        levelExceedColor: "#be123c",
+        zoneColor: "#ff0044",
+        innerColor: "#101820",
+        textColor: "#ddeeff",
+      });
+    });
+
+    const noxLine = container.querySelector('path[data-line="nox"]') as SVGElement;
+    expect(noxLine.getAttribute("stroke-width")).toBe("5");
+    expect(noxLine.getAttribute("d")).toContain("C");
+    expect(noxLine.style.filter).toContain("drop-shadow(0 0 8px");
+    expect(container.querySelector("path[data-area]")).toBeNull();
+    expect(container.querySelector("line[data-grid]")?.getAttribute("stroke")).toBe("#223344");
+    expect(container.querySelector('line[data-level-line="risk"]')?.getAttribute("stroke")).toBe("#f97316");
+    expect(container.querySelector('line[data-level-line="risk"]')?.getAttribute("stroke-dasharray")).toBeNull();
+    expect(container.querySelector('line[data-level-line="exceed"]')?.getAttribute("stroke")).toBe("#be123c");
+    expect(container.querySelector('rect[data-zone="exceed"]')?.getAttribute("fill")).toBe("#ff0044");
+    expect(container.querySelector("rect[data-inner]")?.getAttribute("fill")).toBe("#101820");
+    expect(container.querySelector("text[data-axis]")?.getAttribute("fill")).toBe("#ddeeff");
+
+    act(() => {
+      useChartStyle.getState().set({ levelLinesOn: false });
+    });
+    expect(container.querySelector("line[data-level-line]")).toBeNull();
+  });
+});
+
 
 

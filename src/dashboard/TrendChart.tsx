@@ -361,7 +361,8 @@ export default function TrendChart({
     setPicked(Math.min(n - 1, Math.max(0, i)));
   };
 
-  const colorOf = (p: Pollutant) => (p === "nox" ? cs.noxColor : cs.soxColor) ?? SERIES[p].color;
+  const colorOf = (p: Pollutant) =>
+    (p === "nox" ? cs.noxColor : cs.soxColor) ?? (preview && p === "nox" ? "var(--nox)" : SERIES[p].color);
   const levelColor = (key: string) =>
     (key === "caution" ? cs.levelCautionColor : key === "warn" ? cs.levelWarnColor : key === "risk" ? cs.levelRiskColor : cs.levelExceedColor) ?? `var(--lv-${key})`;
   const textFill = cs.textColor ?? "var(--muted)";

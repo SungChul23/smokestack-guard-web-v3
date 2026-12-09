@@ -258,8 +258,8 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
 
             <section className={styles.card} aria-label="색">
               <h3>물질 색(선·점·카드)</h3>
-              <ColorPick label="NOx" k="noxColor" cssVar="--accent" fallback="#38bdf8" />
-              <ColorPick label="SOx" k="soxColor" cssVar="--series-2" fallback="#a78bfa" />
+              <ColorPick label="NOx" k="noxColor" cssVar="--nox" fallback="#4c9aff" />
+              <ColorPick label="SOx" k="soxColor" cssVar="--sox" fallback="#b48cff" />
               <ColorPick label="추가 물질" k="extraColor" cssVar="--extra-item" fallback="#22b8cf" />
               <p className={styles.hint}>
                 색을 고르지 않은 줄은 이 모드에 맞는 테마 색을 씁니다. &ldquo;기본색&rdquo;은 그 줄만, 아래 &ldquo;기본값으로 되돌리기&rdquo;는 이 모드의 모든 설정을 되돌립니다.
