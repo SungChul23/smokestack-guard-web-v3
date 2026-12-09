@@ -529,6 +529,55 @@ describe("PollutantTrendChart 그래프 설정(useChartStyle) 연동", () => {
     });
     expect(container.querySelector("line[data-level-line]")).toBeNull();
   });
+
+  it("라이트 모드에서는 +1h 예측 영역과 세로 점선이 흰 배경 위에서도 또렷하게 어두운 톤으로 그려진다", async () => {
+    await act(async () => {
+      document.documentElement.setAttribute("data-theme", "light");
+      await Promise.resolve();
+    });
+    const fc: StackForecast = {
+      site_id: "donghae-1",
+      stack_key: "강원특별자치도|동해화력발전(주)|1",
+      facility_name: "동해화력발전(주)",
+      stack_no: "1",
+      region: "강원 동해시",
+      item: "nox",
+      measured_at: "2026-12-07T16:30:00",
+      ratio_pct: 78,
+      stage: "경고",
+      rule: "model_entry",
+      history_ratio: [65, 70, 74, 76, 77, 78],
+      entry_prob_60m: 0.62,
+      threshold: 0.48,
+      pred_ratio_60m: 91.2,
+      model_id: "N5.2-C",
+      history_cohort: "complete",
+      shap_top3: [],
+      last_outcome: null,
+    };
+    const { container } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 64)}
+        slot={2}
+        forecastPair={{ nox: fc, sox: null }}
+        variant="surface"
+        defaultPollutant="both"
+      />,
+    );
+
+    const zone = container.querySelector("rect[data-forecast-zone]");
+    const divider = container.querySelector("line[data-forecast-divider]");
+    expect(zone?.getAttribute("fill")).toBe("rgba(15,23,42,0.085)");
+    expect(zone?.getAttribute("stroke")).toBe("rgba(15,23,42,0.15)");
+    expect(divider?.getAttribute("stroke")).toBe("rgba(15,23,42,0.48)");
+
+    await act(async () => {
+      document.documentElement.setAttribute("data-theme", "dark");
+      await Promise.resolve();
+    });
+  });
 });
 
 

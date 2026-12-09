@@ -827,6 +827,7 @@ export function PollutantTrendChart({
     activeSeries.some((s) => (s.values[hoverIdx] ?? null) !== null || Boolean(s.notes[hoverIdx]));
 
   const isEmerald = variant === "emerald";
+  const isLightSurface = !isEmerald && theme === "light";
   const labelAnchorX = forecastEndX + (isMobile ? 9 : 14);
   const endLabelPillW = isMobile ? 74 : 80;
 
@@ -1159,27 +1160,43 @@ export function PollutantTrendChart({
               {hasForecast && (
                 <>
                   <rect
+                    data-forecast-zone=""
                     x={nowX}
                     y={padT}
                     width={forecastEndX - nowX}
                     height={plotH}
                     rx="6"
-                    fill={isEmerald ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)"}
+                    fill={
+                      isEmerald
+                        ? "rgba(255,255,255,0.07)"
+                        : isLightSurface
+                          ? "rgba(15,23,42,0.085)"
+                          : "rgba(255,255,255,0.05)"
+                    }
+                    stroke={isLightSurface ? "rgba(15,23,42,0.15)" : "none"}
+                    strokeWidth={isLightSurface ? 1 : 0}
                   />
                   <line
+                    data-forecast-divider=""
                     x1={nowX}
                     y1={padT}
                     x2={nowX}
                     y2={padT + plotH}
-                    stroke={isEmerald ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.18)"}
+                    stroke={
+                      isEmerald
+                        ? "rgba(255,255,255,0.38)"
+                        : isLightSurface
+                          ? "rgba(15,23,42,0.48)"
+                          : "rgba(255,255,255,0.24)"
+                    }
                     strokeDasharray="3 3"
-                    strokeWidth="1"
+                    strokeWidth={isLightSurface ? 1.3 : 1}
                   />
                   <text
                     x={isMobile ? Math.min(W - 4, forecastEndX + 26) : (nowX + forecastEndX) / 2}
                     y={isMobile ? padT - 9 : padT - 7}
                     textAnchor={isMobile ? "end" : "middle"}
-                    fill={customTextColor}
+                    fill={customTextColor ?? (isLightSurface ? "#475569" : undefined)}
                     className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
                   >
                     지금 → +1h
@@ -1391,7 +1408,7 @@ export function PollutantTrendChart({
                     <polygon
                       points={`${geom.last.x},${geom.last.y} ${forecastEndX},${Math.max(padT, yAt(fcVal) - 10)} ${forecastEndX},${Math.min(padT + plotH, yAt(fcVal) + 10)}`}
                       fill={series.color}
-                      fillOpacity="0.16"
+                      fillOpacity={isLightSurface ? 0.24 : 0.16}
                     />
                     <line
                       x1={geom.last.x}
@@ -1399,13 +1416,13 @@ export function PollutantTrendChart({
                       x2={forecastEndX}
                       y2={yAt(fcVal)}
                       stroke={series.color}
-                      strokeWidth={Math.max(1.8, customLineWidth * 0.85)}
+                      strokeWidth={Math.max(isLightSurface ? 2.4 : 1.8, customLineWidth * 0.88)}
                       strokeDasharray="5 4"
                     />
                     <circle
                       cx={forecastEndX}
                       cy={yAt(fcVal)}
-                      r="4"
+                      r="4.2"
                       fill={series.color}
                       stroke={customDotStroke ?? "#ffffff"}
                       strokeWidth="1.6"

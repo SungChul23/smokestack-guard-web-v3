@@ -1215,17 +1215,17 @@
   display: flex;
   align-items: baseline;
   justify-content: center;
-  gap: 3px;
-  font-size: 38px;
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
+  gap: 4px;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.025em;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .stageTileUnit {
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--text-2);
   letter-spacing: 0;
@@ -1512,7 +1512,8 @@
   background: rgba(10, 10, 11, 0.34);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
-:global(:root[data-theme="light"]) .surfaceChartCard .pollutantToggle {
+:global(:root[data-theme="light"]) .surfaceChartCard .pollutantToggle,
+:global(:root[data-theme="light"]) .aiHeroCard .pollutantToggle {
   background: var(--bg-elevated);
   border-color: var(--border);
 }
@@ -1534,14 +1535,17 @@
   white-space: nowrap;
   transition: background 150ms, color 150ms;
 }
-.pollutantBtn[aria-pressed="true"] {
+.pollutantBtn[aria-pressed="true"],
+.pollutantBtn[aria-selected="true"] {
   background: #ffffff;
   color: #0a0a0b;
 }
-:global(:root[data-theme="light"]) .surfaceChartCard .pollutantBtn {
+:global(:root[data-theme="light"]) .surfaceChartCard .pollutantBtn,
+:global(:root[data-theme="light"]) .aiHeroCard .pollutantBtn {
   color: var(--text-2);
 }
-:global(:root[data-theme="light"]) .surfaceChartCard .pollutantBtn[aria-pressed="true"] {
+:global(:root[data-theme="light"]) .surfaceChartCard .pollutantBtn[aria-pressed="true"],
+:global(:root[data-theme="light"]) .aiHeroCard .pollutantBtn[aria-selected="true"] {
   background: #111114;
   color: #ffffff;
 }
@@ -3594,9 +3598,10 @@
 .aiGradeRow {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   flex-wrap: wrap;
+  flex: none;
 }
 
 .aiPartialBadge {
@@ -3660,30 +3665,39 @@
   gap: 14px;
 }
 
-/* 현재 -> 60분 뒤 예측 임팩트 배너 */
+/* 현재 -> 60분 뒤 예측 임팩트 배너: 상단 3열 균등 배치 + 하단 진입 가능성 요약 줄 */
 .aiSummaryBanner {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 16px 18px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 18px 20px;
   border-radius: 16px;
   background: var(--panel-solid);
   border: 1px solid var(--border-strong);
 }
 
 .aiFlowMetric {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  flex-wrap: wrap;
+  width: 100%;
 }
 
 .aiStatBlock {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+.aiStatBlock:last-child {
+  align-items: flex-end;
+  text-align: right;
+}
+.aiStatBlock:last-child .aiStatLabel {
+  justify-content: flex-end;
 }
 
 .aiStatLabel {
@@ -3719,7 +3733,7 @@
 }
 
 .aiStatNum {
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.02em;
@@ -3731,21 +3745,33 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 12px;
+  justify-self: center;
+  gap: 3px;
+  padding: 8px 14px;
   border-radius: 12px;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
   font-size: 13px;
   font-weight: 700;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .aiGradeHero {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  width: 100%;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.aiGradeHero .cardSub {
+  flex: 1 1 220px;
+  line-height: 1.45;
+  color: var(--text-2);
 }
 
 .aiGradeHeroPill {
@@ -4336,7 +4362,10 @@
     font-size: 12.5px;
   }
   .stageTileNum {
-    font-size: 26px;
+    font-size: 32px;
+  }
+  .stageTileUnit {
+    font-size: 14.5px;
   }
 
   .bentoCard {
@@ -4728,13 +4757,11 @@
     font-size: 12.5px;
   }
   .aiSummaryBanner {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 12px 13px;
-    gap: 10px;
+    padding: 14px 13px;
+    gap: 12px;
   }
   .aiFlowMetric {
-    justify-content: space-between;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 8px;
   }
   .aiStatLabel {
@@ -4748,11 +4775,13 @@
     font-size: 11.5px;
   }
   .aiGradeHero {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding-top: 10px;
+  }
+  .aiGradeHero .cardSub {
+    flex: none;
   }
   .aiGradeHeroPill {
     padding: 6px 12px;

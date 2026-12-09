@@ -383,7 +383,6 @@ export default function AiForecastCard({
 }: AiForecastCardProps) {
   const reduced = useReducedMotion();
   const skipAnim = !!reduced || isEffectsOff() || import.meta.env.MODE === "test";
-  const uid = useId();
 
   const [tickNow, setTickNow] = useState<number>(() => nowMs ?? Date.now());
   useEffect(() => {
@@ -598,7 +597,7 @@ export default function AiForecastCard({
           )}
 
           {availableItems.length > 0 && (
-            <div className={styles.aiTabBar} role="tablist" aria-label="예측 물질 선택">
+            <div className={styles.pollutantToggle} role="tablist" aria-label="예측 물질 선택">
               {availableItems.map((it) => {
                 const active = fc.item === it;
                 return (
@@ -607,26 +606,16 @@ export default function AiForecastCard({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    className={styles.aiTabBtn}
+                    className={styles.pollutantBtn}
                     data-active={active ? "true" : undefined}
                     onClick={() => handleSelectItem(it)}
                   >
                     <span
                       className={styles.pollutantDot}
                       style={{ background: it === "nox" ? "var(--nox)" : "var(--sox)" }}
+                      aria-hidden="true"
                     />
                     <span>{it === "nox" ? "NOx" : "SOx"}</span>
-                    {active && (
-                      <motion.span
-                        layoutId={`ai-tab-underline-${uid}`}
-                        className={styles.aiTabUnderline}
-                        transition={
-                          skipAnim
-                            ? { duration: 0 }
-                            : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
-                        }
-                      />
-                    )}
                   </button>
                 );
               })}
