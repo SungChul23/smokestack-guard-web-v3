@@ -1,7 +1,7 @@
 // 오른쪽 "연기 감지 기록" 통합 로그 패널 (최신 최대 30건).
-// - 카메라별 색·알약 배지·건수 칩 제거, 무채색 바탕으로 정돈
-// - 진행 중인 줄만 왼쪽에 호박색(amber) 3px 막대 표시
-// - 각 줄은 최대 3줄(시각·카메라명 / 상태·지속 / 최대 면적), 사진이 없으면 썸네일 칸 자체를 숨김
+// - 제목 오른쪽에 회색 건수("N건")만 간결하게 표시
+// - 진행 중인 줄만 왼쪽에 호박색(amber) 3px 막대 표시, 줄 사이는 얇은 구분선
+// - 사진이 있으면 112×63(16:9) 썸네일 + 호버 시 돋보기 아이콘, 없으면 칸 자체를 숨겨 글 영역을 넓힘
 import { useState } from "react";
 import { formatAreaPercent, formatDuration, formatKstTime } from "./liveLogic";
 import type { UnifiedLiveEvent } from "./types";
@@ -14,7 +14,7 @@ export interface UnifiedAlertLogProps {
   selectedCameraId: string | null;
   cameraCount: number;
   onSelectCamera: (cameraId: string) => void;
-  onOpenLightbox: (ev: UnifiedLiveEvent, imgUrl: string) => void;
+  onOpenLightbox: (ev: UnifiedLiveEvent, imgUrl: string, triggerEl: HTMLElement | null) => void;
   onSnapshotError: (eventId: string) => void;
 }
 
@@ -32,8 +32,8 @@ export default function UnifiedAlertLog({
 
   const emptyCopy =
     cameraCount === 3
-      ? "최근 연기 감지 기록이 없습니다 — 세 카메라 모두 분석 중입니다."
-      : "최근 연기 감지 기록이 없습니다 — 카메라 모두 분석 중입니다.";
+      ? "아직 감지된 연기가 없습니다 · 세 카메라 모두 분석 중"
+      : "아직 감지된 연기가 없습니다 · 카메라 모두 분석 중";
 
   return (
     <aside
@@ -42,16 +42,23 @@ export default function UnifiedAlertLog({
       aria-label="연기 감지 기록"
     >
       <div className={styles.eventsHead}>
-        <h3 className={styles.logHeading}>연기 감지 기록</h3>
-        <button
-          type="button"
-          className={styles.mobileLogToggle}
-          onClick={() => setMobileOpen((prev) => !prev)}
-          aria-expanded={mobileOpen}
-          aria-controls="smoke-unified-alert-list"
-        >
-          {mobileOpen ? "접기" : "펼치기"}
-        </button>
+        <div className={styles.eventsHeadLeft}>
+          <h3 className={styles.logHeading}>연기 감지 기록</h3>
+        </div>
+        <div className={styles.eventsHeadRight}>
+          <span className={styles.logCountText} data-testid="log-event-count">
+            {events.length}건
+          </span>
+          <button
+            type="button"
+            className={styles.mobileLogToggle}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-expanded={mobileOpen}
+            aria-controls="smoke-unified-alert-list"
+          >
+            {mobileOpen ? "접기" : "펼치기"}
+          </button>
+        </div>
       </div>
 
       <div
@@ -106,7 +113,7 @@ export default function UnifiedAlertLog({
                     )}
                   </div>
 
-                  {/* 3줄: 최대 면적 (확정 시 면적은 상세 라이트박스에만) */}
+                  {/* 3줄: 최대 면적 */}
                   <div className={styles.eventLine3}>
                     최대{" "}
                     <strong className={ongoing ? styles.eventPeakAmber : styles.eventPeakText}>
@@ -115,12 +122,12 @@ export default function UnifiedAlertLog({
                   </div>
                 </button>
 
-                {/* 사진이 있을 때만 64x40 썸네일 표시 (없으면 칸 자체를 숨김) */}
+                {/* 사진이 있을 때만 112×63(16:9) 썸네일 표시 (없으면 칸 자체를 숨김) */}
                 {displayUrl && (
                   <button
                     type="button"
                     className={styles.thumbBtn}
-                    onClick={() => onOpenLightbox(ev, displayUrl)}
+                    onClick={(e) => onOpenLightbox(ev, displayUrl, e.currentTarget)}
                     aria-label={`${ev.cameraName} ${kstConfirmed} 경보 사진 크게 보기`}
                   >
                     <img
@@ -131,6 +138,23 @@ export default function UnifiedAlertLog({
                       referrerPolicy="no-referrer"
                       onError={() => onSnapshotError(ev.event_id)}
                     />
+                    <span className={styles.thumbZoomOverlay} aria-hidden="true">
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <circle cx="11" cy="11" r="7" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        <line x1="11" y1="8" x2="11" y2="14" />
+                        <line x1="8" y1="11" x2="14" y2="11" />
+                      </svg>
+                    </span>
                   </button>
                 )}
               </div>

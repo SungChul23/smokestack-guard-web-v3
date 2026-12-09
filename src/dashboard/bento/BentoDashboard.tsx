@@ -2359,7 +2359,7 @@ export default function BentoDashboard({
 
                 {/* ═══════ 6. CCTV (실시간 라이브만, 12-08 녹화 시연 뺌) 페이지 ═══════ */}
                 {nav === "cctv" && (
-                  <div className={`${styles.bentoCard} ${styles.cctvTabWrap}`} data-tour="cctv-view">
+                  <div className={styles.cctvTabWrap} data-tour="cctv-view">
                     <LiveMonitor />
                   </div>
                 )}
@@ -2641,7 +2641,7 @@ export default function BentoDashboard({
 
         {/* ── 첫 방문 사용자 1회 튜토리얼 안내 배너 ── */}
         <FirstVisitBanner
-          visible={Boolean(ready) && showFirstVisit && !tourOpen && !selectedSite && !searchOpen && !agentOpen}
+          visible={Boolean(ready) && showFirstVisit && !tourOpen && !selectedSite && !searchOpen && !agentOpen && nav !== "cctv"}
           onStart={startTour}
           onDismiss={dismissFirstVisit}
         />

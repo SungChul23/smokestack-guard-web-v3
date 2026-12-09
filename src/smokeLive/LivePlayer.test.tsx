@@ -41,7 +41,7 @@ function makeFakeIvs(supported = true) {
   return { ivs, player, emit };
 }
 
-describe("LivePlayer (Amazon IVS integration)", () => {
+describe("LivePlayer (Amazon IVS integration, always muted)", () => {
   beforeEach(() => {
     loadIvsPlayerMock.mockReset();
   });
@@ -50,7 +50,7 @@ describe("LivePlayer (Amazon IVS integration)", () => {
     vi.restoreAllMocks();
   });
 
-  it("src가 있으면 attachHTMLVideoElement · load · play를 호출하고, src 변경 시 load를 다시 호출한다", async () => {
+  it("src가 있으면 attachHTMLVideoElement · setMuted(true) · load · play를 호출하고 음소거 버튼을 렌더링하지 않는다", async () => {
     const { ivs, player } = makeFakeIvs(true);
     loadIvsPlayerMock.mockResolvedValue(ivs);
     const onEnded = vi.fn();
@@ -63,7 +63,11 @@ describe("LivePlayer (Amazon IVS integration)", () => {
       expect(player.load).toHaveBeenCalledWith("https://example.live/stream.m3u8?token=t1");
     });
     expect(player.attachHTMLVideoElement).toHaveBeenCalledTimes(1);
+    expect(player.setMuted).toHaveBeenCalledWith(true);
     expect(player.play).toHaveBeenCalledTimes(1);
+
+    // 음소거/소리 켜기 버튼이 존재하지 않아야 한다
+    expect(screen.queryByRole("button", { name: /소리|음소거/ })).toBeNull();
 
     rerender(<LivePlayer src="https://example.live/stream.m3u8?token=t2" onEnded={onEnded} />);
     await waitFor(() => {

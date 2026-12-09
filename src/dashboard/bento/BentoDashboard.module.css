@@ -4902,15 +4902,15 @@
   font-weight: 700;
 }
 
-/* ── CCTV 탭: 실시간 라이브(12-08 녹화 시연 뺌) ── */
+/* ── CCTV 탭: 겹 테두리 없이 본문 세로 스크롤 허용(오른쪽 기록은 sticky) ── */
 .cctvTabWrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-height: 0;
   padding: 0;
   overflow-y: auto;
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  min-height: 540px;
 }
 
 .detailDrawerCardErr {

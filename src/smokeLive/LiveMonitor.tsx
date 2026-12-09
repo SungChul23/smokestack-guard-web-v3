@@ -1,4 +1,6 @@
-// CCTV 탭: 큰 메인 화면 1대(+ 하단 5분 면적 그래프) + 아래 작은 2대 + 오른쪽 "연기 감지 기록".
+// CCTV 탭: 한 화면에 들어오는 관제실 벽면 모니터 배치.
+// - 데스크톱(>=1200px, 세로 >=760px): [메인 16:9 | 작은 2대 위아래] + 아래 가로 전체 5분 그래프 / 오른쪽 같은 높이 연기 감지 기록
+// - 좁거나 낮은 화면: 세로 쌓기(메인 → 작은 2대 → 그래프 → 기록)
 // - API·폴링 주기(상태 2초 · 경보 5초 · 선택 카메라만 시계열 5초)·시청 신호(IntersectionObserver + 30초)·
 //   탭 숨김 중단·재생 토큰 1회 조회·event_id 스냅샷 URL 고정 로직은 그대로 유지한다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,10 +17,7 @@ import CameraTile from "./CameraTile";
 import LiveAreaChart from "./LiveAreaChart";
 import {
   formatAreaPercent,
-  formatDuration,
-  formatEndedBy,
   formatKstHm,
-  formatKstTime,
   isNotConfiguredError,
   isUnknownCameraError,
   mergeUnifiedEvents,
@@ -28,6 +27,8 @@ import {
   syncPinnedSnapshotUrls,
 } from "./liveLogic";
 import LivePlayer from "./LivePlayer";
+import SnapshotLightbox from "./SnapshotLightbox";
+import type { LightboxPhotoItem } from "./SnapshotLightbox";
 import type {
   LiveCamera,
   LiveDisplayState,
@@ -47,16 +48,22 @@ const MAX_UNIFIED_EVENTS = 30;
 
 type CamerasLoadState = "loading" | "ready" | "not_configured" | "error";
 
-interface LightboxState {
-  event: UnifiedLiveEvent;
-  imgUrl: string;
-}
-
 function createSessionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
   return `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function restoreFocusSafely(el: HTMLElement | null) {
+  if (!el || !el.isConnected) return;
+  if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(() => {
+      if (el.isConnected) el.focus();
+    });
+  } else {
+    el.focus();
+  }
 }
 
 export default function LiveMonitor() {
@@ -77,7 +84,7 @@ export default function LiveMonitor() {
 
   const [pinnedUrls, setPinnedUrls] = useState<Record<string, string>>({});
   const [newEventIds, setNewEventIds] = useState<Set<string>>(() => new Set());
-  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
+  const [lightboxEventId, setLightboxEventId] = useState<string | null>(null);
 
   const [isPageHidden, setIsPageHidden] = useState<boolean>(
     () => typeof document !== "undefined" && document.visibilityState === "hidden",
@@ -92,6 +99,9 @@ export default function LiveMonitor() {
   const seenEventsSeededRef = useRef(false);
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const infoAnchorRef = useRef<HTMLDivElement | null>(null);
+  const lightboxReturnFocusRef = useRef<HTMLElement | null>(null);
+  const expandReturnFocusRef = useRef<HTMLElement | null>(null);
+  const expandCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const preview = isPreviewMode();
 
   useEffect(() => {
@@ -390,6 +400,18 @@ export default function LiveMonitor() {
     [eventsByCamera, cameras],
   );
 
+  // 사진이 있는 경보만 추려 라이트박스 앞/뒤 넘기기에 사용
+  const photoItems = useMemo<LightboxPhotoItem[]>(() => {
+    const out: LightboxPhotoItem[] = [];
+    for (const ev of unifiedEvents) {
+      const url = pinnedUrls[ev.event_id] ?? ev.snapshot_url ?? null;
+      if (url) {
+        out.push({ event: ev, imgUrl: url });
+      }
+    }
+    return out;
+  }, [unifiedEvents, pinnedUrls]);
+
   const latestUrlByEventId = useMemo(() => {
     const map: Record<string, string | null> = {};
     for (const ev of unifiedEvents) {
@@ -447,15 +469,44 @@ export default function LiveMonitor() {
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [infoOpen]);
 
-  // 라이트박스 / 확대 모달 / 물음표 팝오버 Esc 닫기
+  const closeExpandModal = useCallback(() => {
+    setExpandedCameraId(null);
+    restoreFocusSafely(expandReturnFocusRef.current);
+    expandReturnFocusRef.current = null;
+  }, []);
+
+  const closeLightbox = useCallback(() => {
+    setLightboxEventId(null);
+    restoreFocusSafely(lightboxReturnFocusRef.current);
+    lightboxReturnFocusRef.current = null;
+  }, []);
+
+  const handleOpenLightbox = useCallback(
+    (ev: UnifiedLiveEvent, _imgUrl: string, triggerEl: HTMLElement | null) => {
+      lightboxReturnFocusRef.current = triggerEl;
+      setLightboxEventId(ev.event_id);
+    },
+    [],
+  );
+
+  const handleViewCameraFromLightbox = useCallback((cameraId: string) => {
+    setSelectedCameraId(cameraId);
+    setLightboxEventId(null);
+    lightboxReturnFocusRef.current = null;
+  }, []);
+
+  const handleOpenExpand = useCallback((cameraId: string, triggerEl: HTMLElement | null) => {
+    expandReturnFocusRef.current = triggerEl;
+    setExpandedCameraId(cameraId);
+  }, []);
+
+  // 확대 모달 / 물음표 팝오버 Esc 닫기 (라이트박스는 자체 Esc 처리)
   useEffect(() => {
-    if (!lightbox && !expandedCameraId && !infoOpen) return;
+    if (lightboxEventId || (!expandedCameraId && !infoOpen)) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (lightbox) {
-          setLightbox(null);
-        } else if (expandedCameraId) {
-          setExpandedCameraId(null);
+        if (expandedCameraId) {
+          closeExpandModal();
         } else if (infoOpen) {
           setInfoOpen(false);
         }
@@ -463,7 +514,18 @@ export default function LiveMonitor() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lightbox, expandedCameraId, infoOpen]);
+  }, [lightboxEventId, expandedCameraId, infoOpen, closeExpandModal]);
+
+  // 카메라 전체 화면 모달 열림 시 스크롤 잠금 및 닫기 버튼 초점 이동
+  useEffect(() => {
+    if (!expandedCameraId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    expandCloseBtnRef.current?.focus();
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [expandedCameraId]);
 
   const handlePlayerEnded = useCallback(
     (cameraId: string) => {
@@ -485,7 +547,7 @@ export default function LiveMonitor() {
     [loadStatusForCamera, loadEventsForCamera],
   );
 
-  // 메인 1대 + 아래 작은 2대(서버 순서를 유지하며 메인만 분리)
+  // 메인 1대 + 오른쪽 작은 2대(서버 순서를 유지하며 메인만 분리)
   const mainCamera = useMemo(() => {
     if (cameras.length === 0) return null;
     return cameras.find((c) => c.id === selectedCameraId) ?? cameras[0];
@@ -617,9 +679,9 @@ export default function LiveMonitor() {
         </div>
       )}
 
-      {/* ── 본문: 왼쪽 메인 1대(+ 얇은 5분 그래프) + 아래 작은 2대 / 오른쪽 연기 감지 기록(360px) ── */}
+      {/* ── 본문: 왼쪽 큰 메인 1대 + 가로 전체 5분 그래프 + 아래 작은 2대 / 오른쪽 연기 감지 기록 ── */}
       {camerasState === "ready" && (
-        <div className={styles.wallLayout}>
+        <div className={styles.wallLayout} data-testid="cctv-wall-layout">
           <div className={styles.wallMainCol}>
             {!mainCamera ? (
               <div className={styles.stateNoticePanel} role="status">
@@ -640,20 +702,19 @@ export default function LiveMonitor() {
                     expandedActive={expandedCameraId === mainCamera.id}
                     preview={preview}
                     onSelect={() => setSelectedCameraId(mainCamera.id)}
-                    onExpand={() => setExpandedCameraId(mainCamera.id)}
+                    onExpand={(el) => handleOpenExpand(mainCamera.id, el)}
                     onRetry={() => handleRetryCamera(mainCamera.id)}
                     onPlayerEnded={() => handlePlayerEnded(mainCamera.id)}
                     tileRef={(el) => registerTileRef(mainCamera.id, el)}
-                    footerSlot={
-                      <LiveAreaChart
-                        cameraName={mainCamera.name}
-                        points={seriesByCamera[mainCamera.id] ?? []}
-                        currentArea={statusMap[mainCamera.id]?.area}
-                        active={Boolean(statusMap[mainCamera.id]?.active)}
-                      />
-                    }
                   />
                 </div>
+
+                <LiveAreaChart
+                  cameraName={mainCamera.name}
+                  points={seriesByCamera[mainCamera.id] ?? []}
+                  currentArea={statusMap[mainCamera.id]?.area}
+                  active={Boolean(statusMap[mainCamera.id]?.active)}
+                />
 
                 {secondaryCameras.length > 0 && (
                   <div className={styles.secondaryGrid} data-testid="secondary-cameras-grid">
@@ -670,7 +731,7 @@ export default function LiveMonitor() {
                         expandedActive={expandedCameraId === cam.id}
                         preview={preview}
                         onSelect={() => setSelectedCameraId(cam.id)}
-                        onExpand={() => setExpandedCameraId(cam.id)}
+                        onExpand={(el) => handleOpenExpand(cam.id, el)}
                         onRetry={() => handleRetryCamera(cam.id)}
                         onPlayerEnded={() => handlePlayerEnded(cam.id)}
                         tileRef={(el) => registerTileRef(cam.id, el)}
@@ -682,25 +743,28 @@ export default function LiveMonitor() {
             )}
           </div>
 
-          <UnifiedAlertLog
-            events={unifiedEvents}
-            pinnedUrls={pinnedUrls}
-            newEventIds={newEventIds}
-            selectedCameraId={mainCamera?.id ?? null}
-            cameraCount={cameras.length}
-            onSelectCamera={(camId) => setSelectedCameraId(camId)}
-            onOpenLightbox={(ev, imgUrl) => setLightbox({ event: ev, imgUrl })}
-            onSnapshotError={handleSnapshotError}
-          />
+          <div className={styles.logRail}>
+            <UnifiedAlertLog
+              events={unifiedEvents}
+              pinnedUrls={pinnedUrls}
+              newEventIds={newEventIds}
+              selectedCameraId={mainCamera?.id ?? null}
+              cameraCount={cameras.length}
+              onSelectCamera={(camId) => setSelectedCameraId(camId)}
+              onOpenLightbox={handleOpenLightbox}
+              onSnapshotError={handleSnapshotError}
+            />
+          </div>
         </div>
       )}
 
-      {/* ── 카메라 전체 화면(확대) 모달 (Esc 닫기) ── */}
+      {/* ── 카메라 전체 화면(확대) 모달 (44×44 ✕ 닫기 · Esc · 바깥 클릭 · 포커스 복귀) ── */}
       {expandedCamera && (
         <div
           className={styles.lightboxBackdrop}
+          data-testid="expand-camera-backdrop"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setExpandedCameraId(null);
+            if (e.target === e.currentTarget) closeExpandModal();
           }}
         >
           <div
@@ -723,16 +787,30 @@ export default function LiveMonitor() {
                   <span className={styles.smokeAlarmBadge}>연기 감지</span>
                 )}
                 <span className={styles.monoText}>
-                  연기 {formatAreaPercent(statusMap[expandedCamera.id]?.area)}
+                  {formatAreaPercent(statusMap[expandedCamera.id]?.area)}
                 </span>
               </div>
               <button
+                ref={expandCloseBtnRef}
                 type="button"
-                className={styles.lightboxCloseBtn}
-                onClick={() => setExpandedCameraId(null)}
+                className={styles.modalIconCloseBtn}
+                onClick={closeExpandModal}
                 aria-label="전체 화면 닫기"
+                title="닫기 (Esc)"
               >
-                닫기
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
             <div
@@ -780,55 +858,16 @@ export default function LiveMonitor() {
         </div>
       )}
 
-      {/* ── 경보 사진 확대 라이트박스 (카메라 이름 · KST 시각 · 확정/최대 면적 · 상태) ── */}
-      {lightbox && (
-        <div
-          className={styles.lightboxBackdrop}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setLightbox(null);
-          }}
-        >
-          <div
-            className={styles.lightboxDialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label="경보 사진 크게 보기"
-          >
-            <div className={styles.lightboxHead}>
-              <div className={styles.lightboxMeta}>
-                <div className={styles.lightboxTitleRow}>
-                  <strong>{lightbox.event.cameraName}</strong>
-                  <span className={styles.lightboxTime}>
-                    {formatKstTime(lightbox.event.confirmed_at)} (KST)
-                  </span>
-                </div>
-                <span>
-                  {lightbox.event.state === "confirmed"
-                    ? "감지 중"
-                    : `끝남 · ${formatEndedBy(lightbox.event.ended_by)} · 지속 ${formatDuration(lightbox.event.duration_s)}`}
-                  {" · "}확정 {formatAreaPercent(lightbox.event.area_at_confirm)}
-                  {lightbox.event.max_area !== undefined
-                    ? ` · 최대 ${formatAreaPercent(lightbox.event.max_area)}`
-                    : ""}
-                </span>
-              </div>
-              <button
-                type="button"
-                className={styles.lightboxCloseBtn}
-                onClick={() => setLightbox(null)}
-                aria-label="사진 닫기"
-              >
-                닫기
-              </button>
-            </div>
-            <img
-              src={lightbox.imgUrl}
-              alt={`${lightbox.event.cameraName} ${formatKstTime(lightbox.event.confirmed_at)} 연기 감지 확대 스냅샷`}
-              className={styles.lightboxImg}
-              referrerPolicy="no-referrer"
-            />
-          </div>
-        </div>
+      {/* ── 경보 사진 확대 라이트박스 ── */}
+      {lightboxEventId && photoItems.length > 0 && (
+        <SnapshotLightbox
+          items={photoItems}
+          currentEventId={lightboxEventId}
+          onNavigate={setLightboxEventId}
+          onViewCamera={handleViewCameraFromLightbox}
+          onSnapshotError={handleSnapshotError}
+          onClose={closeLightbox}
+        />
       )}
     </section>
   );

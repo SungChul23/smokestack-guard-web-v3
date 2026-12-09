@@ -1,10 +1,10 @@
-// 개별 카메라 타일 (메인 크게 1대 또는 하단 작은 2대).
-// - 카메라별 색 없음(무채색 바탕 + 연기 감지 시에만 호박색 2px 테두리·배지)
-// - 송출 중(broadcasting)일 때만 왼쪽 위 붉은 점 LIVE 표시 (+ 메인에는 지연 시간)
-// - 송출 준비 중: 회색 ● + 얇은 진행 막대, 일시 중지: 어두운 바탕 + 회색 ⏸ + 마지막 시각
-// - 확대(전체 화면) 버튼은 ⛶ 아이콘만, 마우스를 올렸을 때 표시
+// 개별 카메라 타일 (메인 크게 1대 또는 오른쪽 작은 2대).
+// - 카메라별 색 없음(무채색 어두운 바탕 + 선택 메인만 얇은 1px 테두리, 연기 감지 시 호박색 2px 테두리)
+// - 왼쪽 위: 송출 중이면 붉은 점 LIVE(+ 메인은 지연 시간), 준비 중/일시 중지는 회색 배지
+// - 오른쪽 위: 연기 감지 중일 때만 호박색 배지
+// - 왼쪽 아래: 카메라 이름(메인 16px, 작은 14px) + 면적 % 바로 옆에 표시
+// - 오른쪽 아래: 전체 화면 아이콘(⛶), 마우스 호버/포커스 시에만 표시(터치 기기는 상시)
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { formatAreaPercent, formatKstHm } from "./liveLogic";
 import LivePlayer from "./LivePlayer";
 import type { LiveCamera, LiveDisplayState, LiveStatus } from "./types";
@@ -22,12 +22,10 @@ export interface CameraTileProps {
   expandedActive: boolean;
   preview: boolean;
   onSelect: () => void;
-  onExpand: () => void;
+  onExpand: (triggerEl: HTMLElement | null) => void;
   onRetry: () => void;
   onPlayerEnded: () => void;
   tileRef: (el: HTMLElement | null) => void;
-  /** 메인 카드 하단에 바로 붙는 5분 면적 그래프 슬롯 */
-  footerSlot?: ReactNode;
 }
 
 function formatLagLabel(lagSeconds: number | undefined): string | null {
@@ -55,7 +53,6 @@ export default function CameraTile({
   onRetry,
   onPlayerEnded,
   tileRef,
-  footerSlot,
 }: CameraTileProps) {
   const isMain = variant === "main";
   const isLive = displayState === "live" && Boolean(status?.broadcasting);
@@ -238,7 +235,7 @@ export default function CameraTile({
       >
         {renderVideoContent()}
 
-        {/* 상단 오버레이: 왼쪽 LIVE/상태 배지 · 오른쪽 연기 감지 배지 + 마우스 오버 전체 화면 아이콘 */}
+        {/* 상단 오버레이: 왼쪽 LIVE/상태 배지 · 오른쪽 연기 감지 배지(감지 시에만) */}
         <div className={styles.stageTopBar}>
           <div className={styles.stageTopLeft}>{renderStatusPill()}</div>
           <div className={styles.stageTopRight}>
@@ -247,51 +244,52 @@ export default function CameraTile({
                 연기 감지
               </span>
             )}
-            <button
-              type="button"
-              className={styles.expandIconBtn}
-              onClick={(e) => {
-                e.stopPropagation();
-                onExpand();
-              }}
-              aria-label={`${camera.name} 전체 화면`}
-              title="전체 화면"
-            >
-              <span aria-hidden="true">⛶</span>
-            </button>
           </div>
         </div>
 
-        {/* 하단 어두운 그라데이션 + 흰 글씨: 카메라 이름(16px 굵게) + 연기 면적(%) */}
+        {/* 하단 어두운 그라데이션: 왼쪽 카메라 이름 + 면적 % · 오른쪽 호버 전체 화면 아이콘 */}
         <div className={styles.stageBottomBar}>
-          {isMain ? (
-            <span className={styles.stageCameraName}>{camera.name}</span>
-          ) : (
-            <button
-              type="button"
-              className={styles.stageSelectBtn}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelect();
-              }}
-              aria-label={`${camera.name} 메인 화면으로 전환`}
-            >
-              {camera.name}
-            </button>
-          )}
+          <div className={styles.stageBottomLeft}>
+            {isMain ? (
+              <span className={styles.stageCameraName}>{camera.name}</span>
+            ) : (
+              <button
+                type="button"
+                className={styles.stageSelectBtn}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect();
+                }}
+                aria-label={`${camera.name} 메인 화면으로 전환`}
+              >
+                {camera.name}
+              </button>
+            )}
 
-          {currentArea !== undefined && (
-            <span
-              className={styles.stageAreaText}
-              data-active={isSmokeActive ? "true" : undefined}
-            >
-              연기 {formatAreaPercent(currentArea)}
-            </span>
-          )}
+            {currentArea !== undefined && (
+              <span
+                className={styles.stageAreaText}
+                data-active={isSmokeActive ? "true" : undefined}
+              >
+                {formatAreaPercent(currentArea)}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className={styles.expandIconBtn}
+            onClick={(e) => {
+              e.stopPropagation();
+              onExpand(e.currentTarget);
+            }}
+            aria-label={`${camera.name} 전체 화면`}
+            title="전체 화면"
+          >
+            <span aria-hidden="true">⛶</span>
+          </button>
         </div>
       </div>
-
-      {footerSlot}
     </article>
   );
 }

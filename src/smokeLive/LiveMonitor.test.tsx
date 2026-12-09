@@ -46,7 +46,7 @@ function installMockIntersectionObserver() {
   };
 }
 
-describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover, unified log)", () => {
+describe("LiveMonitor (monitor wall layout, no mute, upgraded lightbox, unified log)", () => {
   const originalIO = globalThis.IntersectionObserver;
 
   beforeEach(() => {
@@ -71,10 +71,9 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
     });
   });
 
-  it("큰 메인 1대(감지 중 · LIVE · 지연 · 5분 그래프) + 작은 2대(준비 중 · 일시 중지) + 오른쪽 연기 감지 기록을 그린다", async () => {
+  it("메인 1대 + 작은 2대 + 가로 전체 5분 그래프 + 오른쪽 연기 감지 기록을 그리고 음소거 버튼은 없다", async () => {
     render(<LiveMonitor />);
 
-    // 초기 메인은 첫 번째 카메라(preview-cam-1)
     const mainSlot = await screen.findByTestId("main-camera-slot");
     const tile1 = within(mainSlot).getByTestId("camera-tile-preview-cam-1");
     expect(tile1).toHaveAttribute("data-variant", "main");
@@ -85,13 +84,20 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
     expect(liveBadge1).toHaveTextContent("LIVE");
     expect(liveBadge1).toHaveTextContent(/지연 \d/);
     expect(within(tile1).getByText("연기 감지", { selector: "[role='status']" })).toBeInTheDocument();
-    expect(within(tile1).getByTestId("live-area-chart")).toBeInTheDocument();
+
+    // 5분 그래프는 카메라 줄 아래 가로 전체에 놓인다
+    const chart = screen.getByTestId("live-area-chart");
+    expect(chart).toBeInTheDocument();
+    expect(chart).toHaveTextContent("Kooksfabriek 1");
+
+    // 음소거 버튼이 없어야 한다
+    expect(screen.queryByRole("button", { name: /소리|음소거/ })).toBeNull();
 
     // 헤더 오른쪽 요약: "3대 중 1대 송출 중"
     expect(screen.getByTestId("cctv-live-summary")).toHaveTextContent("LIVE");
     expect(screen.getByTestId("cctv-live-summary")).toHaveTextContent("3대 중 1대 송출 중");
 
-    // 아래 작은 2대(preview-cam-2 송출 준비 중, preview-cam-3 분석 일시 중지)에는 LIVE 배지가 없다
+    // 작은 2대에는 LIVE 배지가 없다
     const secondaryGrid = screen.getByTestId("secondary-cameras-grid");
     const tile2 = within(secondaryGrid).getByTestId("camera-tile-preview-cam-2");
     const tile3 = within(secondaryGrid).getByTestId("camera-tile-preview-cam-3");
@@ -102,14 +108,14 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
     expect(await within(tile2).findAllByText("송출 준비 중")).toHaveLength(2);
     expect(await within(tile3).findByText(/분석 일시 중지 · 마지막/)).toBeInTheDocument();
 
-    // 오른쪽 "연기 감지 기록": 진행 중이 최상단, 사진이 없는 행은 썸네일 칸 자체를 숨김("사진 없음" 텍스트 없음)
+    // 오른쪽 "연기 감지 기록": 회색 건수 표시 + 진행 중 최상단 + 사진 없는 항목은 썸네일 칸 숨김
     const alertList = screen.getByTestId("unified-alert-list");
     const items = await within(alertList).findAllByRole("listitem");
     expect(items.length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByTestId("log-event-count")).toHaveTextContent(`${items.length}건`);
     expect(items[0]).toHaveAttribute("data-ongoing", "true");
     expect(within(alertList).queryByText("사진 없음")).toBeNull();
 
-    // 썸네일이 있는 항목과 없는 항목이 함께 존재하며, 없는 항목엔 썸네일 버튼이 없다
     const itemsWithThumb = items.filter(
       (item) => within(item).queryByRole("button", { name: /경보 사진 크게 보기/ }) !== null,
     );
@@ -119,22 +125,98 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
     expect(itemsWithThumb.length).toBeGreaterThan(0);
     expect(itemsWithoutThumb.length).toBeGreaterThan(0);
 
-    // 썸네일 클릭 시 라이트박스가 열리고 Esc로 닫힌다
-    const firstThumb = within(alertList).getAllByRole("button", { name: /경보 사진 크게 보기/ })[0];
-    fireEvent.click(firstThumb);
-    const dialog = screen.getByRole("dialog", { name: "경보 사진 크게 보기" });
-    expect(dialog).toBeInTheDocument();
-    expect(within(dialog).getByText("Kooksfabriek 1")).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "경보 사진 크게 보기" })).toBeNull();
-
-    // 전체 화면 아이콘 버튼 클릭 시 확대 모달이 열리고 닫힌다
+    // 카메라 전체 화면 아이콘 클릭 → 모달 열림 → ✕ 아이콘 닫기
     const expandBtn = within(tile2).getByRole("button", { name: "Kooksfabriek 2 전체 화면" });
     fireEvent.click(expandBtn);
     const expandDialog = screen.getByRole("dialog", { name: "Kooksfabriek 2 전체 화면" });
     expect(expandDialog).toBeInTheDocument();
+    expect(within(expandDialog).queryByText("닫기")).toBeNull();
     fireEvent.click(within(expandDialog).getByRole("button", { name: "전체 화면 닫기" }));
     expect(screen.queryByRole("dialog", { name: "Kooksfabriek 2 전체 화면" })).toBeNull();
+  });
+
+  it("라이트박스: 사진 있는 기록만 ←/→ 넘기기 · 처음/끝 비활성 · '이 카메라 보기' 전환 · Esc/바깥 클릭/✕ 닫기 및 포커스 복귀", async () => {
+    render(<LiveMonitor />);
+
+    const alertList = await screen.findByTestId("unified-alert-list");
+    const thumbBtns = await within(alertList).findAllByRole("button", {
+      name: /경보 사진 크게 보기/,
+    });
+    expect(thumbBtns.length).toBeGreaterThanOrEqual(2);
+
+    // 썸네일 클릭은 메인 카메라를 바꾸지 않고 라이트박스만 연다
+    const secondThumb = thumbBtns[1];
+    fireEvent.click(secondThumb);
+    expect(
+      within(screen.getByTestId("main-camera-slot")).getByTestId("camera-tile-preview-cam-1"),
+    ).toBeInTheDocument();
+
+    const dialog = screen.getByRole("dialog", { name: "경보 사진 크게 보기" });
+    expect(dialog).toBeInTheDocument();
+    // 글자 "닫기" 버튼은 없고 아이콘 버튼(title="닫기 (Esc)")만 있다
+    expect(within(dialog).queryByText("닫기")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "사진 닫기" })).toHaveAttribute(
+      "title",
+      "닫기 (Esc)",
+    );
+
+    const counter = within(dialog).getByTestId("lightbox-counter");
+    const total = thumbBtns.length;
+    expect(counter).toHaveTextContent(`2 / ${total}`);
+
+    // ← 키로 1번 사진 이동 → 처음이므로 이전 버튼 비활성
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(counter).toHaveTextContent(`1 / ${total}`);
+    expect(within(dialog).getByRole("button", { name: "이전 사진" })).toBeDisabled();
+
+    // → 키로 마지막 사진까지 이동 → 끝이므로 다음 버튼 비활성
+    for (let i = 1; i < total; i++) {
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+    }
+    expect(counter).toHaveTextContent(`${total} / ${total}`);
+    expect(within(dialog).getByRole("button", { name: "다음 사진" })).toBeDisabled();
+
+    // Esc로 닫히고 원래 썸네일 버튼으로 포커스가 돌아온다
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "경보 사진 크게 보기" })).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(secondThumb);
+    });
+
+    // 바깥 어두운 영역 클릭으로 닫기
+    fireEvent.click(thumbBtns[0]);
+    expect(screen.getByRole("dialog", { name: "경보 사진 크게 보기" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("snapshot-lightbox-backdrop"));
+    expect(screen.queryByRole("dialog", { name: "경보 사진 크게 보기" })).toBeNull();
+
+    // 다른 카메라 사진에서 "이 카메라 보기" 클릭 → 그 카메라가 메인이 되고 라이트박스 닫힘
+    const cam3Thumb = within(alertList).getAllByRole("button", {
+      name: /Hoogovens 6&7 .* 경보 사진 크게 보기/,
+    })[0];
+    fireEvent.click(cam3Thumb);
+    const dlg3 = screen.getByRole("dialog", { name: "경보 사진 크게 보기" });
+    fireEvent.click(within(dlg3).getByRole("button", { name: "이 카메라 보기" }));
+    expect(screen.queryByRole("dialog", { name: "경보 사진 크게 보기" })).toBeNull();
+    expect(
+      within(screen.getByTestId("main-camera-slot")).getByTestId("camera-tile-preview-cam-3"),
+    ).toBeInTheDocument();
+  });
+
+  it("라이트박스 사진 로드 실패 시 안내와 '다시 불러오기' 버튼을 표시한다", async () => {
+    render(<LiveMonitor />);
+
+    const alertList = await screen.findByTestId("unified-alert-list");
+    const firstThumb = (
+      await within(alertList).findAllByRole("button", { name: /경보 사진 크게 보기/ })
+    )[0];
+    fireEvent.click(firstThumb);
+
+    const dialog = screen.getByRole("dialog", { name: "경보 사진 크게 보기" });
+    const img = within(dialog).getByRole("img");
+    fireEvent.error(img);
+
+    expect(await within(dialog).findByText("사진을 불러오지 못했습니다")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "다시 불러오기" })).toBeInTheDocument();
   });
 
   it("작은 화면 또는 로그 줄을 클릭하면 메인 카메라와 자리를 바꾸고, 새 메인 카메라만 /series를 조회한다", async () => {
@@ -142,27 +224,29 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
 
     render(<LiveMonitor />);
 
-    // 초기 메인 = preview-cam-1만 시계열 조회
     await waitFor(() => {
       expect(seriesSpy).toHaveBeenCalledWith("preview-cam-1", 5);
     });
     expect(seriesSpy).not.toHaveBeenCalledWith("preview-cam-2", 5);
     expect(seriesSpy).not.toHaveBeenCalledWith("preview-cam-3", 5);
 
-    // 작은 화면(Kooksfabriek 2) 클릭 → 메인으로 교체되고 기존 메인(Kooksfabriek 1)은 작은 화면으로 이동
+    // 작은 화면(Kooksfabriek 2) 클릭 → 메인으로 교체
     const secondaryGrid = screen.getByTestId("secondary-cameras-grid");
-    fireEvent.click(within(secondaryGrid).getByRole("button", { name: "Kooksfabriek 2 메인 화면으로 전환" }));
+    fireEvent.click(
+      within(secondaryGrid).getByRole("button", { name: "Kooksfabriek 2 메인 화면으로 전환" }),
+    );
 
     await waitFor(() => {
       expect(seriesSpy).toHaveBeenCalledWith("preview-cam-2", 5);
     });
-    const mainSlotAfterCam2 = screen.getByTestId("main-camera-slot");
-    expect(within(mainSlotAfterCam2).getByTestId("camera-tile-preview-cam-2")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("main-camera-slot")).getByTestId("camera-tile-preview-cam-2"),
+    ).toBeInTheDocument();
     expect(
       within(screen.getByTestId("secondary-cameras-grid")).getByTestId("camera-tile-preview-cam-1"),
     ).toBeInTheDocument();
 
-    // 연기 감지 기록에서 Hoogovens 6&7 줄 클릭 → preview-cam-3가 메인으로 교체
+    // 로그 줄 클릭 → 메인만 교체하고 라이트박스는 열리지 않는다
     const logList = screen.getByTestId("unified-alert-list");
     const cam3RowBtn = within(logList).getAllByRole("button", {
       name: /Hoogovens 6&7 .* 메인 화면으로 전환/,
@@ -175,6 +259,7 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
     expect(
       within(screen.getByTestId("main-camera-slot")).getByTestId("camera-tile-preview-cam-3"),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "경보 사진 크게 보기" })).toBeNull();
   });
 
   it("제목 옆 물음표(?) 팝오버가 FrisseWind·IJmuiden 안내와 모델명을 표시하고 Esc·바깥 클릭으로 닫힌다", async () => {
@@ -184,7 +269,6 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
     const helpBtn = screen.getByRole("button", { name: "CCTV 실시간 연기 분석 안내" });
     expect(screen.queryByTestId("cctv-help-popover")).toBeNull();
 
-    // 클릭으로 열기
     fireEvent.click(helpBtn);
     const popover = screen.getByTestId("cctv-help-popover");
     expect(popover).toBeInTheDocument();
@@ -194,11 +278,9 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
     expect(popover).toHaveTextContent(/Tata Steel/);
     expect(within(popover).getByTestId("cctv-help-model")).toHaveTextContent("smoke-preview-v2");
 
-    // Esc로 닫기
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByTestId("cctv-help-popover")).toBeNull();
 
-    // 다시 열고 바깥 클릭으로 닫기
     fireEvent.click(helpBtn);
     expect(screen.getByTestId("cctv-help-popover")).toBeInTheDocument();
     fireEvent.mouseDown(document.body);
@@ -348,7 +430,7 @@ describe("LiveMonitor (1-main + 2-small layout, LIVE badges, FrisseWind popover,
 
     render(<LiveMonitor />);
     expect(
-      await screen.findByText("최근 연기 감지 기록이 없습니다 — 세 카메라 모두 분석 중입니다."),
+      await screen.findByText("아직 감지된 연기가 없습니다 · 세 카메라 모두 분석 중"),
     ).toBeInTheDocument();
   });
 });

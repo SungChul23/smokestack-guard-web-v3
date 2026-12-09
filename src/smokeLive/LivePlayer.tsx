@@ -1,5 +1,6 @@
 // Amazon IVS 실시간 영상 플레이어.
 // - npm 패키지 대신 ivsPlayerLoader로 CDN 스크립트를 실행 중 한 번만 불러온다.
+// - 소리 없는 영상이므로 음소거 UI를 두지 않고 항상 음소거(setMuted(true))로 자동 재생한다.
 // - 미리보기 등 재생 주소가 비어 있으면 스크립트를 불러오지 않고 안내 화면만 표시한다.
 // - paused=true(화면 밖 이탈·일시 중지)일 때 player.pause()로 브라우저 부하를 줄이고,
 //   다시 보이면 player.play()로 재개한다.
@@ -33,10 +34,6 @@ export default function LivePlayer({
 
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-
-  const [muted, setMuted] = useState(true);
-  const mutedRef = useRef(true);
-  mutedRef.current = muted;
 
   const [unsupported, setUnsupported] = useState(false);
 
@@ -119,7 +116,7 @@ export default function LivePlayer({
         ivsRef.current = IVSPlayer;
 
         player.attachHTMLVideoElement(videoEl);
-        player.setMuted(mutedRef.current);
+        player.setMuted(true);
         player.addEventListener(IVSPlayer.PlayerEventType.ERROR, handlePlayerEnd);
         player.addEventListener(IVSPlayer.PlayerState.ENDED, handlePlayerEnd);
 
@@ -158,20 +155,6 @@ export default function LivePlayer({
     }
   }, [paused]);
 
-  const toggleMute = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    const next = !muted;
-    setMuted(next);
-    if (videoRef.current) {
-      videoRef.current.muted = next;
-    }
-    try {
-      playerRef.current?.setMuted(next);
-    } catch {
-      // 일부 브라우저 상태 예외 무시
-    }
-  };
-
   if (!normalizedSrc) {
     return (
       <div className={styles.videoOverlayState} data-state="preview">
@@ -192,7 +175,7 @@ export default function LivePlayer({
         </div>
         <p className={styles.videoStateTitle}>미리보기: 실제 영상은 운영에서만 재생됩니다</p>
         <p className={styles.videoStateSub}>
-          연기 면적 그래프와 통합 경보 로그는 미리보기 데이터로 실시간 갱신됩니다.
+          연기 면적 그래프와 감지 기록은 미리보기 데이터로 실시간 갱신됩니다.
         </p>
       </div>
     );
@@ -203,14 +186,13 @@ export default function LivePlayer({
       <div className={styles.videoOverlayState} data-state="unsupported" role="status">
         <p className={styles.videoStateTitle}>이 브라우저에서는 영상을 재생할 수 없습니다</p>
         <p className={styles.videoStateSub}>
-          아래 연기 면적 그래프와 경보 로그는 계속 확인할 수 있습니다.
+          아래 연기 면적 그래프와 감지 기록은 계속 확인할 수 있습니다.
         </p>
       </div>
     );
   }
 
   const videoLabel = cameraName ? `${cameraName} 실시간 영상` : "실시간 굴뚝 라이브 영상";
-  const muteLabel = `${cameraName ? `${cameraName} ` : ""}${muted ? "음소거 해제" : "음소거"}`;
 
   return (
     <div className={styles.playerWrap}>
@@ -218,19 +200,10 @@ export default function LivePlayer({
         ref={videoRef}
         className={styles.playerVideo}
         playsInline
-        muted={muted}
+        muted
         autoPlay={!paused}
         aria-label={videoLabel}
       />
-      <button
-        type="button"
-        className={styles.muteBtn}
-        onClick={toggleMute}
-        aria-pressed={!muted}
-        aria-label={muteLabel}
-      >
-        {muted ? "🔇 음소거 해제" : "🔊 음소거"}
-      </button>
     </div>
   );
 }
