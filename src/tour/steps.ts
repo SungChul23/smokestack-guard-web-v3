@@ -158,7 +158,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     capabilities: [
       "진입 예상 · 가능성 높음·보통으로 거르기",
       "60분 안 90% 진입 확률과 60분 뒤 예상 비율 보기",
-      "60분 전 예측 채점(맞춤·놓침·헛경보) 확인",
+      "60분 전 예측 채점(맞춤·놓침·오경보) 확인",
     ],
     placement: "bottom",
   },

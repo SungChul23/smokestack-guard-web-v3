@@ -80,7 +80,7 @@ describe("에이전트 창: 모양", () => {
 
   it("닫기 버튼은 닫는다", () => {
     const { onClose } = open();
-    fireEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
@@ -119,7 +119,7 @@ describe("에이전트 창: 자유 이동", () => {
 
   it("버튼 위에서 시작한 끌기는 이동이 아니다(닫기·전환 버튼이 눌린다)", () => {
     open();
-    drag(screen.getByRole("button", { name: "에이전트 닫기" }), [900, 30], [500, 300]);
+    drag(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }), [900, 30], [500, 300]);
     expect(box().left).toBe("");
   });
 

@@ -314,6 +314,21 @@ describe("AiForecastCard — A-1 탭 전환 · A-2 (?) 도움말 · A-3 판단 �
     expect(screen.getByText("예측 없음")).toBeInTheDocument();
     expect(screen.queryByText(/예측 준비 중/)).not.toBeInTheDocument();
     expect(screen.queryByText(/60분 전 예측:/)).not.toBeInTheDocument();
+
+    // API 값 '헛경보'는 화면에 '오경보'로만 표시한다
+    const falseAlarmFc = makeForecast({
+      item: "sox",
+      last_outcome: {
+        predicted_entry: true,
+        actual_max_ratio: 82.4,
+        result: "헛경보",
+      },
+    });
+    rerender(
+      <AiForecastCard siteKey="S003:1" forecastPair={{ nox: null, sox: falseAlarmFc }} />,
+    );
+    expect(screen.getAllByText("오경보").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/헛경보/)).not.toBeInTheDocument();
   });
 
   it("카드 제목은 'AI 사전 예측 · 60분 뒤'이며 이미 초과/위험 굴뚝은 '위험 유지'·'법정 위험' 없이 참고값과 상태 배지를 표시한다", () => {

@@ -40,7 +40,7 @@ describe("에이전트 열기: 마스코트가 꺼져 있을 때(기본, 옛 웹
   it("창을 닫으면 버튼이 돌아오고 초점도 그 버튼으로 간다", async () => {
     const { container } = render(<AgentDock />);
     await userEvent.click(openButton()!);
-    await userEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    await userEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
     expect(dialog()).toBeNull();
     expect(launcher(container)).not.toBeNull();
     expect(openButton()).toHaveFocus();
@@ -52,6 +52,21 @@ describe("에이전트 열기: 마스코트가 꺼져 있을 때(기본, 옛 웹
     fireEvent.keyDown(document, { key: "Escape" });
     expect(dialog()).toBeNull();
     expect(openButton()).toBeInTheDocument();
+  });
+
+  it("창을 내렸다가 다시 열어도 작성 중이던 입력 글이 그대로 남는다", async () => {
+    render(<AgentDock />);
+    await userEvent.click(openButton()!);
+    const input = screen.getByLabelText("질문 입력") as HTMLTextAreaElement;
+    await userEvent.type(input, "경고 중인 굴뚝 알려줘");
+    expect(input.value).toBe("경고 중인 굴뚝 알려줘");
+
+    await userEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
+    expect(dialog()).toBeNull();
+
+    await userEvent.click(openButton()!);
+    const reopenedInput = screen.getByLabelText("질문 입력") as HTMLTextAreaElement;
+    expect(reopenedInput.value).toBe("경고 중인 굴뚝 알려줘");
   });
 });
 
@@ -78,7 +93,7 @@ describe("에이전트 열기: 마스코트(화면 돌아다니기)", () => {
     window.localStorage.setItem(KEYS.mascot, "on");
     const { container } = render(<AgentDock />);
     fireEvent.keyDown(mascot(container)!, { key: "Enter" });
-    await userEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    await userEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
     expect(dialog()).toBeNull();
     expect(mascot(container)).not.toBeNull();
     expect((mascot(container) as HTMLElement).style.transform).toBe("translate3d(926.0px,692.0px,0)");
@@ -92,7 +107,7 @@ describe("에이전트 열기: 마스코트(화면 돌아다니기)", () => {
     await userEvent.click(sw);
     expect(sw).toHaveAttribute("aria-checked", "true");
     expect(window.localStorage.getItem(KEYS.mascot)).toBe("on");
-    await userEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    await userEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
     expect(mascot(container)).not.toBeNull();
     expect(launcher(container)).toBeNull();
   });
@@ -103,7 +118,7 @@ describe("에이전트 열기: 마스코트(화면 돌아다니기)", () => {
     fireEvent.keyDown(mascot(container)!, { key: "Enter" });
     await userEvent.click(screen.getByRole("switch", { name: "화면 돌아다니기" }));
     expect(window.localStorage.getItem(KEYS.mascot)).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    await userEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
     expect(launcher(container)).not.toBeNull();
     expect(mascot(container)).toBeNull();
   });
@@ -157,7 +172,7 @@ describe("에이전트 열기: 한 번에 하나만", () => {
     expect(screen.getAllByRole("button", { name: "에이전트 열기" })).toHaveLength(1);
     await userEvent.click(openButton()!);
     expect(screen.queryAllByRole("button", { name: "에이전트 열기" })).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    await userEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
     expect(screen.getAllByRole("button", { name: "에이전트 열기" })).toHaveLength(1);
   });
 
@@ -185,7 +200,7 @@ describe("hideLauncher: 상단 바 버튼으로 여는 대시보드(2026-12-08)"
     expect(launcher(container)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "상단 AI" }));
     expect(dialog()).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "에이전트 닫기" }));
+    await userEvent.click(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" }));
     expect(dialog()).toBeNull();
     expect(launcher(container)).toBeNull();
     expect(screen.getByRole("button", { name: "상단 AI" })).toHaveFocus();

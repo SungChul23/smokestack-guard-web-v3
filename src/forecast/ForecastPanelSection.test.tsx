@@ -112,4 +112,27 @@ describe("ForecastPanelSection live API states", () => {
     expect(screen.getAllByText("내림 ▼").length).toBeGreaterThan(0);
     expect(screen.getByText(/60분 전 예측: 맞춤 · 실제 최고 74\.9%/)).toBeInTheDocument();
   });
+
+  it("renders API last_outcome result '헛경보' visibly as '오경보' while keeping data-result='헛경보'", () => {
+    const row = makeRow({
+      last_outcome: {
+        predicted_entry: true,
+        actual_max_ratio: 82.4,
+        result: "헛경보",
+      },
+    });
+    const { container } = render(
+      <ForecastExpandedAnalysis
+        pair={{ nox: null, sox: row }}
+        primary={row}
+        siteKey="PV-10:1"
+        status="ready"
+      />,
+    );
+
+    expect(screen.getByText(/60분 전 예측: 오경보 · 실제 최고 82\.4%/)).toBeInTheDocument();
+    expect(screen.getByText("⚠ 오경보")).toBeInTheDocument();
+    expect(screen.queryByText(/헛경보/)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-result="헛경보"]')).not.toBeNull();
+  });
 });

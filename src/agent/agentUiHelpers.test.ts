@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COMPOSER_MAX_HEIGHT,
   charCounterInfo,
+  composerMaxHeightFor,
   formatClockTime,
   formatRelativeTime,
   waitingCopy,
@@ -45,12 +46,20 @@ describe("agentUiHelpers: formatClockTime", () => {
   });
 });
 
-describe("agentUiHelpers: charCounterInfo", () => {
+describe("agentUiHelpers: charCounterInfo & composerMaxHeightFor", () => {
   it("450자 초과일 때만 카운터를 보이고 500자 초과 여부를 표시한다", () => {
     expect(charCounterInfo(450)).toEqual({ visible: false, text: "450/500", over: false });
     expect(charCounterInfo(451)).toEqual({ visible: true, text: "451/500", over: false });
     expect(charCounterInfo(500)).toEqual({ visible: true, text: "500/500", over: false });
     expect(charCounterInfo(501)).toEqual({ visible: true, text: "501/500", over: true });
-    expect(COMPOSER_MAX_HEIGHT).toBe(118);
+    expect(COMPOSER_MAX_HEIGHT).toBe(240);
+  });
+
+  it("창 높이의 40%를 입력창 상한으로 계산하고 160~320px로 제한한다", () => {
+    expect(composerMaxHeightFor(0)).toBe(240);
+    expect(composerMaxHeightFor(300)).toBe(160);
+    expect(composerMaxHeightFor(600)).toBe(240);
+    expect(composerMaxHeightFor(750)).toBe(300);
+    expect(composerMaxHeightFor(1000)).toBe(320);
   });
 });

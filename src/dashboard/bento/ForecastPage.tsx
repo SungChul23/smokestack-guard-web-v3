@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatFactorValue, getFeatureLabel } from "../../forecast/featureLabels";
 import { formatForecastWindow, formatProbPct, formatRatioPct } from "../../forecast/forecastLogic";
-import type { ForecastStatus, StackForecast } from "../../forecast/types";
+import { OUTCOME_LABEL, type ForecastStatus, type StackForecast } from "../../forecast/types";
 import { useOptionalTheme } from "../../theme/theme";
 import {
   buildForecastStackRows,
@@ -80,7 +80,7 @@ function OutcomeTag({ fc }: { fc: StackForecast }) {
   if (!o) return <span className={fp.muted}>—</span>;
   return (
     <span className={fp.outcome} data-result={o.result} title={`60분 전 ${o.predicted_entry ? "진입 예측" : "진입 안 함"}`}>
-      {o.result}
+      {OUTCOME_LABEL[o.result]}
     </span>
   );
 }
@@ -120,9 +120,9 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
         {scored > 0 && (
           <div className={fp.outcomeSummary} aria-label="60분 전 예측 채점">
             <span className={fp.outcomeSummaryLabel}>60분 전 예측 채점</span>
-            <span className={fp.outcome} data-result="맞춤">맞춤 {outcomes.맞춤}</span>
-            <span className={fp.outcome} data-result="놓침">놓침 {outcomes.놓침}</span>
-            <span className={fp.outcome} data-result="헛경보">헛경보 {outcomes.헛경보}</span>
+            <span className={fp.outcome} data-result="맞춤">{OUTCOME_LABEL["맞춤"]} {outcomes.맞춤}</span>
+            <span className={fp.outcome} data-result="놓침">{OUTCOME_LABEL["놓침"]} {outcomes.놓침}</span>
+            <span className={fp.outcome} data-result="헛경보">{OUTCOME_LABEL["헛경보"]} {outcomes.헛경보}</span>
           </div>
         )}
       </div>

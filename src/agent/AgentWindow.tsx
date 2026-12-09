@@ -10,6 +10,7 @@ import AgentMarkdown from "./AgentMarkdown";
 import {
   COMPOSER_MAX_HEIGHT,
   charCounterInfo,
+  composerMaxHeightFor,
   formatClockTime,
   formatRelativeTime,
   waitingCopy,
@@ -139,11 +140,18 @@ export interface AgentPrefill {
 
 interface Props {
   onClose: () => void;
+  closing?: boolean;
   mascotOn: boolean;
   onMascotChange: (on: boolean) => void;
   siteContext?: AgentSiteContext | null;
   /** 하위 호환: 외부에서 입력칸에 직접 문구를 채워 넣을 때 사용 */
   prefill?: AgentPrefill | null;
+  /** 창을 내렸다 다시 열 때 입력 중이던 글을 이어 쓰기 위한 선택적 외부 상태 */
+  draft?: string;
+  onDraftChange?: (next: string) => void;
+  /** 창을 내렸다 다시 열 때 대화 영역 스크롤 위치 복원용 */
+  initialScrollTop?: number | null;
+  onScrollTopChange?: (top: number | null) => void;
 }
 
 const GripIcon = () => (
@@ -163,15 +171,35 @@ const CheckIcon = () => (
   </svg>
 );
 
-export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteContext, prefill = null }: Props) {
+export default function AgentWindow({
+  onClose,
+  closing = false,
+  mascotOn,
+  onMascotChange,
+  siteContext,
+  prefill = null,
+  draft,
+  onDraftChange,
+  initialScrollTop = null,
+  onScrollTopChange,
+}: Props) {
   const wide = useMediaQuery(WIDE_QUERY);
+  const mobileKeyboardScope = useMediaQuery("(max-width: 760px)");
   const reduced = useMediaQuery(REDUCED_QUERY);
   const [mode, setModeState] = useState<FrameMode>(() => readMode());
   const [rect, setRectState] = useState<G.Rect | null>(() => readRect(vp()));
   const [dragging, setDragging] = useState(false);
   const messages = useChat((s) => s.messages);
   const conversationId = useChat((s) => s.conversationId); // 최근 대화 목록에서 지금 대화는 불러오지 않게
-  const [text, setText] = useState("");
+  const [innerText, setInnerText] = useState(() => draft ?? "");
+  const text = draft !== undefined ? draft : innerText;
+  const setText = useCallback(
+    (next: string) => {
+      setInnerText(next);
+      onDraftChange?.(next);
+    },
+    [onDraftChange],
+  );
   // 서랍에서 연 굴뚝 이름 제안(회색). 에이전트는 화면 선택을 모른다: 사용자가 받아들인 이름만 질문 글로 간다(spec 325)
   const [ghost, setGhost] = useState<string | null>(null);
   const pending = useChat((s) => s.pending); // 답을 기다리는 동안 입력 중 표시와 마스코트 생각 동작을 보여 준다
@@ -183,10 +211,12 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
   const activeRef = useRef(active);
   activeRef.current = active;
   const cleanupRef = useRef<(() => void) | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const [composerMaxH, setComposerMaxH] = useState<number>(COMPOSER_MAX_HEIGHT);
 
   // 스크린리더용 polite 알림(진행 안내·새 답변 도착)
   const [liveStatus, setLiveStatus] = useState("");
@@ -417,7 +447,19 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     stick.current = nearBottom;
     if (nearBottom) setUnreadAgentId(null);
+    onScrollTopChange?.(el.scrollTop);
   };
+
+  // 창을 내렸다 다시 열었을 때 이전 스크롤 위치 복원
+  const scrollRestoredRef = useRef(false);
+  useEffect(() => {
+    if (scrollRestoredRef.current) return;
+    scrollRestoredRef.current = true;
+    const el = logRef.current;
+    if (!el || initialScrollTop === null) return;
+    el.scrollTop = initialScrollTop;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  }, [initialScrollTop]);
 
   const jumpToUnread = () => {
     const el = logRef.current;
@@ -432,9 +474,9 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     setUnreadAgentId(null);
   };
 
-  // 모바일 가상 키보드 대응: visualViewport 높이와 오프셋을 따라 입력창·마지막 메시지가 가리지 않게 맞춘다
+  // 모바일(≤760px) 가상 키보드 대응: visualViewport 높이와 오프셋을 따라 입력창·마지막 메시지가 가리지 않게 맞춘다
   useEffect(() => {
-    if (wide || typeof window === "undefined" || !window.visualViewport) {
+    if (!mobileKeyboardScope || typeof window === "undefined" || !window.visualViewport) {
       setMobileViewportStyle(null);
       return;
     }
@@ -460,7 +502,7 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
       vv.removeEventListener("scroll", sync);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wide]);
+  }, [mobileKeyboardScope]);
 
   useEffect(() => {
     if (messages.length === 0) {
@@ -548,14 +590,53 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
   }, [prefill]);
 
   // ── 대화 ─────────────────────────────────────────────────────
-  const grow = () => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    const h = Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT);
-    el.style.height = `${h}px`;
-    el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT ? "auto" : "hidden";
-  };
+  // 창 높이에 맞춰 입력창 최대 높이를 창 높이의 40%(160~320px)로 동적 갱신한다
+  const syncComposerMax = useCallback(() => {
+    const ph = panelRef.current?.clientHeight ?? 0;
+    const next = composerMaxHeightFor(ph);
+    setComposerMaxH(next);
+    return next;
+  }, []);
+
+  const grow = useCallback(
+    (explicitText?: string) => {
+      const el = inputRef.current;
+      if (!el) return;
+      const maxH = syncComposerMax();
+      const val = explicitText !== undefined ? explicitText : el.value;
+      if (!val) {
+        el.style.height = "";
+        el.style.overflowY = "hidden";
+      } else {
+        el.style.height = "auto";
+        const h = Math.min(el.scrollHeight, maxH);
+        el.style.height = `${h}px`;
+        el.style.overflowY = el.scrollHeight > maxH ? "auto" : "hidden";
+      }
+      if (stick.current) {
+        requestAnimationFrame(() => {
+          const log = logRef.current;
+          if (log && stick.current) log.scrollTop = log.scrollHeight;
+        });
+      }
+    },
+    [syncComposerMax],
+  );
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    syncComposerMax();
+    if (!panel || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      grow();
+    });
+    ro.observe(panel);
+    return () => ro.disconnect();
+  }, [syncComposerMax, grow]);
+
+  useEffect(() => {
+    grow(text);
+  }, [text, mode, rect?.w, rect?.h, mobileViewportStyle, grow]);
 
   // 지도에서 고른 굴뚝(카드 폼·첫 화면 카드용). 자유 입력은 서버에 보내지 않는다(spec 325).
   const selSite = useSelection((s) => s.selectedSiteId);
@@ -587,13 +668,14 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     const q = [...messages.slice(0, i)].reverse().find((x) => x.who === "user");
     if (q?.text) setText(q.text);
     inputRef.current?.focus();
-    requestAnimationFrame(grow);
+    requestAnimationFrame(() => grow(q?.text));
   };
 
   const handleNewChat = () => {
     startNewChat();
     receivedAtMap.clear();
     setUnreadAgentId(null);
+    onScrollTopChange?.(null);
     if (recentOpenRef.current) closeRecent();
     showToast(NEW_CHAT_TOAST_TEXT);
     announce("새 대화를 시작했어요");
@@ -604,7 +686,7 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
     if (!value || pending) return; // 답이 오기 전에는 다음 질문을 받지 않는다
     setText("");
     setGhost(null); // 제안은 첫 질문까지만(그 뒤는 직전 대화로 이어진다)
-    requestAnimationFrame(grow);
+    requestAnimationFrame(() => grow(""));
     inputRef.current?.focus({ preventScroll: true });
     sendMessage(value, ctx());
   };
@@ -613,21 +695,23 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
   const moved = active && rect;
   const style: CSSProperties | undefined = moved
     ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, right: "auto", bottom: "auto" }
-    : !wide && mobileViewportStyle
+    : mobileKeyboardScope && mobileViewportStyle
       ? mobileViewportStyle
       : undefined;
   const full = mode === "full";
 
   return (
     <>
-      {full && <div className={styles.backdrop} aria-hidden="true" />}
+      {full && <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ""}`} aria-hidden="true" />}
       <section
+        ref={panelRef}
         id="agent-window"
         role="dialog"
         aria-label="에이전트 대화"
-        className={`${styles.panel} ${dragging ? styles.dragging : ""}`}
+        className={`${styles.panel} ${dragging ? styles.dragging : ""} ${closing ? styles.panelClosing : ""}`}
         data-mode={mode}
         data-moved={moved ? "1" : undefined}
+        data-closing={closing ? "1" : undefined}
         style={style}
       >
         <div
@@ -710,8 +794,15 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
             <span className={styles.btnLabel}>새 대화</span>
             <span className={styles.mobileBtnLabel}>새 대화</span>
           </button>
-          <button type="button" className={styles.btn} aria-label="에이전트 닫기" title="에이전트 닫기" onClick={onClose}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.minimizeBtn}`}
+            aria-label="창 내리기 (대화는 그대로 남아요)"
+            title="창 내리기 (대화는 그대로 남아요)"
+            onClick={onClose}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+            <span className={styles.mobileBtnLabel}>내리기</span>
           </button>
         </div>
 
@@ -969,12 +1060,13 @@ export default function AgentWindow({ onClose, mascotOn, onMascotChange, siteCon
               <textarea
                 ref={inputRef}
                 id="agent-window-input"
-                rows={1}
+                rows={2}
                 maxLength={1000}
+                style={{ maxHeight: composerMaxH }}
                 className={counter.visible ? styles.hasCounter : undefined}
                 placeholder={ghost && !text ? `${ghost.trim()} … (Tab으로 넣기)` : PLACEHOLDERS[ph]}
                 value={text}
-                onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
+                onChange={(e) => { setText(e.target.value); grow(e.target.value); }}
                 onKeyDown={(e) => {
                   if (ghost && !text && (e.key === "Tab" || e.key === "ArrowRight")) { e.preventDefault(); acceptGhost(); return; }
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }

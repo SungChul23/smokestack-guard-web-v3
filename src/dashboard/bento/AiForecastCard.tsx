@@ -19,7 +19,7 @@ import {
   predDelta,
   riskGradeOf,
 } from "../../forecast/forecastLogic";
-import type { ForecastItem, ForecastStatus, StackForecast } from "../../forecast/types";
+import { OUTCOME_LABEL, type ForecastItem, type ForecastStatus, type StackForecast } from "../../forecast/types";
 import styles from "./BentoDashboard.module.css";
 
 interface AiForecastCardProps {
@@ -828,7 +828,7 @@ export default function AiForecastCard({
               {fc.last_outcome && (
                 <div className={styles.aiOutcomeStrip}>
                   <span>
-                    60분 전 예측: <strong>{fc.last_outcome.result}</strong> · 실제 최고{" "}
+                    60분 전 예측: <strong>{OUTCOME_LABEL[fc.last_outcome.result]}</strong> · 실제 최고{" "}
                     <strong>{formatRatioPct(fc.last_outcome.actual_max_ratio)}</strong>
                   </span>
                   <span
@@ -841,7 +841,7 @@ export default function AiForecastCard({
                           : "보통"
                     }
                   >
-                    {fc.last_outcome.result}
+                    {OUTCOME_LABEL[fc.last_outcome.result]}
                   </span>
                 </div>
               )}

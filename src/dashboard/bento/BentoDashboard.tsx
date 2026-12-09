@@ -2505,6 +2505,7 @@ export default function BentoDashboard({
                     extraStatus={extraStatus}
                     onRetryExtra={onRetryExtra}
                     extraColor={resolvedExtraColor}
+                    hideSiteName
                   />
 
                   {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 하이라이트 카드 */}

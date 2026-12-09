@@ -1,9 +1,10 @@
-import type {
-  ForecastItem,
-  ForecastOutcome,
-  ForecastSummary,
-  RiskGrade,
-  StackForecast,
+import {
+  OUTCOME_LABEL,
+  type ForecastItem,
+  type ForecastOutcome,
+  type ForecastSummary,
+  type RiskGrade,
+  type StackForecast,
 } from "./types";
 
 /** SHAP 요인 코드 → 한국어 라벨 */
@@ -243,7 +244,7 @@ export function formatLastOutcomeText(outcome: ForecastOutcome): string {
   const predText = outcome.predicted_entry ? "진입 예측" : "진입 안 함";
   const actualText =
     outcome.actual_max_ratio !== null ? `실제 ${outcome.actual_max_ratio.toFixed(1)}%` : "실제 값 없음";
-  return `직전 예측: ${predText} → ${actualText}, ${outcome.result}`;
+  return `직전 예측: ${predText} → ${actualText}, ${OUTCOME_LABEL[outcome.result]}`;
 }
 
 /** 상단 1줄 요약 지표 집계 (AI 사전 예측은 같은 굴뚝 NOx·SOx 중복 없이 굴뚝 단위로 1곳으로 센다) */

@@ -170,6 +170,14 @@ describe("forecastLogic", () => {
         result: "맞춤",
       }),
     ).toBe("직전 예측: 진입 안 함 → 실제 76.0%, 맞춤");
+
+    expect(
+      formatLastOutcomeText({
+        predicted_entry: true,
+        actual_max_ratio: 82.4,
+        result: "헛경보",
+      }),
+    ).toBe("직전 예측: 진입 예측 → 실제 82.4%, 오경보");
   });
 
   it("maps Korean feature labels, units, v2 & legacy hold reasons, and stack NOx/SOx pairs", () => {

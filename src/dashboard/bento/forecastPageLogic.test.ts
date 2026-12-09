@@ -76,7 +76,7 @@ describe("filterForecastRows / countForecastFilters", () => {
 });
 
 describe("summarizeLastOutcomes", () => {
-  it("물질별 직전 예측 채점을 센다", () => {
+  it("물질별 직전 예측 채점을 API 값(헛경보 포함) 그대로 세고 표시 이름표만 오경보로 바꾼다", () => {
     const out = summarizeLastOutcomes([
       fc({ last_outcome: { predicted_entry: true, actual_max_ratio: 92, result: "맞춤" } }),
       fc({ item: "sox", last_outcome: { predicted_entry: true, actual_max_ratio: 60, result: "헛경보" } }),

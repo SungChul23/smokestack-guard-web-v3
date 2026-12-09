@@ -387,9 +387,9 @@ describe("PollutantTrendChart 추가 물질 보기 전용", () => {
     expect(screen.getByText("참고용 · 단계 판정에 쓰지 않음")).toBeInTheDocument();
     expect(screen.queryByText("지금 → +1h")).not.toBeInTheDocument();
     expect(screen.getByText("42.0%")).toBeInTheDocument();
-    expect(screen.getByText("먼지 42%")).toBeInTheDocument();
+    expect(screen.getByText("TSP 42%")).toBeInTheDocument();
     const chips = screen.getByRole("group", { name: "다른 물질" });
-    expect(within(chips).getByRole("button", { name: /먼지/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(chips).getByRole("button", { name: /TSP/ })).toHaveAttribute("aria-pressed", "true");
     expect(within(chips).getByRole("button", { name: /HCl/ })).toHaveAttribute("aria-pressed", "false");
 
     const svg = container.querySelector("svg")!;
@@ -400,7 +400,7 @@ describe("PollutantTrendChart 추가 물질 보기 전용", () => {
     fireEvent.mouseMove(svg, { clientX: 542 });
     const tooltip = container.querySelector('[class*="compareTooltip"]') as HTMLElement;
     expect(tooltip).not.toBeNull();
-    expect(within(tooltip).getByText("먼지")).toBeInTheDocument();
+    expect(within(tooltip).getByText("TSP")).toBeInTheDocument();
     expect(within(tooltip).getByText("42.0%")).toBeInTheDocument();
     expect(within(tooltip).getByText("값 8.4 / 기준 20")).toBeInTheDocument();
     expect(tooltip.textContent).not.toMatch(/ppm|mg/i);

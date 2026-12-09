@@ -167,4 +167,17 @@ describe("에이전트 창 UX: 입력창과 답변 복사", () => {
     expect(PLACEHOLDERS.some((p) => p.includes("포스코"))).toBe(false);
     expect(PLACEHOLDERS[0]).toContain("가나에너지");
   });
+
+  it("닫기 대신 최소화 버튼으로 대화 유지 안내를 표시하고, 입력칸은 길어지면 최대 높이에서 스크롤된다", () => {
+    open();
+    const minBtn = screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" });
+    expect(minBtn).toHaveAttribute("title", "창 내리기 (대화는 그대로 남아요)");
+
+    const input = screen.getByLabelText("질문 입력") as HTMLTextAreaElement;
+    expect(input.rows).toBe(2);
+    Object.defineProperty(input, "scrollHeight", { configurable: true, value: 360 });
+    fireEvent.change(input, { target: { value: "긴 질문\n".repeat(12) } });
+    expect(input.style.height).toBe("240px");
+    expect(input.style.overflowY).toBe("auto");
+  });
 });

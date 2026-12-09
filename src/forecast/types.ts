@@ -6,6 +6,14 @@ export type HistoryCohort = "complete" | "partial";
 
 export type OutcomeResult = "맞춤" | "놓침" | "헛경보" | "채점 불가";
 
+/** 채점 결과 API 값 → 화면 표시용 이름표 (API 계약 값 "헛경보"는 바꾸지 않는다) */
+export const OUTCOME_LABEL: Readonly<Record<OutcomeResult, string>> = {
+  맞춤: "맞춤",
+  놓침: "놓침",
+  헛경보: "오경보",
+  "채점 불가": "채점 불가",
+};
+
 export type RiskGrade = "높음" | "보통" | "낮음";
 
 export interface ShapFactor {

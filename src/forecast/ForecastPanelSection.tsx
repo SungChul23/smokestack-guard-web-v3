@@ -22,12 +22,13 @@ import {
   predDelta,
   riskGradeOf,
 } from "./forecastLogic";
-import type {
-  ForecastItem,
-  ForecastStatus,
-  ForecastSummary,
-  RiskGrade,
-  StackForecast,
+import {
+  OUTCOME_LABEL,
+  type ForecastItem,
+  type ForecastStatus,
+  type ForecastSummary,
+  type RiskGrade,
+  type StackForecast,
 } from "./types";
 import styles from "./ForecastPanelSection.module.css";
 
@@ -688,10 +689,15 @@ export function ForecastExpandedAnalysis({
         <div className={styles.outcomeFooter}>
           <span className={styles.outcomeLabel}>
             <span className={styles.outcomeDot} data-result={active.last_outcome.result} aria-hidden="true" />
-            60분 전 예측: {active.last_outcome.result} · 실제 최고 {formatRatioPct(active.last_outcome.actual_max_ratio)}
+            60분 전 예측: {OUTCOME_LABEL[active.last_outcome.result]} · 실제 최고{" "}
+            {formatRatioPct(active.last_outcome.actual_max_ratio)}
           </span>
           <span className={styles.outcomeBadge} data-result={active.last_outcome.result}>
-            {active.last_outcome.result === "맞춤" ? "✓ 맞춤" : active.last_outcome.result === "헛경보" ? "⚠ 헛경보" : "✕ 놓침"}
+            {active.last_outcome.result === "맞춤"
+              ? `✓ ${OUTCOME_LABEL["맞춤"]}`
+              : active.last_outcome.result === "헛경보"
+                ? `⚠ ${OUTCOME_LABEL["헛경보"]}`
+                : `✕ ${OUTCOME_LABEL["놓침"]}`}
           </span>
         </div>
       )}

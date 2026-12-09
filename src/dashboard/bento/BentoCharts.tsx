@@ -529,6 +529,8 @@ export interface PollutantTrendChartProps {
   onRetryExtra?: () => void;
   /** 추가 물질 선 색(기본 var(--extra-item)) */
   extraColor?: string;
+  /** 상세 팝업처럼 바깥 헤더에 이미 사업장·굴뚝명이 있을 때 그래프 위 중복 표기를 숨긴다 */
+  hideSiteName?: boolean;
 }
 
 /**
@@ -559,6 +561,7 @@ export function PollutantTrendChart({
   extraStatus = "idle",
   onRetryExtra,
   extraColor,
+  hideSiteName = false,
 }: PollutantTrendChartProps) {
   const reduced = useReducedMotion();
   const uid = useId();
@@ -836,21 +839,25 @@ export function PollutantTrendChart({
       {/* 상단: 제목·현재 비율 + 물질 토글 (+ 추가 물질 칩) + 기간 탭 */}
       <div className={styles.chartHeader}>
         <div className={styles.chartTitleCol}>
-          <div className={styles.chartKickerRow}>
-            <span className={styles.chartKicker}>
-              {site.name} · 굴뚝 {stackCode}
-            </span>
-            {onOpenDetail && (
-              <button
-                type="button"
-                className={styles.chartOpenBtn}
-                onClick={onOpenDetail}
-                aria-label={`${site.name} 상세 열기`}
-              >
-                상세 ↗
-              </button>
-            )}
-          </div>
+          {(!hideSiteName || onOpenDetail) && (
+            <div className={styles.chartKickerRow}>
+              {!hideSiteName && (
+                <span className={styles.chartKicker}>
+                  {site.name} · 굴뚝 {stackCode}
+                </span>
+              )}
+              {onOpenDetail && (
+                <button
+                  type="button"
+                  className={styles.chartOpenBtn}
+                  onClick={onOpenDetail}
+                  aria-label={`${site.name} 상세 열기`}
+                >
+                  상세 ↗
+                </button>
+              )}
+            </div>
+          )}
           <div className={styles.chartBigRow}>
             {latestVal !== null ? (
               <AnimatedNumber value={latestVal} decimals={1} suffix="%" fromZero={false} className={styles.chartBigNum} />

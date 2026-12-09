@@ -4,12 +4,20 @@
   inset: 0;
   z-index: 100;
   background: rgba(0, 0, 0, 0.5);
-  animation: agentBackdropIn 180ms var(--ease-out) both;
+  animation: agentBackdropIn 220ms ease-out both;
+}
+.backdropClosing {
+  pointer-events: none;
+  animation: agentBackdropOut 180ms ease-in forwards;
 }
 
 @keyframes agentBackdropIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+@keyframes agentBackdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .panel {
@@ -30,19 +38,33 @@
   overflow: hidden;
   font-family: var(--font-sans);
   transform-origin: bottom right;
-  animation: agentPanelIn 220ms var(--ease-spring) both;
+  animation: agentPanelIn 220ms ease-out both;
+}
+.panelClosing {
+  pointer-events: none;
+  animation: agentPanelOut 180ms ease-in forwards;
 }
 @keyframes agentPanelIn {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.95);
+    transform: translateY(16px) scale(0.96);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
 }
-.panel[data-mode="full"] { left: 16px; width: auto; }
+@keyframes agentPanelOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+}
+.panel[data-mode="full"] { left: 16px; width: auto; transform-origin: center bottom; }
 .panel.dragging { user-select: none; }
 
 /* 머리 */
@@ -544,6 +566,7 @@
   flex: 1;
   width: 100%;
   min-width: 0;
+  min-height: 48px;
   resize: none;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
@@ -553,22 +576,22 @@
   font: inherit;
   font-size: 16px;
   line-height: 1.5;
-  max-height: 118px;
-  overflow-y: hidden;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
   transition: border-color var(--dur-fast) var(--ease-out);
+}
+.composerRow textarea::-webkit-scrollbar {
+  width: 6px;
+}
+.composerRow textarea::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
 }
 .composerRow textarea.hasCounter {
   padding-bottom: 26px;
-}
-.composerRow textarea:placeholder-shown {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.composerRow textarea::placeholder {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .composerRow textarea:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .charCounter {
@@ -654,7 +677,7 @@
   .composer { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
   .roam { display: none; }
   .btn { min-width: 40px; min-height: 44px; height: auto; }
-  .headerAction, .toggle {
+  .headerAction, .toggle, .minimizeBtn {
     flex-direction: column;
     width: auto;
     min-width: 46px;
@@ -672,6 +695,10 @@
   }
 }
 
+:global(:root[data-effects="off"]) .backdrop,
+:global(:root[data-effects="off"]) .backdropClosing,
+:global(:root[data-effects="off"]) .panel,
+:global(:root[data-effects="off"]) .panelClosing,
 :global(:root[data-effects="off"]) .welcome img,
 :global(:root[data-doc-hidden="true"]) .welcome img {
   animation: none !important;
@@ -679,7 +706,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .backdrop,
+  .backdropClosing,
   .panel,
+  .panelClosing,
   .rise,
   .user,
   .agent,

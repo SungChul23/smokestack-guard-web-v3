@@ -1,4 +1,4 @@
-// 추가 물질 5종(먼지·HCl·CO·NH3·HF) 메타데이터 및 보기 전용 시계열 도우미.
+// 추가 물질 5종(TSP·HCl·CO·NH3·HF) 메타데이터 및 보기 전용 시계열 도우미.
 // - model.ts의 Pollutant("nox" | "sox")와 StackSeries는 건드리지 않는다.
 // - 추가 물질은 굴뚝 상세 팝업·추세 분석의 보기 전용이며 단계·경고·AI·집계에 쓰지 않는다.
 // - 원시 측정값 옆에 단위(ppm, mg/Sm³ 등)는 미확정이므로 절대 붙이지 않는다.
@@ -22,7 +22,7 @@ export interface ItemMeta {
 export const ITEM_META: Readonly<Record<ViewItem, ItemMeta>> = {
   nox: { id: "nox", longName: "질소산화물 NOx", chipLabel: "NOx" },
   sox: { id: "sox", longName: "황산화물 SOx", chipLabel: "SOx" },
-  tsp: { id: "tsp", longName: "먼지", chipLabel: "먼지" },
+  tsp: { id: "tsp", longName: "총먼지 TSP", chipLabel: "TSP" },
   hcl: { id: "hcl", longName: "염화수소 HCl", chipLabel: "HCl" },
   co: { id: "co", longName: "일산화탄소 CO", chipLabel: "CO" },
   nh3: { id: "nh3", longName: "암모니아 NH3", chipLabel: "NH3" },

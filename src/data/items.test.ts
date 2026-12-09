@@ -16,7 +16,7 @@ describe("items: 추가 물질 메타데이터와 순서", () => {
     expect(EXTRA_ITEMS).toEqual(["tsp", "hcl", "co", "nh3", "hf"]);
     expect(ITEM_META.nox).toEqual({ id: "nox", longName: "질소산화물 NOx", chipLabel: "NOx" });
     expect(ITEM_META.sox).toEqual({ id: "sox", longName: "황산화물 SOx", chipLabel: "SOx" });
-    expect(ITEM_META.tsp).toEqual({ id: "tsp", longName: "먼지", chipLabel: "먼지" });
+    expect(ITEM_META.tsp).toEqual({ id: "tsp", longName: "총먼지 TSP", chipLabel: "TSP" });
     expect(ITEM_META.hcl).toEqual({ id: "hcl", longName: "염화수소 HCl", chipLabel: "HCl" });
     expect(ITEM_META.co).toEqual({ id: "co", longName: "일산화탄소 CO", chipLabel: "CO" });
     expect(ITEM_META.nh3).toEqual({ id: "nh3", longName: "암모니아 NH3", chipLabel: "NH3" });
