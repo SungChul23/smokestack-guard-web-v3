@@ -2,7 +2,7 @@
 // npm 패키지 없이 실행 중에 <script>를 한 번만 head에 붙이고, 두 번째 호출부터는 같은 Promise를 재사용한다.
 import type { IvsPlayerGlobal } from "./ivsPlayer";
 
-export const IVS_PLAYER_SRC = "https://player.live-video.net/1.x/amazon-ivs-player.min.js"; // TODO(A): 정확한 버전으로 고정
+export const IVS_PLAYER_SRC = "https://player.live-video.net/1.58.0/amazon-ivs-player.min.js"; // 버전 고정(1.x 같은 범위 주소는 403). 올릴 때 https://player.live-video.net/<버전>/ 200 확인
 
 let pendingLoad: Promise<IvsPlayerGlobal> | null = null;
 
