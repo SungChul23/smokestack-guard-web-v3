@@ -1,14 +1,22 @@
 // 옵시디언 벤토 관제용 애니메이션 차트·게이지·카운트업 컴포넌트
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import type { DayData, Site } from "../../data/model";
+import {
+  formatExtraRawPair,
+  ITEM_META,
+  type ExtraItem,
+  type ExtraItemSeries,
+} from "../../data/items";
+import type { ExtraSeriesStatus } from "../../data/useExtraItemSeries";
+import type { DayData, Raw, Site } from "../../data/model";
 import type { StackForecast } from "../../forecast/types";
 import {
+  buildExtraItemPoints,
   buildPollutantPoints,
   chartYMax,
   chartYTicks,
   isLongPeriod,
-  missingRuns,
+  missingRunsForValues,
   seriesSegments,
   computeRpmSweepRatio,
   gaugeArcPoint,
@@ -56,6 +64,7 @@ export function pickHeadlineReading(
 
 const NOX_COLOR = "#4C9AFF";
 const SOX_COLOR = "#B48CFF";
+const EXTRA_DEFAULT_COLOR = "var(--extra-item)";
 const MOBILE_CHART_QUERY = "(max-width: 640px)";
 
 const isEffectsDisabled = () =>
@@ -477,6 +486,22 @@ const PERIOD_LABEL: Record<PeriodWindow, string> = {
 export const DAY_PERIODS: readonly PeriodWindow[] = ["6h", "12h", "24h"];
 export const HISTORY_PERIODS: readonly PeriodWindow[] = ["6h", "12h", "24h", "7d", "30d"];
 
+interface ChartSlotMeta {
+  label: string;
+  date: string;
+}
+
+interface ChartSeriesSpec {
+  id: string;
+  label: string;
+  color: string;
+  values: Array<number | null>;
+  notes: Array<string | null>;
+  raws?: Array<Raw>;
+  limit?: Raw;
+  forecastRatio: number | null;
+}
+
 export interface PollutantTrendChartProps {
   site: Site;
   stackCode: string;
@@ -490,15 +515,29 @@ export interface PollutantTrendChartProps {
   defaultPollutant?: PollutantMode;
   height?: number;
   onOpenDetail?: () => void;
+  /** 이 굴뚝이 실제로 측정하는 추가 물질 목록(비어 있거나 생략하면 칩 줄을 그리지 않는다) */
+  extraItems?: readonly ExtraItem[];
+  /** 현재 보고 있는 추가 물질(null이면 NOx·SOx) */
+  activeExtra?: ExtraItem | null;
+  /** 추가 물질 선택(null이면 NOx·SOx로 복귀) */
+  onSelectExtra?: (item: ExtraItem | null) => void;
+  /** 선택된 추가 물질 시계열 */
+  extraSeries?: ExtraItemSeries | null;
+  /** 추가 물질 불러오기 상태 */
+  extraStatus?: ExtraSeriesStatus;
+  /** 추가 물질 불러오기 실패 시 재시도 */
+  onRetryExtra?: () => void;
+  /** 추가 물질 선 색(기본 var(--extra-item)) */
+  extraColor?: string;
 }
 
 /**
- * NOx(#4C9AFF) · SOx(#B48CFF) 고정색 추세 차트:
- * - 토글 [NOx | SOx | 둘 다] (기본 NOx)
+ * NOx(#4C9AFF) · SOx(#B48CFF) 고정색 추세 차트 + 굴뚝 상세·추세용 추가 물질 보기:
+ * - 토글 [NOx | SOx | 둘 다] (기본 NOx) + (해당 굴뚝만) 다른 물질 칩 줄
  * - 기간 탭 6시간·12시간·24시간(+ 이력이 있으면 7일·30일, 선택 밑줄)
  * - 세로축 평소 0~150%, 넘으면 300%까지만 늘림(넘는 값은 맨 위에 붙이고 숫자는 실제 값)
  * - 사선 빗금 패턴 채우기 + 두 시점 세로 강조 띠 + 어두운 비교 툴팁 카드
- * - '지금' 세로선 오른쪽 배경 4% 밝게 + 점선 1시간 예측 + 옅은 신뢰 띠
+ * - '지금' 세로선 오른쪽 배경 4% 밝게 + 점선 1시간 예측 + 옅은 신뢰 띠 (NOx·SOx만)
  * - 90%("위험 90") · 100%("초과 100") 기준선 + 겹치지 않는 끝점 라벨
  */
 export function PollutantTrendChart({
@@ -513,6 +552,13 @@ export function PollutantTrendChart({
   defaultPollutant = "nox",
   height = 216,
   onOpenDetail,
+  extraItems,
+  activeExtra = null,
+  onSelectExtra,
+  extraSeries = null,
+  extraStatus = "idle",
+  onRetryExtra,
+  extraColor,
 }: PollutantTrendChartProps) {
   const reduced = useReducedMotion();
   const uid = useId();
@@ -539,41 +585,117 @@ export function PollutantTrendChart({
   }, [isMobile]);
 
   const stackKey = `${site.id}:${stackCode}`;
-  const points = useMemo(
+  const isViewingExtra = activeExtra !== null;
+  const resolvedExtraColor = extraColor ?? EXTRA_DEFAULT_COLOR;
+  const hasExtraChips = Boolean(extraItems && extraItems.length > 0 && onSelectExtra);
+
+  const noxSoxPoints = useMemo(
     () => buildPollutantPoints(day, stackKey, slot, period),
     [day, stackKey, slot, period],
   );
 
+  const targetSlotMs =
+    day.times.length > 0 ? day.times[Math.min(slot, day.times.length - 1)] ?? null : null;
+
+  const extraPoints = useMemo(
+    () => (isViewingExtra && extraSeries ? buildExtraItemPoints(extraSeries, targetSlotMs, period) : []),
+    [isViewingExtra, extraSeries, targetSlotMs, period],
+  );
+
   // NOx 데이터가 전부 없으면 SOx를 보여 줄 수 있도록 안내하되 기본 선택은 규칙대로 NOx 유지
-  const hasNox = useMemo(() => points.some((p) => p.nox !== null), [points]);
-  const hasSox = useMemo(() => points.some((p) => p.sox !== null), [points]);
+  const hasNox = useMemo(() => noxSoxPoints.some((p) => p.nox !== null), [noxSoxPoints]);
+  const hasSox = useMemo(() => noxSoxPoints.some((p) => p.sox !== null), [noxSoxPoints]);
 
-  const showNox = mode === "nox" || mode === "both";
-  const showSox = mode === "sox" || mode === "both";
+  const showNox = !isViewingExtra && (mode === "nox" || mode === "both");
+  const showSox = !isViewingExtra && (mode === "sox" || mode === "both");
 
-  const headline = useMemo(() => pickHeadlineReading(points, mode), [points, mode]);
-  const latestVal = headline.value;
+  const fcForecastNox = !isViewingExtra ? (forecastPair?.nox?.pred_ratio_60m ?? null) : null;
+  const fcForecastSox = !isViewingExtra ? (forecastPair?.sox?.pred_ratio_60m ?? null) : null;
 
-  const primaryKey: "nox" | "sox" =
-    headline.pollutant ?? (mode === "sox" || (!hasNox && hasSox) ? "sox" : "nox");
+  // 일반화된 시계열 슬롯·시리즈 목록
+  const slotMetas = useMemo<ChartSlotMeta[]>(() => {
+    if (isViewingExtra) return extraPoints.map((p) => ({ label: p.label, date: p.date }));
+    return noxSoxPoints.map((p) => ({ label: p.label, date: p.date }));
+  }, [isViewingExtra, extraPoints, noxSoxPoints]);
+
+  const activeSeries = useMemo<ChartSeriesSpec[]>(() => {
+    if (isViewingExtra) {
+      if (!extraSeries || extraPoints.length === 0) return [];
+      return [
+        {
+          id: activeExtra,
+          label: ITEM_META[activeExtra].chipLabel,
+          color: resolvedExtraColor,
+          values: extraPoints.map((p) => p.ratio),
+          notes: extraPoints.map((p) => p.note),
+          raws: extraPoints.map((p) => p.raw),
+          limit: extraSeries.limit,
+          forecastRatio: null,
+        },
+      ];
+    }
+    const list: ChartSeriesSpec[] = [];
+    if (showNox) {
+      list.push({
+        id: "nox",
+        label: "NOx",
+        color: NOX_COLOR,
+        values: noxSoxPoints.map((p) => p.nox),
+        notes: noxSoxPoints.map((p) => p.noxNote ?? null),
+        forecastRatio: fcForecastNox,
+      });
+    }
+    if (showSox) {
+      list.push({
+        id: "sox",
+        label: "SOx",
+        color: SOX_COLOR,
+        values: noxSoxPoints.map((p) => p.sox),
+        notes: noxSoxPoints.map((p) => p.soxNote ?? null),
+        forecastRatio: fcForecastSox,
+      });
+    }
+    return list;
+  }, [
+    isViewingExtra,
+    activeExtra,
+    extraSeries,
+    extraPoints,
+    resolvedExtraColor,
+    showNox,
+    showSox,
+    noxSoxPoints,
+    fcForecastNox,
+    fcForecastSox,
+  ]);
+
+  const noxSoxHeadline = useMemo(() => pickHeadlineReading(noxSoxPoints, mode), [noxSoxPoints, mode]);
+  const extraLatestVal = useMemo(() => {
+    for (let i = extraPoints.length - 1; i >= 0; i--) {
+      if (extraPoints[i].ratio !== null) return extraPoints[i].ratio;
+    }
+    return null;
+  }, [extraPoints]);
+
+  const latestVal = isViewingExtra ? extraLatestVal : noxSoxHeadline.value;
+
+  const primarySeriesId: string = isViewingExtra
+    ? activeExtra
+    : (noxSoxHeadline.pollutant ?? (mode === "sox" || (!hasNox && hasSox) ? "sox" : "nox"));
+  const primarySeries =
+    activeSeries.find((s) => s.id === primarySeriesId) ?? activeSeries[0] ?? null;
 
   const firstValidIdx = useMemo(() => {
-    const found = points.findIndex((p) => p[primaryKey] !== null);
+    if (!primarySeries) return 0;
+    const found = primarySeries.values.findIndex((v) => v !== null);
     return found >= 0 ? found : 0;
-  }, [points, primaryKey]);
+  }, [primarySeries]);
 
-  const getSeriesVal = (idx: number, key: "nox" | "sox"): number | null => {
-    const p = points[idx];
-    if (!p) return null;
-    return p[key];
-  };
-
-  const isHovering = hoverIdx !== null && points[hoverIdx] !== undefined;
-  const hoveredPoint = isHovering ? points[hoverIdx] : null;
-  const hoverNox = isHovering ? getSeriesVal(hoverIdx, "nox") : null;
-  const hoverSox = isHovering ? getSeriesVal(hoverIdx, "sox") : null;
-  const valStart = getSeriesVal(firstValidIdx, primaryKey);
-  const valHoverPrimary = isHovering ? getSeriesVal(hoverIdx, primaryKey) : null;
+  const isHovering = hoverIdx !== null && slotMetas[hoverIdx] !== undefined;
+  const hoveredMeta = isHovering ? slotMetas[hoverIdx] : null;
+  const valStart = primarySeries ? (primarySeries.values[firstValidIdx] ?? null) : null;
+  const valHoverPrimary =
+    isHovering && primarySeries ? (primarySeries.values[hoverIdx] ?? null) : null;
   const hoverDelta =
     isHovering && valStart !== null && valHoverPrimary !== null && hoverIdx !== firstValidIdx
       ? valHoverPrimary - valStart
@@ -589,10 +711,8 @@ export function PollutantTrendChart({
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  // 예측 구간 폭: NOx·SOx 둘 다 null이면 +1h 영역을 생략하고 실측 선을 끝까지 넓힌다
-  const fcForecastNox = forecastPair?.nox?.pred_ratio_60m ?? null;
-  const fcForecastSox = forecastPair?.sox?.pred_ratio_60m ?? null;
-  const hasForecast = fcForecastNox !== null || fcForecastSox !== null;
+  // 예측 구간 폭: NOx·SOx 둘 다 null이거나 추가 물질 보기면 +1h 영역을 생략하고 실측 선을 끝까지 넓힌다
+  const hasForecast = !isViewingExtra && (fcForecastNox !== null || fcForecastSox !== null);
   const forecastRatioW = hasForecast ? (isMobile ? 0.2 : 0.14) : 0;
   const actualW = plotW * (1 - forecastRatioW);
   const nowX = padL + actualW;
@@ -602,95 +722,118 @@ export function PollutantTrendChart({
   const maxYVal = useMemo(
     () =>
       chartYMax([
-        ...points.flatMap((p) => [showNox ? p.nox : null, showSox ? p.sox : null]),
-        showNox ? fcForecastNox : null,
-        showSox ? fcForecastSox : null,
+        ...activeSeries.flatMap((s) => s.values),
+        ...activeSeries.map((s) => s.forecastRatio),
       ]),
-    [points, showNox, showSox, fcForecastNox, fcForecastSox],
+    [activeSeries],
   );
 
   const xAt = (i: number) =>
-    points.length <= 1 ? padL : padL + (i / (points.length - 1)) * actualW;
+    slotMetas.length <= 1 ? padL : padL + (i / (slotMetas.length - 1)) * actualW;
   const yAt = (v: number) => padT + plotH - (Math.min(maxYVal, Math.max(0, v)) / maxYVal) * plotH;
 
-  const buildPath = (key: "nox" | "sox") => seriesSegments(points.map((p) => p[key]), xAt, yAt, padT + plotH);
+  const seriesGeoms = useMemo(
+    () =>
+      activeSeries.map((s) => ({
+        series: s,
+        geom: seriesSegments(s.values, xAt, yAt, padT + plotH),
+      })),
+    [activeSeries, slotMetas.length, maxYVal, H, W, actualW],
+  );
 
-  const noxGeom = useMemo(() => buildPath("nox"), [points, maxYVal, H, W, actualW]);
-  const soxGeom = useMemo(() => buildPath("sox"), [points, maxYVal, H, W, actualW]);
+  const primaryGeom =
+    seriesGeoms.find((g) => g.series.id === primarySeries?.id)?.geom ?? seriesGeoms[0]?.geom ?? null;
 
   // 끝점 직접 라벨 겹침 해소 (넉넉한 26px 간격 + 연결선용 원본 좌표 보존)
   const endLabels = useMemo(() => {
-    const raw: Array<{ id: "nox" | "sox"; text: string; color: string; rawY: number }> = [];
-    const dotXById: Partial<Record<"nox" | "sox", number>> = {};
-    if (showNox && noxGeom.last) {
-      const val = fcForecastNox ?? noxGeom.last.v;
-      const y = fcForecastNox !== null ? yAt(fcForecastNox) : noxGeom.last.y;
-      dotXById.nox = fcForecastNox !== null ? forecastEndX : noxGeom.last.x;
-      raw.push({ id: "nox", text: `NOx ${Math.round(val)}%`, color: NOX_COLOR, rawY: y });
-    }
-    if (showSox && soxGeom.last) {
-      const val = fcForecastSox ?? soxGeom.last.v;
-      const y = fcForecastSox !== null ? yAt(fcForecastSox) : soxGeom.last.y;
-      dotXById.sox = fcForecastSox !== null ? forecastEndX : soxGeom.last.x;
-      raw.push({ id: "sox", text: `SOx ${Math.round(val)}%`, color: SOX_COLOR, rawY: y });
+    const raw: Array<{ id: string; text: string; color: string; rawY: number }> = [];
+    const dotXById: Record<string, number> = {};
+    for (const { series, geom } of seriesGeoms) {
+      if (!geom.last) continue;
+      const val = series.forecastRatio ?? geom.last.v;
+      const y = series.forecastRatio !== null ? yAt(series.forecastRatio) : geom.last.y;
+      dotXById[series.id] = series.forecastRatio !== null ? forecastEndX : geom.last.x;
+      raw.push({
+        id: series.id,
+        text: `${series.label} ${Math.round(val)}%`,
+        color: series.color,
+        rawY: y,
+      });
     }
     return resolveNonOverlappingLabels(raw, isMobile ? 24 : 26, padT + 10, padT + plotH - 10).map((lbl) => ({
       ...lbl,
       dotX: dotXById[lbl.id] ?? forecastEndX,
     }));
-  }, [showNox, showSox, noxGeom.last, soxGeom.last, fcForecastNox, fcForecastSox, maxYVal, H, W, forecastEndX, isMobile, padT, plotH]);
+  }, [seriesGeoms, maxYVal, H, W, forecastEndX, isMobile, padT, plotH]);
 
   const y90 = yAt(90);
   const y100 = yAt(100);
   const longPeriod = isLongPeriod(period);
   const xTickIndices = useMemo(() => {
-    if (points.length <= 1) return [0];
+    if (slotMetas.length <= 1) return [0];
     const steps = isMobile ? (W < 312 ? 2 : 3) : 4;
     return Array.from(
       new Set(
         Array.from({ length: steps + 1 }, (_, k) =>
-          Math.round((k / steps) * (points.length - 1)),
+          Math.round((k / steps) * (slotMetas.length - 1)),
         ),
       ),
     );
-  }, [points.length, isMobile, W]);
+  }, [slotMetas.length, isMobile, W]);
 
   // 긴 기간 눈금: 날짜가 겹치면(이력이 하루 남짓) 날짜+시각, 아니면 날짜만
   const tickDatesRepeat = useMemo(() => {
-    const ds = xTickIndices.map((i) => points[i]?.date);
+    const ds = xTickIndices.map((i) => slotMetas[i]?.date);
     return new Set(ds).size < ds.length;
-  }, [xTickIndices, points]);
-  const tickText = (pt: (typeof points)[number]) =>
+  }, [xTickIndices, slotMetas]);
+  const tickText = (pt: ChartSlotMeta) =>
     longPeriod ? (tickDatesRepeat ? `${pt.date} ${pt.label}` : pt.date) : pt.label;
 
-  const primaryGeom = primaryKey === "sox" ? soxGeom : noxGeom;
-
   // 빈 구간(12-09): 공단이 안 보낸 칸이 이어지면 옅은 띠 + '미수신', 앞뒤 값이 있으면 점선으로 잇는다
-  const shownKeys = useMemo(
-    () => [...(showNox ? (["nox"] as const) : []), ...(showSox ? (["sox"] as const) : [])],
-    [showNox, showSox],
+  const gapRuns = useMemo(
+    () => missingRunsForValues(activeSeries.map((s) => s.values)),
+    [activeSeries],
   );
-  const gapRuns = useMemo(() => missingRuns(points, shownKeys), [points, shownKeys]);
-  const slotW = points.length > 1 ? actualW / (points.length - 1) : actualW;
-  const bridgeOf = (key: "nox" | "sox", from: number, to: number) => {
-    const a = points[from - 1]?.[key];
-    const b = points[to + 1]?.[key];
+  const slotW = slotMetas.length > 1 ? actualW / (slotMetas.length - 1) : actualW;
+  const bridgeOf = (series: ChartSeriesSpec, from: number, to: number) => {
+    const a = series.values[from - 1];
+    const b = series.values[to + 1];
     if (a === null || a === undefined || b === null || b === undefined) return null;
     return { x1: xAt(from - 1), y1: yAt(a), x2: xAt(to + 1), y2: yAt(b) };
   };
+
   const hoverX = isHovering ? xAt(hoverIdx) : null;
-  const hoverNoxY = hoverNox !== null ? yAt(hoverNox) : null;
-  const hoverSoxY = hoverSox !== null ? yAt(hoverSox) : null;
   const tooltipLeftPct =
     hoverX !== null ? Math.min(72, Math.max(16, (hoverX / W) * 100)) : 38;
+
+  const hoverHasContent =
+    isHovering &&
+    activeSeries.some((s) => (s.values[hoverIdx] ?? null) !== null || Boolean(s.notes[hoverIdx]));
 
   const isEmerald = variant === "emerald";
   const labelAnchorX = forecastEndX + (isMobile ? 9 : 14);
   const endLabelPillW = isMobile ? 74 : 80;
+  const hatchStroke = isEmerald
+    ? "rgba(255,255,255,0.28)"
+    : isViewingExtra
+      ? resolvedExtraColor
+      : "rgba(76,154,255,0.22)";
+  const hatchOpacity = !isEmerald && isViewingExtra ? 0.2 : undefined;
+
+  const extraStateOverlay =
+    isViewingExtra &&
+    (extraStatus === "loading" ||
+      extraStatus === "error" ||
+      extraStatus === "empty" ||
+      (extraStatus === "ready" && extraPoints.length === 0));
+
+  const svgAriaLabel = isViewingExtra
+    ? `${site.name} ${ITEM_META[activeExtra].longName} 참고 추세 차트`
+    : `${site.name} NOx SOx 추세 차트`;
 
   return (
     <div className={isEmerald ? styles.emeraldChartCard : styles.surfaceChartCard}>
-      {/* 상단: 제목·현재 비율 + 물질 토글 + 기간 탭 */}
+      {/* 상단: 제목·현재 비율 + 물질 토글 (+ 추가 물질 칩) + 기간 탭 */}
       <div className={styles.chartHeader}>
         <div className={styles.chartTitleCol}>
           <div className={styles.chartKickerRow}>
@@ -714,19 +857,34 @@ export function PollutantTrendChart({
             ) : (
               <span className={styles.chartBigNum}>—</span>
             )}
-            {headline.pollutant && (
+            {isViewingExtra ? (
               <span
                 className={styles.chartBigSubstance}
-                data-pollutant={headline.pollutant}
+                data-extra-item={activeExtra}
                 data-emerald={isEmerald ? "true" : "false"}
               >
                 <span
                   className={styles.chartBigSubstanceDot}
-                  style={{ background: headline.pollutant === "sox" ? SOX_COLOR : NOX_COLOR }}
+                  style={{ background: resolvedExtraColor }}
                   aria-hidden="true"
                 />
-                {headline.pollutant === "sox" ? "SOx" : "NOx"}
+                {ITEM_META[activeExtra].chipLabel}
               </span>
+            ) : (
+              noxSoxHeadline.pollutant && (
+                <span
+                  className={styles.chartBigSubstance}
+                  data-pollutant={noxSoxHeadline.pollutant}
+                  data-emerald={isEmerald ? "true" : "false"}
+                >
+                  <span
+                    className={styles.chartBigSubstanceDot}
+                    style={{ background: noxSoxHeadline.pollutant === "sox" ? SOX_COLOR : NOX_COLOR }}
+                    aria-hidden="true"
+                  />
+                  {noxSoxHeadline.pollutant === "sox" ? "SOx" : "NOx"}
+                </span>
+              )
             )}
             {hoverDelta !== null && (
               <span
@@ -740,446 +898,511 @@ export function PollutantTrendChart({
         </div>
 
         <div className={styles.chartControlsCol}>
-          {/* 물질 토글: [NOx | SOx | 둘 다] */}
-          <div className={styles.pollutantToggle} role="group" aria-label="오염물질 선택">
-            {(
-              [
-                { key: "nox", label: "NOx", dot: NOX_COLOR },
-                { key: "sox", label: "SOx", dot: SOX_COLOR },
-                { key: "both", label: "둘 다", dot: null },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                className={styles.pollutantBtn}
-                aria-pressed={mode === opt.key}
-                onClick={() => setMode(opt.key)}
-              >
-                {opt.dot && <span className={styles.pollutantDot} style={{ background: opt.dot }} />}
-                {opt.label}
-              </button>
-            ))}
+          <div className={hasExtraChips ? styles.substanceControlRow : undefined}>
+            {/* 물질 토글: [NOx | SOx | 둘 다] */}
+            <div className={styles.pollutantToggle} role="group" aria-label="오염물질 선택">
+              {(
+                [
+                  { key: "nox", label: "NOx", dot: NOX_COLOR },
+                  { key: "sox", label: "SOx", dot: SOX_COLOR },
+                  { key: "both", label: "둘 다", dot: null },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  className={styles.pollutantBtn}
+                  aria-pressed={!isViewingExtra && mode === opt.key}
+                  onClick={() => {
+                    if (isViewingExtra) onSelectExtra?.(null);
+                    setMode(opt.key);
+                    setHoverIdx(null);
+                  }}
+                >
+                  {opt.dot && <span className={styles.pollutantDot} style={{ background: opt.dot }} />}
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* 이 굴뚝이 실제로 측정하는 추가 물질이 있을 때만 조용히 표시 */}
+            {hasExtraChips && extraItems && (
+              <div className={styles.extraChipsWrap} role="group" aria-label="다른 물질">
+                <span className={styles.extraDivider} aria-hidden="true" />
+                <span className={styles.extraLabel}>다른 물질:</span>
+                <div className={styles.extraChipList}>
+                  {extraItems.map((item) => {
+                    const selected = activeExtra === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        className={styles.extraChipBtn}
+                        data-active={selected ? "true" : undefined}
+                        aria-pressed={selected}
+                        aria-label={`${ITEM_META[item].longName} 보기 (참고용)`}
+                        style={
+                          selected
+                            ? ({ "--extra-chip-color": resolvedExtraColor } as React.CSSProperties)
+                            : undefined
+                        }
+                        onClick={() => {
+                          onSelectExtra?.(item);
+                          setHoverIdx(null);
+                        }}
+                      >
+                        <span
+                          className={styles.pollutantDot}
+                          style={{ background: resolvedExtraColor, opacity: selected ? 1 : 0.65 }}
+                          aria-hidden="true"
+                        />
+                        {ITEM_META[item].chipLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* 기간 탭: 6시간 · 12시간 · 24시간 · 전체 (선택 시 밑줄) */}
-          <div className={styles.periodTabs} role="tablist" aria-label="추세 기간">
-            {periods.map((key) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={period === key}
-                className={styles.periodTab}
-                onClick={() => {
-                  setPeriod(key);
-                  setHoverIdx(null);
-                }}
-              >
-                {PERIOD_LABEL[key]}
-              </button>
-            ))}
+          {/* 기간 탭: 6시간 · 12시간 · 24시간 (+ 7일 · 30일) */}
+          <div className={styles.periodRow}>
+            <div className={styles.periodTabs} role="tablist" aria-label="추세 기간">
+              {periods.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={period === key}
+                  className={styles.periodTab}
+                  onClick={() => {
+                    setPeriod(key);
+                    setHoverIdx(null);
+                  }}
+                >
+                  {PERIOD_LABEL[key]}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* 본문 SVG 차트 + 호버 시 표시되는 비교 툴팁 */}
+      {/* 추가 물질 참고용 안내(그래프 오른쪽 위, 차분한 회색) */}
+      {isViewingExtra && (
+        <div className={styles.extraNoticeRow}>
+          <span className={styles.extraRefNotice}>참고용 · 단계 판정에 쓰지 않음</span>
+        </div>
+      )}
+
+      {/* 본문 SVG 차트 + 호버 시 표시되는 비교 툴팁 (추가 물질 로딩·오류 시 상태 표시) */}
       <div ref={stageRef} className={styles.chartStage}>
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className={styles.chartSvg}
-          role="img"
-          aria-label={`${site.name} NOx SOx 추세 차트`}
-          onMouseLeave={() => setHoverIdx(null)}
-          onMouseMove={(e) => {
-            if (points.length <= 1) return;
-            const rect = e.currentTarget.getBoundingClientRect();
-            const relX = ((e.clientX - rect.left) / rect.width) * W;
-            const ratio = Math.min(1, Math.max(0, (relX - padL) / actualW));
-            setHoverIdx(Math.round(ratio * (points.length - 1)));
-          }}
-        >
-          <defs>
-            <pattern
-              id={`hatch-${uid}`}
-              width="6"
-              height="6"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <line
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="6"
-                stroke={isEmerald ? "rgba(255,255,255,0.28)" : "rgba(76,154,255,0.22)"}
-                strokeWidth="1.6"
-              />
-            </pattern>
-            <linearGradient id={`band-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="rgba(255,255,255,0.02)" />
-              <stop offset="50%" stopColor="rgba(255,255,255,0.26)" />
-              <stop offset="100%" stopColor="rgba(255,255,255,0.34)" />
-            </linearGradient>
-          </defs>
-
-          {/* '지금' 세로선 오른쪽(예측 영역) — 예측값이 하나 이상 있을 때만 표시 */}
-          {hasForecast && (
-            <>
-              <rect
-                x={nowX}
-                y={padT}
-                width={forecastEndX - nowX}
-                height={plotH}
-                rx="6"
-                fill={isEmerald ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)"}
-              />
-              <line
-                x1={nowX}
-                y1={padT}
-                x2={nowX}
-                y2={padT + plotH}
-                stroke={isEmerald ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.18)"}
-                strokeDasharray="3 3"
-                strokeWidth="1"
-              />
-              <text
-                x={isMobile ? Math.min(W - 4, forecastEndX + 26) : (nowX + forecastEndX) / 2}
-                y={isMobile ? padT - 9 : padT - 7}
-                textAnchor={isMobile ? "end" : "middle"}
-                className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
-              >
-                지금 → +1h
-              </text>
-            </>
-          )}
-
-          {/* 초과 구간(100% 이상) 옅은 띠: 기준을 넘은 값이 눈에 띄게 */}
-          <rect
-            x={padL}
-            y={padT}
-            width={forecastEndX - padL}
-            height={Math.max(0, y100 - padT)}
-            fill={isEmerald ? "rgba(90,8,48,0.34)" : "rgba(225,29,116,0.08)"}
-          />
-
-          {/* 90% · 100% 기준선 (가로 점선) */}
-          <line
-            x1={padL}
-            y1={y100}
-            x2={forecastEndX}
-            y2={y100}
-            stroke={isEmerald ? "rgba(255,255,255,0.52)" : "rgba(225,29,116,0.55)"}
-            strokeDasharray="4 4"
-            strokeWidth="1.1"
-          />
-
-          <line
-            x1={padL}
-            y1={y90}
-            x2={forecastEndX}
-            y2={y90}
-            stroke={isEmerald ? "rgba(255,255,255,0.36)" : "rgba(224,75,53,0.5)"}
-            strokeDasharray="4 4"
-            strokeWidth="1"
-          />
-          {/* 세로축 눈금: 0·50·100·150%, 늘었으면 상한까지 */}
-          {chartYTicks(maxYVal).map((t) => (
-            <text key={t} x={padL - 5} y={yAt(t) + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
-              {t}%
-            </text>
-          ))}
-
-          {/* 바닥 축선 */}
-          <line
-            x1={padL}
-            y1={padT + plotH}
-            x2={forecastEndX}
-            y2={padT + plotH}
-            stroke={isEmerald ? "rgba(255,255,255,0.22)" : "var(--border-strong)"}
-            strokeWidth="1"
-          />
-
-          {/* 선 아래 사선 빗금 채우기 */}
-          {primaryGeom.areaD && (
-            <path d={primaryGeom.areaD} fill={`url(#hatch-${uid})`} />
-          )}
-
-          {/* 빈 구간: 옅은 띠 + '미수신' + 앞뒤 값을 잇는 점선 */}
-          {gapRuns.map((g) => {
-            const x1 = Math.max(padL, xAt(g.from) - slotW / 2);
-            const x2 = Math.min(nowX, xAt(g.to) + slotW / 2);
-            const w = x2 - x1;
-            return (
-              <g key={`gap-${g.from}`} aria-hidden="true">
-                <rect x={x1} y={padT} width={w} height={plotH} fill={isEmerald ? "rgba(0,0,0,0.16)" : "rgba(127,127,127,0.08)"} />
-                {w >= 44 && (
-                  <text x={x1 + w / 2} y={padT + plotH / 2} textAnchor="middle" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
-                    미수신
-                  </text>
+        {extraStateOverlay ? (
+          <div className={styles.extraStateBox} style={{ minHeight: Math.max(168, height - 16) }} role="status">
+            {extraStatus === "loading" && (
+              <>
+                <span className={styles.extraLoadingBar} aria-hidden="true" />
+                <span className={styles.extraStateText}>
+                  {ITEM_META[activeExtra].chipLabel} 시계열을 불러오는 중…
+                </span>
+              </>
+            )}
+            {extraStatus === "error" && (
+              <>
+                <span className={styles.extraStateText}>이 물질을 불러오지 못했습니다</span>
+                {onRetryExtra && (
+                  <button type="button" className={styles.extraRetryBtn} onClick={onRetryExtra}>
+                    다시 시도
+                  </button>
                 )}
-                {g.closed &&
-                  shownKeys.map((k) => {
-                    const b = bridgeOf(k, g.from, g.to);
-                    return b ? (
-                      <line key={k} {...b} stroke={k === "nox" ? NOX_COLOR : SOX_COLOR} strokeOpacity="0.55" strokeWidth="1.6" strokeDasharray="3 5" />
-                    ) : null;
-                  })}
-              </g>
-            );
-          })}
-
-          {/* 호버 시에만 표시되는 세로 강조 띠 */}
-          {isHovering && hoverX !== null && (
-            <rect x={hoverX - 5} y={padT + 6} width="10" height={plotH - 6} rx="4" fill={`url(#band-${uid})`} />
-          )}
-
-          {/* NOx 실측 실선 (#4C9AFF) */}
-          {showNox && noxGeom.lineD && (
-            <>
-              {isEmerald && (
-                <path
-                  d={noxGeom.lineD}
-                  fill="none"
-                  stroke="rgba(6,12,10,0.6)"
-                  strokeWidth="6.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
-              <motion.path
-                key={`nox-${stackKey}-${period}`}
-                d={noxGeom.lineD}
-                fill="none"
-                stroke={NOX_COLOR}
-                strokeWidth={isEmerald ? 3.2 : 2.6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                initial={reduced ? false : { pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: reduced ? 0 : 0.8, ease: [0.16, 1, 0.3, 1] }}
-              />
-            </>
-          )}
-
-          {/* SOx 실측 실선 (#B48CFF) */}
-          {showSox && soxGeom.lineD && (
-            <>
-              {isEmerald && (
-                <path
-                  d={soxGeom.lineD}
-                  fill="none"
-                  stroke="rgba(6,12,10,0.6)"
-                  strokeWidth="6.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
-              <motion.path
-                key={`sox-${stackKey}-${period}`}
-                d={soxGeom.lineD}
-                fill="none"
-                stroke={SOX_COLOR}
-                strokeWidth={isEmerald ? 3.2 : 2.6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                initial={reduced ? false : { pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: reduced ? 0 : 0.8, ease: [0.16, 1, 0.3, 1] }}
-              />
-            </>
-          )}
-
-          {/* 앞뒤가 끊겨 혼자 있는 값은 점으로(선으로는 보이지 않는다) */}
-          {showNox &&
-            noxGeom.dots.map((d) => (
-              <circle key={`nd-${d.i}`} cx={d.x} cy={d.y} r="3.4" fill={NOX_COLOR} stroke={isEmerald ? "rgba(10,16,14,0.5)" : "none"} strokeWidth="1.2" />
-            ))}
-          {showSox &&
-            soxGeom.dots.map((d) => (
-              <circle key={`sd-${d.i}`} cx={d.x} cy={d.y} r="3.4" fill={SOX_COLOR} stroke={isEmerald ? "rgba(10,16,14,0.5)" : "none"} strokeWidth="1.2" />
-            ))}
-
-          {/* 1시간 예측 점선 + 옅은 띠 (NOx / SOx 동일 색) */}
-          {showNox && noxGeom.last && fcForecastNox !== null && (
-            <g>
-              <polygon
-                points={`${noxGeom.last.x},${noxGeom.last.y} ${forecastEndX},${Math.max(padT, yAt(fcForecastNox) - 10)} ${forecastEndX},${Math.min(padT + plotH, yAt(fcForecastNox) + 10)}`}
-                fill={NOX_COLOR}
-                fillOpacity="0.16"
-              />
-              <line
-                x1={noxGeom.last.x}
-                y1={noxGeom.last.y}
-                x2={forecastEndX}
-                y2={yAt(fcForecastNox)}
-                stroke={NOX_COLOR}
-                strokeWidth="2.4"
-                strokeDasharray="5 4"
-              />
-              <circle cx={forecastEndX} cy={yAt(fcForecastNox)} r="4" fill={NOX_COLOR} stroke="#ffffff" strokeWidth="1.6" />
-            </g>
-          )}
-          {showSox && soxGeom.last && fcForecastSox !== null && (
-            <g>
-              <polygon
-                points={`${soxGeom.last.x},${soxGeom.last.y} ${forecastEndX},${Math.max(padT, yAt(fcForecastSox) - 10)} ${forecastEndX},${Math.min(padT + plotH, yAt(fcForecastSox) + 10)}`}
-                fill={SOX_COLOR}
-                fillOpacity="0.16"
-              />
-              <line
-                x1={soxGeom.last.x}
-                y1={soxGeom.last.y}
-                x2={forecastEndX}
-                y2={yAt(fcForecastSox)}
-                stroke={SOX_COLOR}
-                strokeWidth="2.4"
-                strokeDasharray="5 4"
-              />
-              <circle cx={forecastEndX} cy={yAt(fcForecastSox)} r="4" fill={SOX_COLOR} stroke="#ffffff" strokeWidth="1.6" />
-            </g>
-          )}
-
-          {/* 호버 시에만 표시되는 시점 강조 점 */}
-          {isHovering && hoverX !== null && showNox && hoverNoxY !== null && (
-            <circle cx={hoverX} cy={hoverNoxY} r="4.8" fill="#ffffff" stroke={NOX_COLOR} strokeWidth="2.4" />
-          )}
-          {isHovering && hoverX !== null && showSox && hoverSoxY !== null && (
-            <circle cx={hoverX} cy={hoverSoxY} r="4.8" fill="#ffffff" stroke={SOX_COLOR} strokeWidth="2.4" />
-          )}
-
-          {/* 90% · 100% 기준선 라벨 (곡선 위에 배경 캡슐과 함께 올려 글자 침범 방지) */}
-          <g aria-hidden="true">
-            <rect
-              x={padL + 4}
-              y={isMobile ? y100 - 18 : y100 - 15}
-              width={isMobile ? 54 : 48}
-              height={isMobile ? 16 : 13}
-              rx="4"
-              fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
-              fillOpacity={isEmerald ? "0.78" : "0.88"}
-            />
-            <text
-              x={padL + 8}
-              y={isMobile ? y100 - 6 : y100 - 5}
-              textAnchor="start"
-              className={isEmerald ? styles.svgRefLight : styles.svgRefExceed}
+              </>
+            )}
+            {(extraStatus === "empty" || (extraStatus === "ready" && extraPoints.length === 0)) && (
+              <span className={styles.extraStateText}>표시할 측정 자료가 없습니다</span>
+            )}
+          </div>
+        ) : (
+          <>
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              className={styles.chartSvg}
+              role="img"
+              aria-label={svgAriaLabel}
+              onMouseLeave={() => setHoverIdx(null)}
+              onMouseMove={(e) => {
+                if (slotMetas.length <= 1) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const relX = ((e.clientX - rect.left) / rect.width) * W;
+                const ratio = Math.min(1, Math.max(0, (relX - padL) / actualW));
+                setHoverIdx(Math.round(ratio * (slotMetas.length - 1)));
+              }}
             >
-              초과 100
-            </text>
-            <rect
-              x={padL + 4}
-              y={y90 + 2}
-              width={isMobile ? 50 : 44}
-              height={isMobile ? 16 : 13}
-              rx="4"
-              fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
-              fillOpacity={isEmerald ? "0.78" : "0.88"}
-            />
-            <text
-              x={padL + 8}
-              y={isMobile ? y90 + 14 : y90 + 12}
-              textAnchor="start"
-              className={isEmerald ? styles.svgRefLight : styles.svgRefRisk}
-            >
-              위험 90
-            </text>
-          </g>
-
-          {/* 선 끝 직접 라벨 (NOx / SOx 간격 확보 · 예측 끝점에만 짧은 연결선 표시) */}
-          {endLabels.map((lbl) => {
-            const hasForecastEnd = hasForecast && lbl.dotX >= forecastEndX - 2;
-            return (
-              <g key={lbl.id}>
-                {hasForecastEnd && (
+              <defs>
+                <pattern
+                  id={`hatch-${uid}`}
+                  width="6"
+                  height="6"
+                  patternUnits="userSpaceOnUse"
+                  patternTransform="rotate(45)"
+                >
                   <line
-                    x1={lbl.dotX + 5}
-                    y1={lbl.rawY}
-                    x2={labelAnchorX - 4}
-                    y2={lbl.y}
-                    stroke={lbl.color}
-                    strokeOpacity="0.75"
-                    strokeWidth="1.2"
-                    strokeLinecap="round"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="6"
+                    stroke={hatchStroke}
+                    strokeOpacity={hatchOpacity}
+                    strokeWidth="1.6"
                   />
-                )}
-                <g transform={`translate(${labelAnchorX}, ${lbl.y})`}>
+                </pattern>
+                <linearGradient id={`band-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="rgba(255,255,255,0.02)" />
+                  <stop offset="50%" stopColor="rgba(255,255,255,0.26)" />
+                  <stop offset="100%" stopColor="rgba(255,255,255,0.34)" />
+                </linearGradient>
+              </defs>
+
+              {/* '지금' 세로선 오른쪽(예측 영역) — NOx·SOx 예측값이 하나 이상 있을 때만 표시 */}
+              {hasForecast && (
+                <>
                   <rect
-                    x="-4"
-                    y={isMobile ? -10 : -9.5}
-                    width={endLabelPillW}
-                    height={isMobile ? 20 : 19}
+                    x={nowX}
+                    y={padT}
+                    width={forecastEndX - nowX}
+                    height={plotH}
                     rx="6"
-                    fill={isEmerald ? "rgba(10,12,14,0.8)" : "var(--panel-solid)"}
-                    stroke={lbl.color}
-                    strokeOpacity={isEmerald ? "0.48" : "0.55"}
+                    fill={isEmerald ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)"}
+                  />
+                  <line
+                    x1={nowX}
+                    y1={padT}
+                    x2={nowX}
+                    y2={padT + plotH}
+                    stroke={isEmerald ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.18)"}
+                    strokeDasharray="3 3"
                     strokeWidth="1"
                   />
-                  <text x={isMobile ? 2 : 3} y={isMobile ? 4.5 : 4} fill={lbl.color} className={styles.svgEndLabel}>
-                    {lbl.text}
+                  <text
+                    x={isMobile ? Math.min(W - 4, forecastEndX + 26) : (nowX + forecastEndX) / 2}
+                    y={isMobile ? padT - 9 : padT - 7}
+                    textAnchor={isMobile ? "end" : "middle"}
+                    className={isEmerald ? styles.svgLabelLight : styles.svgLabelMuted}
+                  >
+                    지금 → +1h
                   </text>
-                </g>
-              </g>
-            );
-          })}
-
-          {/* X축 시각 눈금 */}
-          {xTickIndices.map((idx) => {
-            const pt = points[idx];
-            if (!pt) return null;
-            return (
-              <text
-                key={idx}
-                x={xAt(idx)}
-                y={H - 6}
-                textAnchor="middle"
-                className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}
-              >
-                {tickText(pt)}
-              </text>
-            );
-          })}
-        </svg>
-
-        {/* 호버 시에만 표시되는 어두운 시점 상세 툴팁 */}
-        {isHovering && hoveredPoint && (hoverNox !== null || hoverSox !== null || (showNox && hoveredPoint.noxNote) || (showSox && hoveredPoint.soxNote)) && (
-          <motion.div
-            key={`${hoverIdx}-${mode}`}
-            className={styles.compareTooltip}
-            style={{ left: `${tooltipLeftPct.toFixed(1)}%` }}
-            initial={reduced ? false : { opacity: 0, scale: 0.94, y: 4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: reduced ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <div className={styles.tooltipRow}>
-              <span className={styles.tooltipTime}>{longPeriod ? `${hoveredPoint.date} ${hoveredPoint.label}` : hoveredPoint.label}</span>
-              {hoverDelta !== null && (
-                <span className={styles.tooltipDeltaChip} data-pos={hoverDelta >= 0 ? "true" : "false"}>
-                  {hoverDelta >= 0 ? "+" : ""}{hoverDelta.toFixed(1)}%p
-                </span>
+                </>
               )}
-            </div>
-            {showNox && (hoverNox !== null || hoveredPoint.noxNote) && (
-              <div className={styles.tooltipRow}>
-                <span className={styles.tooltipTime} style={{ color: NOX_COLOR }}>NOx</span>
-                {hoverNox !== null ? (
-                  <strong className={styles.tooltipVal}>{hoverNox.toFixed(1)}%</strong>
-                ) : (
-                  <span className={styles.tooltipMissing}>{hoveredPoint.noxNote}</span>
-                )}
-              </div>
+
+              {/* 초과 구간(100% 이상) 옅은 띠: 기준을 넘은 값이 눈에 띄게 */}
+              <rect
+                x={padL}
+                y={padT}
+                width={forecastEndX - padL}
+                height={Math.max(0, y100 - padT)}
+                fill={isEmerald ? "rgba(90,8,48,0.34)" : "rgba(225,29,116,0.08)"}
+              />
+
+              {/* 90% · 100% 기준선 (가로 점선) */}
+              <line
+                x1={padL}
+                y1={y100}
+                x2={forecastEndX}
+                y2={y100}
+                stroke={isEmerald ? "rgba(255,255,255,0.52)" : "rgba(225,29,116,0.55)"}
+                strokeDasharray="4 4"
+                strokeWidth="1.1"
+              />
+
+              <line
+                x1={padL}
+                y1={y90}
+                x2={forecastEndX}
+                y2={y90}
+                stroke={isEmerald ? "rgba(255,255,255,0.36)" : "rgba(224,75,53,0.5)"}
+                strokeDasharray="4 4"
+                strokeWidth="1"
+              />
+
+              {/* 세로축 눈금: 0·50·100·150%, 늘었으면 상한까지 */}
+              {chartYTicks(maxYVal).map((t) => (
+                <text key={t} x={padL - 5} y={yAt(t) + 3} textAnchor="end" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
+                  {t}%
+                </text>
+              ))}
+
+              {/* 바닥 축선 */}
+              <line
+                x1={padL}
+                y1={padT + plotH}
+                x2={forecastEndX}
+                y2={padT + plotH}
+                stroke={isEmerald ? "rgba(255,255,255,0.22)" : "var(--border-strong)"}
+                strokeWidth="1"
+              />
+
+              {/* 선 아래 사선 빗금 채우기 */}
+              {primaryGeom?.areaD && (
+                <path d={primaryGeom.areaD} fill={`url(#hatch-${uid})`} />
+              )}
+
+              {/* 빈 구간: 옅은 띠 + '미수신' + 앞뒤 값을 잇는 점선 */}
+              {gapRuns.map((g) => {
+                const x1 = Math.max(padL, xAt(g.from) - slotW / 2);
+                const x2 = Math.min(nowX, xAt(g.to) + slotW / 2);
+                const w = x2 - x1;
+                return (
+                  <g key={`gap-${g.from}`} aria-hidden="true">
+                    <rect x={x1} y={padT} width={w} height={plotH} fill={isEmerald ? "rgba(0,0,0,0.16)" : "rgba(127,127,127,0.08)"} />
+                    {w >= 44 && (
+                      <text x={x1 + w / 2} y={padT + plotH / 2} textAnchor="middle" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
+                        미수신
+                      </text>
+                    )}
+                    {g.closed &&
+                      activeSeries.map((s) => {
+                        const b = bridgeOf(s, g.from, g.to);
+                        return b ? (
+                          <line key={s.id} {...b} stroke={s.color} strokeOpacity="0.55" strokeWidth="1.6" strokeDasharray="3 5" />
+                        ) : null;
+                      })}
+                  </g>
+                );
+              })}
+
+              {/* 호버 시에만 표시되는 세로 강조 띠 */}
+              {isHovering && hoverX !== null && (
+                <rect x={hoverX - 5} y={padT + 6} width="10" height={plotH - 6} rx="4" fill={`url(#band-${uid})`} />
+              )}
+
+              {/* 실측 실선 (시리즈 목록 일반화 렌더링) */}
+              {seriesGeoms.map(({ series, geom }) =>
+                geom.lineD ? (
+                  <g key={`line-${series.id}`}>
+                    {isEmerald && (
+                      <path
+                        d={geom.lineD}
+                        fill="none"
+                        stroke="rgba(6,12,10,0.6)"
+                        strokeWidth="6.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                    <motion.path
+                      key={`${series.id}-${stackKey}-${period}`}
+                      d={geom.lineD}
+                      fill="none"
+                      stroke={series.color}
+                      strokeWidth={isEmerald ? 3.2 : 2.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      initial={reduced ? false : { pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: reduced ? 0 : 0.8, ease: [0.16, 1, 0.3, 1] }}
+                    />
+                  </g>
+                ) : null,
+              )}
+
+              {/* 앞뒤가 끊겨 혼자 있는 값은 점으로(선으로는 보이지 않는다) */}
+              {seriesGeoms.map(({ series, geom }) =>
+                geom.dots.map((d) => (
+                  <circle
+                    key={`dot-${series.id}-${d.i}`}
+                    cx={d.x}
+                    cy={d.y}
+                    r="3.4"
+                    fill={series.color}
+                    stroke={isEmerald ? "rgba(10,16,14,0.5)" : "none"}
+                    strokeWidth="1.2"
+                  />
+                )),
+              )}
+
+              {/* 1시간 예측 점선 + 옅은 띠 (NOx / SOx 전용) */}
+              {seriesGeoms.map(({ series, geom }) => {
+                if (!geom.last || series.forecastRatio === null) return null;
+                const fcVal = series.forecastRatio;
+                return (
+                  <g key={`fc-${series.id}`}>
+                    <polygon
+                      points={`${geom.last.x},${geom.last.y} ${forecastEndX},${Math.max(padT, yAt(fcVal) - 10)} ${forecastEndX},${Math.min(padT + plotH, yAt(fcVal) + 10)}`}
+                      fill={series.color}
+                      fillOpacity="0.16"
+                    />
+                    <line
+                      x1={geom.last.x}
+                      y1={geom.last.y}
+                      x2={forecastEndX}
+                      y2={yAt(fcVal)}
+                      stroke={series.color}
+                      strokeWidth="2.4"
+                      strokeDasharray="5 4"
+                    />
+                    <circle cx={forecastEndX} cy={yAt(fcVal)} r="4" fill={series.color} stroke="#ffffff" strokeWidth="1.6" />
+                  </g>
+                );
+              })}
+
+              {/* 호버 시에만 표시되는 시점 강조 점 */}
+              {isHovering &&
+                hoverX !== null &&
+                activeSeries.map((s) => {
+                  const v = s.values[hoverIdx];
+                  if (v === null || v === undefined) return null;
+                  return (
+                    <circle
+                      key={`hover-${s.id}`}
+                      cx={hoverX}
+                      cy={yAt(v)}
+                      r="4.8"
+                      fill="#ffffff"
+                      stroke={s.color}
+                      strokeWidth="2.4"
+                    />
+                  );
+                })}
+
+              {/* 90% · 100% 기준선 라벨 (곡선 위에 배경 캡슐과 함께 올려 글자 침범 방지) */}
+              <g aria-hidden="true">
+                <rect
+                  x={padL + 4}
+                  y={isMobile ? y100 - 18 : y100 - 15}
+                  width={isMobile ? 54 : 48}
+                  height={isMobile ? 16 : 13}
+                  rx="4"
+                  fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
+                  fillOpacity={isEmerald ? "0.78" : "0.88"}
+                />
+                <text
+                  x={padL + 8}
+                  y={isMobile ? y100 - 6 : y100 - 5}
+                  textAnchor="start"
+                  className={isEmerald ? styles.svgRefLight : styles.svgRefExceed}
+                >
+                  초과 100
+                </text>
+                <rect
+                  x={padL + 4}
+                  y={y90 + 2}
+                  width={isMobile ? 50 : 44}
+                  height={isMobile ? 16 : 13}
+                  rx="4"
+                  fill={isEmerald ? "rgba(10,16,14,0.56)" : "var(--panel-solid)"}
+                  fillOpacity={isEmerald ? "0.78" : "0.88"}
+                />
+                <text
+                  x={padL + 8}
+                  y={isMobile ? y90 + 14 : y90 + 12}
+                  textAnchor="start"
+                  className={isEmerald ? styles.svgRefLight : styles.svgRefRisk}
+                >
+                  위험 90
+                </text>
+              </g>
+
+              {/* 선 끝 직접 라벨 (간격 확보 · 예측 끝점에만 짧은 연결선 표시) */}
+              {endLabels.map((lbl) => {
+                const hasForecastEnd = hasForecast && lbl.dotX >= forecastEndX - 2;
+                return (
+                  <g key={lbl.id}>
+                    {hasForecastEnd && (
+                      <line
+                        x1={lbl.dotX + 5}
+                        y1={lbl.rawY}
+                        x2={labelAnchorX - 4}
+                        y2={lbl.y}
+                        stroke={lbl.color}
+                        strokeOpacity="0.75"
+                        strokeWidth="1.2"
+                        strokeLinecap="round"
+                      />
+                    )}
+                    <g transform={`translate(${labelAnchorX}, ${lbl.y})`}>
+                      <rect
+                        x="-4"
+                        y={isMobile ? -10 : -9.5}
+                        width={endLabelPillW}
+                        height={isMobile ? 20 : 19}
+                        rx="6"
+                        fill={isEmerald ? "rgba(10,12,14,0.8)" : "var(--panel-solid)"}
+                        stroke={lbl.color}
+                        strokeOpacity={isEmerald ? "0.48" : "0.55"}
+                        strokeWidth="1"
+                      />
+                      <text x={isMobile ? 2 : 3} y={isMobile ? 4.5 : 4} fill={lbl.color} className={styles.svgEndLabel}>
+                        {lbl.text}
+                      </text>
+                    </g>
+                  </g>
+                );
+              })}
+
+              {/* X축 시각 눈금 */}
+              {xTickIndices.map((idx) => {
+                const pt = slotMetas[idx];
+                if (!pt) return null;
+                return (
+                  <text
+                    key={idx}
+                    x={xAt(idx)}
+                    y={H - 6}
+                    textAnchor="middle"
+                    className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}
+                  >
+                    {tickText(pt)}
+                  </text>
+                );
+              })}
+            </svg>
+
+            {/* 호버 시에만 표시되는 어두운 시점 상세 툴팁 */}
+            {isHovering && hoveredMeta && hoverHasContent && (
+              <motion.div
+                key={`${hoverIdx}-${isViewingExtra ? activeExtra : mode}`}
+                className={styles.compareTooltip}
+                style={{ left: `${tooltipLeftPct.toFixed(1)}%` }}
+                initial={reduced ? false : { opacity: 0, scale: 0.94, y: 4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: reduced ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <div className={styles.tooltipRow}>
+                  <span className={styles.tooltipTime}>
+                    {longPeriod ? `${hoveredMeta.date} ${hoveredMeta.label}` : hoveredMeta.label}
+                  </span>
+                  {hoverDelta !== null && (
+                    <span className={styles.tooltipDeltaChip} data-pos={hoverDelta >= 0 ? "true" : "false"}>
+                      {hoverDelta >= 0 ? "+" : ""}{hoverDelta.toFixed(1)}%p
+                    </span>
+                  )}
+                </div>
+                {activeSeries.map((s) => {
+                  const val = s.values[hoverIdx] ?? null;
+                  const note = s.notes[hoverIdx] ?? null;
+                  if (val === null && !note) return null;
+                  const rawPair =
+                    isViewingExtra && s.raws
+                      ? formatExtraRawPair(s.raws[hoverIdx] ?? null, s.limit ?? null)
+                      : null;
+                  return (
+                    <div key={s.id} className={styles.tooltipSeriesBlock}>
+                      <div className={styles.tooltipRow}>
+                        <span className={styles.tooltipTime} style={{ color: s.color }}>{s.label}</span>
+                        {val !== null ? (
+                          <strong className={styles.tooltipVal}>{val.toFixed(1)}%</strong>
+                        ) : (
+                          <span className={styles.tooltipMissing}>{note}</span>
+                        )}
+                      </div>
+                      {rawPair && (
+                        <div className={styles.tooltipRawMeta}>{rawPair}</div>
+                      )}
+                    </div>
+                  );
+                })}
+              </motion.div>
             )}
-            {showSox && (hoverSox !== null || hoveredPoint.soxNote) && (
-              <div className={styles.tooltipRow}>
-                <span className={styles.tooltipTime} style={{ color: SOX_COLOR }}>SOx</span>
-                {hoverSox !== null ? (
-                  <strong className={styles.tooltipVal}>{hoverSox.toFixed(1)}%</strong>
-                ) : (
-                  <span className={styles.tooltipMissing}>{hoveredPoint.soxNote}</span>
-                )}
-              </div>
-            )}
-          </motion.div>
+          </>
         )}
       </div>
     </div>

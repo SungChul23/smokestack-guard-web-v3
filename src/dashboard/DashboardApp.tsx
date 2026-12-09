@@ -1,19 +1,30 @@
 // 관제 화면 진입점. 기존 데이터 계층(useDashboardData·useFavoritesSync·useSelection·fetchStackForecasts)과
 // v2 에이전트 연동(setAgentToken·useScene·useStackHistory·withHistory)을 연결해 옵시디언 벤토 UI에 공급한다.
 import { effectiveLatestSlot } from "./latestSlot";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentSiteContext } from "../agent/AgentWindow";
 import { setAgentToken } from "../agent/chatStore";
 import { countNow, stackStateOf, useScene } from "../agent/starters";
 import { apiGet } from "../api";
-import { allSiteStates, countByLevel, type DayData } from "../data/model";
+import {
+  extraItemsOf,
+  parseExtraSeriesResponse,
+  type ExtraItem,
+} from "../data/items";
+import { allSiteStates, countByLevel } from "../data/model";
 import { makeLoader, useDashboardData, usesApi, type DashboardData } from "../data/useDay";
+import { useExtraItemSeries, type ExtraSeriesFetcher } from "../data/useExtraItemSeries";
 import { useFavoritesSync } from "../data/useFavorites";
-import { useStackHistory, withHistory, type SeriesFetcher } from "../data/useStackHistory";
+import {
+  useStackHistory,
+  withHistory,
+  type SeriesDayData,
+} from "../data/useStackHistory";
 import { fetchStackForecasts } from "../forecast/api";
 import { primaryForecastForSite, summarizeForecasts } from "../forecast/forecastLogic";
 import { fillHistory } from "../forecast/history";
 import type { ForecastStatus, StackForecast } from "../forecast/types";
+import { getPreviewExtraSeries, previewMeasuredItems } from "../preview/fakeData"; // PREVIEW-ONLY
 import { isPreviewMode, PREVIEW_FRESHNESS_OFFSET_MS } from "../preview/mode"; // PREVIEW-ONLY
 import { setSmokeLiveToken } from "../smokeLive/api";
 import { useSelection } from "../state/selection";
@@ -180,14 +191,15 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   }, [ready, selected, agentContextNow?.stackCode, nowCounts, favorites]);
 
   // 굴뚝을 누르면 그 굴뚝의 쌓인 전체 시계열을 받아 추세 그래프 기간을 넓힌다(운영만). 미리보기·받기 전에는 하루치로 그린다.
-  const fetchSeries = useMemo<SeriesFetcher | null>(
+  const fetchSeries = useMemo(
     () =>
       live
-        ? (key) => {
+        ? (key: string, items?: ExtraItem) => {
             const token = tokenRef.current;
-            return token
-              ? apiGet<DayData>(token, `/api/series?stack=${encodeURIComponent(key)}`)
-              : Promise.reject(new Error("로그인 정보가 없다"));
+            if (!token) return Promise.reject(new Error("로그인 정보가 없다"));
+            const base = `/api/series?stack=${encodeURIComponent(key)}`;
+            const path = items ? `${base}&items=${encodeURIComponent(items)}` : base;
+            return apiGet<SeriesDayData>(token, path);
           }
         : null,
     [live],
@@ -196,8 +208,44 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
     ? (selected.stacks.find((s) => s.code === (selectedStackCode ?? agentContextNow?.stackCode)) ?? selected.stacks[0])?.key ?? null
     : null;
   const chartStackKey = detailStackKey ?? trendStackKey;
-  const history = useStackHistory(fetchSeries, chartStackKey, ready?.day.times[ready.day.times.length - 1]);
+  const latestDayTime = ready?.day.times[ready.day.times.length - 1];
+  const history = useStackHistory(fetchSeries, chartStackKey, latestDayTime);
   const chartDay = useMemo(() => (ready ? withHistory(ready.day, chartStackKey, history) : null), [ready, chartStackKey, history]);
+
+  // 추가 물질 5종(보기 전용): measured_items에서 칩 목록을 읽고, 칩을 누른 물질만 지연 요청한다.
+  const measuredItems = live ? history?.measured_items : previewMode ? previewMeasuredItems(chartStackKey) : undefined;
+  const extraItems = useMemo(() => extraItemsOf(measuredItems), [measuredItems]);
+  const [extraPick, setExtraPick] = useState<{ stackKey: string; item: ExtraItem } | null>(null);
+  const activeExtra: ExtraItem | null =
+    extraPick && extraPick.stackKey === chartStackKey && extraItems.includes(extraPick.item)
+      ? extraPick.item
+      : null;
+  const handleSelectExtra = useCallback(
+    (item: ExtraItem | null) => {
+      if (!item || !chartStackKey) {
+        setExtraPick(null);
+        return;
+      }
+      setExtraPick({ stackKey: chartStackKey, item });
+    },
+    [chartStackKey],
+  );
+
+  const previewTimesRef = useRef<readonly number[]>([]);
+  previewTimesRef.current = ready?.day.times ?? [];
+  const fetchExtraSeries = useMemo<ExtraSeriesFetcher | null>(() => {
+    if (fetchSeries) {
+      return async (key, item) => {
+        const raw = await fetchSeries(key, item);
+        return parseExtraSeriesResponse(raw, key, item);
+      };
+    }
+    if (previewMode) {
+      return async (key, item) => getPreviewExtraSeries(key, item, previewTimesRef.current);
+    }
+    return null;
+  }, [fetchSeries, previewMode]);
+  const extraState = useExtraItemSeries(fetchExtraSeries, chartStackKey, activeExtra, latestDayTime);
 
   const latestStates = useMemo(
     () => (ready && latestInfo && ready.day.times.length > 0 ? allSiteStates(ready.sites, ready.day, latestInfo.slot) : []),
@@ -267,6 +315,11 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
         chartDay={chartDay}
         statusNote={statusNote}
         loading={state.status === "loading"}
+        autoRefresh={live}
+        refreshing={state.refreshing}
+        nextRefreshAt={state.nextRefreshAt}
+        lastChangedAt={state.lastChangedAt}
+        onRefreshNow={state.refreshNow}
         slot={slot}
         onSlot={setSlotPick}
         states={states}
@@ -294,6 +347,12 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
           setAgentOpen(true);
         }}
         onTrendStackKeyChange={setTrendStackKey}
+        extraItems={extraItems}
+        activeExtra={activeExtra}
+        onSelectExtra={handleSelectExtra}
+        extraSeries={extraState.data}
+        extraStatus={extraState.status}
+        onRetryExtra={extraState.retry}
       />
     </>
   );

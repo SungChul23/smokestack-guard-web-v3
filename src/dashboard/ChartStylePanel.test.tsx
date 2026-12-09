@@ -203,11 +203,24 @@ describe("색 바꾸기", () => {
   const draw = () => render(<TrendChart site={site} day={day} />).container;
   const set = (patch: Parameters<ReturnType<typeof useChartStyle.getState>["set"]>[0]) => act(() => useChartStyle.getState().set(patch));
 
-  it("패널에는 영역·공백·눈금·기준선 4개·초과 영역·바탕·글자·세로선·점 테두리 색 줄이 있다", () => {
+  it("패널에는 NOx·SOx·추가 물질과 영역·공백·눈금·기준선 4개·초과 영역·바탕·글자·세로선·점 테두리 색 줄이 있다", () => {
     render(<ChartStylePanel open onClose={() => {}} />);
-    for (const name of ["NOx", "SOx", "영역 색", "점선·칠 색", "눈금선 색", "초과 영역 색", "주의 기준선 색", "경고 기준선 색", "위험 기준선 색", "초과 기준선 색", "바탕 색", "축 글자 색", "세로선 색", "점 테두리 색"]) {
+    for (const name of ["NOx", "SOx", "추가 물질", "영역 색", "점선·칠 색", "눈금선 색", "초과 영역 색", "주의 기준선 색", "경고 기준선 색", "위험 기준선 색", "초과 기준선 색", "바탕 색", "축 글자 색", "세로선 색", "점 테두리 색"]) {
       expect(screen.getByLabelText(name), name).toHaveAttribute("type", "color");
     }
+  });
+
+  it("추가 물질 색을 바꾸면 실시간 미리보기 선 색이 바로 바뀌고 기본색 버튼으로 되돌린다", async () => {
+    const { container } = render(<ChartStylePanel open onClose={() => {}} />);
+    const extraInput = screen.getByLabelText("추가 물질");
+    fireEvent.change(extraInput, { target: { value: "#14b8a6" } });
+    expect(style().extraColor).toBe("#14b8a6");
+    const extraPath = container.querySelector("path[data-line-extra]");
+    expect(extraPath).not.toBeNull();
+    expect(extraPath?.getAttribute("stroke")).toBe("#14b8a6");
+    await userEvent.click(within(extraInput.closest("div")!).getByRole("button", { name: "기본색" }));
+    expect(style().extraColor).toBeNull();
+    expect(container.querySelector("path[data-line-extra]")?.getAttribute("stroke")).toBe("var(--extra-item)");
   });
 
   it("색을 고르면 설정에 들어가고 '기본색' 버튼은 그 줄만 되돌린다", async () => {

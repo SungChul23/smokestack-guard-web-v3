@@ -79,13 +79,21 @@ describe("그래프 스타일 저장", () => {
 });
 
 describe("그래프 색 항목", () => {
-  it("물질 색(NOx·SOx)과 영역·눈금·안쪽 판·기준선 색은 기본이 null(테마 기본색)이다", () => {
-    for (const k of ["noxColor", "soxColor", "areaColor", "gridColor", "innerColor", "levelCautionColor", "levelWarnColor", "levelRiskColor", "levelExceedColor"] as const) {
+  it("물질 색(NOx·SOx·추가 물질)과 영역·눈금·안쪽 판·기준선 색은 기본이 null(테마 기본색)이다", () => {
+    for (const k of ["noxColor", "soxColor", "extraColor", "areaColor", "gridColor", "innerColor", "levelCautionColor", "levelWarnColor", "levelRiskColor", "levelExceedColor"] as const) {
       expect(DEFAULT_CHART_STYLE[k], k).toBeNull();
       expect(DEFAULT_CHART_STYLE_DARK[k], k).toBeNull();
     }
+    expect(COLOR_KEYS).toContain("extraColor");
     expect(COLOR_KEYS).toContain("levelExceedColor");
-    expect(COLOR_KEYS.length).toBe(15);
+    expect(COLOR_KEYS.length).toBe(16);
+  });
+  it("추가 물질 색(extraColor)을 바꾸면 저장되고 기본값 되돌리기로 초기화된다", () => {
+    useChartStyle.getState().set({ extraColor: "#12A4B5" });
+    expect(getStyle().extraColor).toBe("#12a4b5");
+    expect(JSON.parse(window.localStorage.getItem(CHART_STYLE_KEY)!).dark.extraColor).toBe("#12a4b5");
+    useChartStyle.getState().reset();
+    expect(getStyle().extraColor).toBeNull();
   });
   it("모든 색 항목이 #rrggbb(대소문자 무관)만 받고 나머지는 기본(null)으로 둔다", () => {
     const patch: Record<string, string> = {};

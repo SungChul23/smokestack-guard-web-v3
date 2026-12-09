@@ -122,6 +122,7 @@ export default function TrendChart({
   animateKey,
   preview = false,
   previewPollutants,
+  previewExtraValues,
   initialPicked = null,
   forecastPoints,
 }: {
@@ -132,6 +133,8 @@ export default function TrendChart({
   animateKey?: string;
   preview?: boolean;
   previewPollutants?: Pollutant[];
+  /** 설정 창 미리보기 전용: 추가 물질 선 색(extraColor)을 바로 확인할 때만 넘긴다 */
+  previewExtraValues?: ReadonlyArray<number | null>;
   initialPicked?: number | null;
   /** 최신 시점 뒤에 점선으로 덧그릴 1시간 뒤 회귀 예상점 (값이 null이면 생략) */
   forecastPoints?: Partial<Record<Pollutant, TrendForecastPoint | null>>;
@@ -807,6 +810,46 @@ export default function TrendChart({
                 <rect key={s.p} data-dot={s.p} data-marker="square" x={x(shown) - cs.dotR + 0.5} y={cy - cs.dotR + 0.5} width={2 * cs.dotR - 1} height={2 * cs.dotR - 1} rx="1.5" fill={colorOf(s.p)} stroke={cs.dotStrokeColor ?? "var(--bg)"} strokeWidth="2" style={glowOf(cs.dotGlow, colorOf(s.p))} />
               );
             })}
+
+            {/* 설정 창 미리보기 전용: 추가 물질 색(extraColor) 실시간 확인선 */}
+            {preview && previewExtraValues && previewExtraValues.length > 0 && (() => {
+              const extraColor = cs.extraColor ?? "var(--extra-item)";
+              const extraPts: Point[] = previewExtraValues.slice(i0, i1 + 1).map((v, k) => ({
+                slot: i0 + k,
+                value: v,
+                raw: v !== null ? String(v) : null,
+              }));
+              const shownExtra = extraPts[shown]?.value ?? null;
+              return (
+                <g data-series="extra">
+                  {runsOf(extraPts).map((run, k) => (
+                    <path
+                      key={`extra-run-${k}`}
+                      data-line-extra
+                      d={linePath(run.map((p) => [x(p.slot - i0), yFrac(scale.toFraction(p.value!))] as const), cs.smooth)}
+                      fill="none"
+                      stroke={extraColor}
+                      strokeWidth={cs.lineWidth}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      style={glowOf(cs.lineGlow, extraColor)}
+                    />
+                  ))}
+                  {shownExtra !== null && (
+                    <circle
+                      data-dot="extra"
+                      cx={x(shown)}
+                      cy={yFrac(scale.toFraction(shownExtra))}
+                      r={cs.dotR}
+                      fill={extraColor}
+                      stroke={cs.dotStrokeColor ?? "var(--bg)"}
+                      strokeWidth="2"
+                      style={glowOf(cs.dotGlow, extraColor)}
+                    />
+                  )}
+                </g>
+              );
+            })()}
 
             {/* 1시간 뒤 회귀 예상점 (점선 연결, 값이 있을 때만 표시) */}
             {hasForecastOverlay && (

@@ -1,23 +1,43 @@
-// 메인페이지 "지금 위험·초과 사업장" 옆 측정 기준 시각 칩 + 도움말 팝오버
+// 메인페이지 "지금 위험·초과 사업장" 옆 측정 기준 시각 칩 + 자동 갱신 링 + 수동 새로고침 + 도움말 팝오버
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "framer-motion";
 import { formatSlot } from "../../data/model";
+import { useOptionalTheme } from "../../theme/theme";
 import styles from "./BentoDashboard.module.css";
 
 export interface DataBasisTimestampProps {
   /** 마지막으로 반영된 측정 시각 (UTC epoch ms) */
   measuredMs: number | null;
-  /** 테스트·외부 동기화용 현재 시각 오버라이드 (생략 시 클라이언트 시각을 1분마다 갱신) */
+  /** 테스트·외부 동기화용 현재 시각 오버라이드 (생략 시 클라이언트 시각을 주기 갱신) */
   nowMs?: number;
   /** 히어로 제목줄에 단독 칩으로 배치할 때 앞의 '지금 위험·초과 사업장' 문구를 생략 */
   hideHeading?: boolean;
   /** 히어로 상단 강조 크기(데스크톱 16px, 모바일 전체 폭 17px) */
   prominent?: boolean;
+  /** 다음 자동 갱신 예정 시각(epoch ms). 미리보기 등 자동 갱신이 없으면 null/undefined */
+  nextRefreshAt?: number | null;
+  /** 지금 새로고침·자동 갱신 진행 중인지 */
+  refreshing?: boolean;
+  /** 갱신으로 측정 시각이 실제로 바뀐 시각(epoch ms) — 바뀔 때 칩을 한 번 반짝임 */
+  lastChangedAt?: number | null;
+  /** 수동 새로고침 콜백 */
+  onRefreshNow?: () => void;
 }
 
 const MINUTE_MS = 60_000;
+const RING_TICK_MS = 15_000;
+const REFRESH_CYCLE_MS = 30 * MINUTE_MS;
 const STALE_THRESHOLD_MS = 90 * MINUTE_MS;
+const RING_RADIUS = 9;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+/** 다음 자동 갱신(:17·:47)까지 30분 주기 기준 진행률(0~1)을 계산한다 */
+export function computeRefreshRingProgress(nextRefreshAt: number, nowMs: number): number {
+  const remaining = Math.max(0, nextRefreshAt - nowMs);
+  const ratio = 1 - remaining / REFRESH_CYCLE_MS;
+  return Math.max(0.04, Math.min(1, ratio));
+}
 
 /** 기준 시각과 현재 시각의 차이를 쉬운 상대 시간 문구로 변환한다 (예: "1시간 54분 전") */
 export function formatRelativeElapsed(measuredMs: number | null, nowMs: number): string | null {
@@ -77,31 +97,50 @@ export default function DataBasisTimestamp({
   nowMs,
   hideHeading = false,
   prominent = false,
+  nextRefreshAt = null,
+  refreshing = false,
+  lastChangedAt = null,
+  onRefreshNow,
 }: DataBasisTimestampProps) {
   const reduced = useReducedMotion();
+  const theme = useOptionalTheme();
+  const skipMotion = Boolean(reduced) || (theme ? !theme.effectsEnabled : false);
   const popoverId = useId();
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const prevChangedRef = useRef<number | null>(lastChangedAt);
 
   const [clientNowMs, setClientNowMs] = useState<number>(() => Date.now());
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [flashing, setFlashing] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; place: "bottom" | "top" }>({
     top: 0,
     left: 0,
     place: "bottom",
   });
 
-  // 상대 시간을 1분마다 자동 갱신
+  // 상대 시간 및 다음 갱신 링 진행률 주기 갱신
   useEffect(() => {
     if (nowMs !== undefined) return;
     setClientNowMs(Date.now());
+    const interval = nextRefreshAt !== null ? RING_TICK_MS : MINUTE_MS;
     const id = window.setInterval(() => {
       setClientNowMs(Date.now());
-    }, MINUTE_MS);
+    }, interval);
     return () => window.clearInterval(id);
-  }, [nowMs]);
+  }, [nowMs, nextRefreshAt]);
+
+  // 측정 시각이 실제로 바뀌었을 때만 칩을 1초간 한 번 반짝임(애니메이션 줄이기면 생략)
+  useEffect(() => {
+    if (lastChangedAt === null || lastChangedAt === prevChangedRef.current) return;
+    prevChangedRef.current = lastChangedAt;
+    if (skipMotion) return;
+    setFlashing(true);
+    const id = window.setTimeout(() => setFlashing(false), 1050);
+    return () => window.clearTimeout(id);
+  }, [lastChangedAt, skipMotion]);
 
   const effectiveNowMs = nowMs ?? clientNowMs;
   const slotText = measuredMs !== null ? formatSlot(measuredMs) : "—";
@@ -112,6 +151,15 @@ export default function DataBasisTimestamp({
     Number.isFinite(effectiveNowMs) &&
     effectiveNowMs - measuredMs > STALE_THRESHOLD_MS;
   const open = pinned || hovered;
+
+  const nextRefreshClock =
+    nextRefreshAt !== null && Number.isFinite(nextRefreshAt)
+      ? formatSlot(nextRefreshAt).slice(-5)
+      : null;
+  const ringProgress =
+    nextRefreshAt !== null && Number.isFinite(nextRefreshAt)
+      ? computeRefreshRingProgress(nextRefreshAt, effectiveNowMs)
+      : null;
 
   const updatePosition = useCallback(() => {
     const btn = btnRef.current;
@@ -194,6 +242,7 @@ export default function DataBasisTimestamp({
         data-testid="data-basis-chip"
         data-prominent={prominent ? "true" : undefined}
         data-stale={isStale ? "true" : undefined}
+        data-flash={flashing ? "true" : undefined}
       >
         <svg
           width="15"
@@ -227,32 +276,99 @@ export default function DataBasisTimestamp({
         )}
       </span>
 
-      <button
-        ref={btnRef}
-        type="button"
-        className={styles.basisHelpBtn}
-        aria-label="데이터 기준 시각 설명"
-        aria-expanded={open}
-        aria-controls={open ? popoverId : undefined}
-        aria-haspopup="dialog"
-        onClick={(e) => {
-          e.stopPropagation();
-          cancelHoverClose();
-          setPinned((prev) => {
-            const next = !prev;
-            if (!next) setHovered(false);
-            return next;
-          });
-        }}
-        onMouseEnter={() => {
-          if (!supportsFineHover()) return;
-          cancelHoverClose();
-          setHovered(true);
-        }}
-        onMouseLeave={scheduleHoverClose}
-      >
-        ?
-      </button>
+      <div className={styles.basisActions}>
+        {nextRefreshClock && ringProgress !== null && (
+          <span
+            className={styles.refreshRingWrap}
+            role="img"
+            aria-label={`다음 갱신 ${nextRefreshClock}`}
+            title={`다음 갱신 ${nextRefreshClock}`}
+            data-testid="next-refresh-ring"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" className={styles.refreshRingSvg} aria-hidden="true">
+              <circle
+                cx="12"
+                cy="12"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="var(--border-strong)"
+                strokeWidth="2.4"
+              />
+              <circle
+                cx="12"
+                cy="12"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={RING_CIRCUMFERENCE * (1 - ringProgress)}
+                transform="rotate(-90 12 12)"
+                className={styles.refreshRingProgress}
+              />
+            </svg>
+          </span>
+        )}
+
+        {onRefreshNow && (
+          <button
+            type="button"
+            className={styles.basisRefreshBtn}
+            disabled={refreshing}
+            aria-label={refreshing ? "새로고침 중" : "지금 새로고침"}
+            title={refreshing ? "새로고침 중" : "지금 새로고침"}
+            data-spinning={refreshing && !skipMotion ? "true" : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRefreshNow();
+            }}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={styles.basisRefreshIcon}
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+          </button>
+        )}
+
+        <button
+          ref={btnRef}
+          type="button"
+          className={styles.basisHelpBtn}
+          aria-label="데이터 기준 시각 설명"
+          aria-expanded={open}
+          aria-controls={open ? popoverId : undefined}
+          aria-haspopup="dialog"
+          onClick={(e) => {
+            e.stopPropagation();
+            cancelHoverClose();
+            setPinned((prev) => {
+              const next = !prev;
+              if (!next) setHovered(false);
+              return next;
+            });
+          }}
+          onMouseEnter={() => {
+            if (!supportsFineHover()) return;
+            cancelHoverClose();
+            setHovered(true);
+          }}
+          onMouseLeave={scheduleHoverClose}
+        >
+          ?
+        </button>
+      </div>
     </div>
   );
 

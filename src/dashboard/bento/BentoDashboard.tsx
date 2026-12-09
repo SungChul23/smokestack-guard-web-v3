@@ -7,6 +7,13 @@ import { planFromPreset } from "../../agent/cards/plan";
 import { postPlan } from "../../agent/chatStore";
 import { drawerCardFor } from "../../agent/starters";
 import {
+  extraRatioOf,
+  formatExtraRawPair,
+  ITEM_META,
+  type ExtraItem,
+  type ExtraItemSeries,
+} from "../../data/items";
+import {
   formatSlot,
   ratioOf,
   stackRatioAt,
@@ -15,6 +22,7 @@ import {
   type Site,
   type SiteState,
 } from "../../data/model";
+import type { ExtraSeriesStatus } from "../../data/useExtraItemSeries";
 import {
   aiWarningDescription,
   findStackForecastPair,
@@ -30,6 +38,7 @@ import { ALERT_LEVELS, labelOf, type LevelKey } from "../../logic/status";
 import MapPanel from "../../map/MapPanel";
 import { MAP_MODES, readMapMode, writeMapMode, type MapMode } from "../../map/naver/mode";
 import LiveMonitor from "../../smokeLive/LiveMonitor";
+import { useActiveStyle } from "../../state/chartStyle";
 import { useSelection } from "../../state/selection";
 import { useTheme } from "../../theme/theme";
 import CoachTour from "../../tour/CoachTour";
@@ -59,6 +68,7 @@ import {
   buildTrendSiteList,
   buildFavoriteStackEntries,
   computeRiskExceedDelta,
+  missingReason,
   nextCarouselIndex,
   paginateItems,
   pickRandomBriefingCitations,
@@ -224,6 +234,16 @@ export interface BentoDashboardProps {
   statusNote?: string;
   /** 처음 데이터를 받는 중(스켈레톤). 연결 실패는 false라 안내 문구를 보인다 */
   loading?: boolean;
+  /** 운영 자동 갱신 활성 여부(미리보기·개발은 false) */
+  autoRefresh?: boolean;
+  /** 첫 로딩 말고 자동 갱신·재시도·수동 새로고침 중인지 */
+  refreshing?: boolean;
+  /** 다음 자동 갱신 예정 시각(epoch ms) */
+  nextRefreshAt?: number | null;
+  /** 갱신 중 측정 시각이 실제로 바뀐 시각(epoch ms) */
+  lastChangedAt?: number | null;
+  /** 지금 한 번 즉시 새로고침 */
+  onRefreshNow?: () => void;
   slot: number;
   onSlot: (next: number | null) => void;
   states: SiteState[];
@@ -251,6 +271,13 @@ export interface BentoDashboardProps {
   agentContext?: AgentSiteContext | null;
   onAskAi?: (ctx: AgentSiteContext) => void;
   onTrendStackKeyChange?: (key: string | null) => void;
+  /** 상세 팝업·추세 분석용 추가 물질 목록(비어 있으면 칩 줄을 그리지 않는다) */
+  extraItems?: readonly ExtraItem[];
+  activeExtra?: ExtraItem | null;
+  onSelectExtra?: (item: ExtraItem | null) => void;
+  extraSeries?: ExtraItemSeries | null;
+  extraStatus?: ExtraSeriesStatus;
+  onRetryExtra?: () => void;
 }
 
 /** AI 사전 예측 표시 색(12-08: 경고 주황과 헷갈리지 않게 파랑, 경고 목록 탭 점과 같은 색) */
@@ -266,6 +293,11 @@ export default function BentoDashboard({
   chartDay,
   statusNote,
   loading = false,
+  autoRefresh = false,
+  refreshing = false,
+  nextRefreshAt = null,
+  lastChangedAt = null,
+  onRefreshNow,
   slot,
   onSlot,
   states,
@@ -290,9 +322,34 @@ export default function BentoDashboard({
   agentContext = null,
   onAskAi,
   onTrendStackKeyChange,
+  extraItems,
+  activeExtra = null,
+  onSelectExtra,
+  extraSeries = null,
+  extraStatus = "idle",
+  onRetryExtra,
 }: BentoDashboardProps) {
   const reduced = useReducedMotion();
   const { preference, setPreference, effectsEnabled, setEffectsEnabled } = useTheme();
+  const { style: chartStyle } = useActiveStyle();
+  const resolvedExtraColor = chartStyle.extraColor ?? "var(--extra-item)";
+  const skipMotion = Boolean(reduced) || !effectsEnabled;
+
+  // 새 측정분이 실제로 도착했을 때만 3초간 우하단 토스트 표시(애니메이션 줄이기에서도 토스트는 유지)
+  const [refreshToast, setRefreshToast] = useState<string | null>(null);
+  const prevChangedAtRef = useRef<number | null>(lastChangedAt);
+  const latestMsRef = useRef<number | null>(latestMs);
+  latestMsRef.current = latestMs;
+
+  useEffect(() => {
+    if (lastChangedAt === null || lastChangedAt === prevChangedAtRef.current) return;
+    prevChangedAtRef.current = lastChangedAt;
+    const ms = latestMsRef.current;
+    const clock = ms !== null ? formatSlot(ms).slice(-5) : null;
+    setRefreshToast(clock ? `${clock} 측정분으로 갱신됨` : "새 측정분으로 갱신됨");
+    const id = window.setTimeout(() => setRefreshToast(null), 3000);
+    return () => window.clearTimeout(id);
+  }, [lastChangedAt]);
 
   const [nav, setNav] = useState<BentoNavKey>("overview");
   const [forecastNowMs, setForecastNowMs] = useState<number>(() => Date.now());
@@ -1087,6 +1144,16 @@ export default function BentoDashboard({
               </AnimatePresence>
             </div>
           </div>
+
+          {autoRefresh && refreshing && !skipMotion && (
+            <div
+              className={styles.refreshBarTrack}
+              aria-hidden="true"
+              data-testid="refresh-progress-bar"
+            >
+              <div className={styles.refreshBarRunner} />
+            </div>
+          )}
         </header>
 
         {/* ── 메인 페이지 영역 ── */}
@@ -1122,6 +1189,10 @@ export default function BentoDashboard({
                             nowMs={freshnessNowMs}
                             hideHeading
                             prominent
+                            nextRefreshAt={autoRefresh ? nextRefreshAt : null}
+                            refreshing={refreshing}
+                            lastChangedAt={lastChangedAt}
+                            onRefreshNow={onRefreshNow}
                           />
                           {partialLatest && (
                             <span
@@ -2163,6 +2234,13 @@ export default function BentoDashboard({
                         defaultPeriod="12h"
                         defaultPollutant="both"
                         height={240}
+                        extraItems={extraItems}
+                        activeExtra={activeExtra}
+                        onSelectExtra={onSelectExtra}
+                        extraSeries={extraSeries}
+                        extraStatus={extraStatus}
+                        onRetryExtra={onRetryExtra}
+                        extraColor={resolvedExtraColor}
                       />
 
                       {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 근거 카드 */}
@@ -2177,35 +2255,96 @@ export default function BentoDashboard({
 
                       {/* 시각별 측정값: 안쪽 스크롤 없이 오늘 전체를 최신부터(12-08, 3칸만 보이던 것) */}
                       <div className={styles.trendTableWrap}>
-                        <table className={styles.alertTable}>
-                          <thead>
-                            <tr>
-                              <th>시각</th>
-                              <th style={{ color: "var(--nox)" }}>NOx 비율</th>
-                              <th style={{ color: "var(--sox)" }}>SOx 비율</th>
-                              <th>최대 비율</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {Array.from({ length: slot + 1 }, (_, idx) => slot - idx)
-                              .filter((i) => i >= 0)
-                              .map((i) => {
-                                const code = trendStackEff;
-                                const s = ready.day.stacks[`${trendState.site.id}:${code}`];
-                                const n = s ? ratioOf(s.nox[i] ?? null, s.noxLimit) : null;
-                                const x = s ? ratioOf(s.sox[i] ?? null, s.soxLimit) : null;
-                                const mx = stackRatioAt(s, i);
-                                return (
-                                  <tr key={i}>
-                                    <td>{formatSlot(ready.day.times[i])}</td>
-                                    <td style={{ color: "var(--nox)", fontWeight: 600 }}>{n !== null ? `${n.toFixed(1)}%` : "—"}</td>
-                                    <td style={{ color: "var(--sox)", fontWeight: 600 }}>{x !== null ? `${x.toFixed(1)}%` : "—"}</td>
-                                    <td style={{ fontWeight: 600 }}>{mx !== null ? `${mx.toFixed(1)}%` : "—"}</td>
-                                  </tr>
-                                );
-                              })}
-                          </tbody>
-                        </table>
+                        {activeExtra ? (
+                          <table className={styles.alertTable}>
+                            <thead>
+                              <tr>
+                                <th>시각</th>
+                                <th style={{ color: resolvedExtraColor }}>
+                                  {ITEM_META[activeExtra].longName} 비율
+                                </th>
+                                <th>측정값 / 기준 (참고용)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {extraStatus === "loading" ? (
+                                <tr>
+                                  <td colSpan={3} style={{ color: "var(--text-2)" }}>불러오는 중…</td>
+                                </tr>
+                              ) : extraStatus === "error" ? (
+                                <tr>
+                                  <td colSpan={3} style={{ color: "var(--text-2)" }}>이 물질을 불러오지 못했습니다</td>
+                                </tr>
+                              ) : !extraSeries || extraSeries.times.length === 0 ? (
+                                <tr>
+                                  <td colSpan={3} style={{ color: "var(--text-2)" }}>표시할 측정 자료가 없습니다</td>
+                                </tr>
+                              ) : (() => {
+                                const dayStartMs = ready.day.times[0] ?? 0;
+                                const dayEndMs = ready.day.times[slot] ?? Number.MAX_SAFE_INTEGER;
+                                const rowIndices: number[] = [];
+                                for (let i = extraSeries.times.length - 1; i >= 0; i--) {
+                                  const t = extraSeries.times[i];
+                                  if (t >= dayStartMs && t <= dayEndMs) rowIndices.push(i);
+                                }
+                                const displayIndices =
+                                  rowIndices.length > 0
+                                    ? rowIndices
+                                    : Array.from(
+                                        { length: Math.min(48, extraSeries.times.length) },
+                                        (_, k) => extraSeries.times.length - 1 - k,
+                                      );
+                                return displayIndices.map((i) => {
+                                  const raw = extraSeries.values[i] ?? null;
+                                  const r = extraRatioOf(raw, extraSeries.limit);
+                                  const note = missingReason(raw, extraSeries.limit, r);
+                                  const rawPair = formatExtraRawPair(raw, extraSeries.limit);
+                                  return (
+                                    <tr key={extraSeries.times[i]}>
+                                      <td>{formatSlot(extraSeries.times[i])}</td>
+                                      <td style={{ color: resolvedExtraColor, fontWeight: 600 }}>
+                                        {r !== null ? `${r.toFixed(1)}%` : (note ?? "—")}
+                                      </td>
+                                      <td style={{ color: "var(--text-2)", fontVariantNumeric: "tabular-nums" }}>
+                                        {rawPair ?? "—"}
+                                      </td>
+                                    </tr>
+                                  );
+                                });
+                              })()}
+                            </tbody>
+                          </table>
+                        ) : (
+                          <table className={styles.alertTable}>
+                            <thead>
+                              <tr>
+                                <th>시각</th>
+                                <th style={{ color: "var(--nox)" }}>NOx 비율</th>
+                                <th style={{ color: "var(--sox)" }}>SOx 비율</th>
+                                <th>최대 비율</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {Array.from({ length: slot + 1 }, (_, idx) => slot - idx)
+                                .filter((i) => i >= 0)
+                                .map((i) => {
+                                  const code = trendStackEff;
+                                  const s = ready.day.stacks[`${trendState.site.id}:${code}`];
+                                  const n = s ? ratioOf(s.nox[i] ?? null, s.noxLimit) : null;
+                                  const x = s ? ratioOf(s.sox[i] ?? null, s.soxLimit) : null;
+                                  const mx = stackRatioAt(s, i);
+                                  return (
+                                    <tr key={i}>
+                                      <td>{formatSlot(ready.day.times[i])}</td>
+                                      <td style={{ color: "var(--nox)", fontWeight: 600 }}>{n !== null ? `${n.toFixed(1)}%` : "—"}</td>
+                                      <td style={{ color: "var(--sox)", fontWeight: 600 }}>{x !== null ? `${x.toFixed(1)}%` : "—"}</td>
+                                      <td style={{ fontWeight: 600 }}>{mx !== null ? `${mx.toFixed(1)}%` : "—"}</td>
+                                    </tr>
+                                  );
+                                })}
+                            </tbody>
+                          </table>
+                        )}
                       </div>
                     </section>
                   </div>
@@ -2359,6 +2498,13 @@ export default function BentoDashboard({
                     defaultPeriod="24h"
                     defaultPollutant="both"
                     height={230}
+                    extraItems={extraItems}
+                    activeExtra={activeExtra}
+                    onSelectExtra={onSelectExtra}
+                    extraSeries={extraSeries}
+                    extraStatus={extraStatus}
+                    onRetryExtra={onRetryExtra}
+                    extraColor={resolvedExtraColor}
                   />
 
                   {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 하이라이트 카드 */}
@@ -2491,6 +2637,25 @@ export default function BentoDashboard({
           onStart={startTour}
           onDismiss={dismissFirstVisit}
         />
+
+        {/* ── 새 측정분 도착 알림 토스트 (우하단, 3초) ── */}
+        <AnimatePresence>
+          {refreshToast && (
+            <motion.div
+              key="refresh-toast"
+              role="status"
+              aria-live="polite"
+              className={styles.refreshToast}
+              initial={skipMotion ? false : { opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={skipMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
+              transition={skipMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <span className={styles.refreshToastDot} aria-hidden="true" />
+              <span>{refreshToast}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── 코치마크 튜토리얼 오버레이 ── */}
         <CoachTour

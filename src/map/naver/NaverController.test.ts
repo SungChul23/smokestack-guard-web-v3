@@ -212,4 +212,27 @@ describe("정리", () => {
     expect(cb.onLeave).not.toHaveBeenCalled();
     expect(() => ctl.destroy()).not.toThrow();
   });
+
+  it("SDK 인증 실패 등으로 내부 객체가 비워져 removeListener·destroy가 오류를 던져도 안전하게 정리한다", () => {
+    const { ctl, cb } = make();
+    const N = window.naver!.maps!;
+    const m = fake.maps[0];
+    vi.spyOn(N.Event, "removeListener").mockImplementation(() => {
+      throw new TypeError("Cannot read properties of null (reading 'isArray')");
+    });
+    vi.spyOn(N.Event, "clearInstanceListeners").mockImplementation(() => {
+      throw new TypeError("Cannot read properties of null");
+    });
+    m.destroy = () => {
+      throw new TypeError("map already torn down");
+    };
+
+    expect(() => ctl.destroy()).not.toThrow();
+
+    // DOM 리스너도 정상 해제되어 더 이상 호출되지 않는다
+    host.dispatchEvent(new MouseEvent("contextmenu", { cancelable: true }));
+    host.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(cb.onContextMenu).not.toHaveBeenCalled();
+    expect(cb.onLeave).not.toHaveBeenCalled();
+  });
 });

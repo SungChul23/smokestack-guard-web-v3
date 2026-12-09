@@ -8,7 +8,7 @@ export const LEGACY_CHART_STYLE: ChartStyle = {
   zoneOpacity: 0.07, innerRadius: 8, innerOpacity: 1, crosshairOn: true, dotR: 6, dotGlow: 0,
   zoneLabelSize: 16, zoneLabelGlow: 0, levelLabelSize: 16, levelLabelGlow: 0, axisSize: 16, axisGlow: 0,
   labelsActiveOnly: false, pulseOn: false, pulseScale: 1.09, pulseSpeed: 1.25, pulseGlow: 8, pulseFast: true,
-  noxColor: null, soxColor: null, areaColor: null, gapLineColor: null, gridColor: null, innerColor: null,
+  noxColor: null, soxColor: null, extraColor: null, areaColor: null, gapLineColor: null, gridColor: null, innerColor: null,
   zoneColor: null, zoneLabelColor: null, textColor: null, crosshairColor: null, dotStrokeColor: null,
   levelCautionColor: null, levelWarnColor: null, levelRiskColor: null, levelExceedColor: null,
 };

@@ -35,6 +35,9 @@ const PREVIEW_DAY: DayData = {
     },
   },
 };
+const PREVIEW_EXTRA_VALUES: readonly number[] = [
+  24, 27, 30, 34, 37, 41, 44, 46, 49, 52, 55, 58, 56, 53, 49, 46, 43, 40, 38, 36,
+];
 
 function Slider({ id, label, k, unit = "", digits = 2 }: { id: string; label: string; k: NumKey; unit?: string; digits?: number }) {
   const { style, theme } = useActiveStyle();
@@ -116,6 +119,7 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
   const [note, setNote] = useState("");
   const [paste, setPaste] = useState<string | null>(null);
   const [previewPolls, setPreviewPolls] = useState<Pollutant[]>(["nox", "sox"]);
+  const [previewExtraOn, setPreviewExtraOn] = useState(true);
   const ref = useRef<HTMLDivElement>(null);
 
   const togglePreviewPoll = (p: Pollutant) => {
@@ -201,6 +205,14 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  className={styles.previewChip}
+                  aria-pressed={previewExtraOn}
+                  onClick={() => setPreviewExtraOn((v) => !v)}
+                >
+                  추가 물질
+                </button>
               </div>
             </div>
 
@@ -210,6 +222,7 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
                 day={PREVIEW_DAY}
                 preview
                 previewPollutants={previewPolls}
+                previewExtraValues={previewExtraOn ? PREVIEW_EXTRA_VALUES : undefined}
                 initialPicked={13}
               />
             </div>
@@ -247,6 +260,7 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
               <h3>물질 색(선·점·카드)</h3>
               <ColorPick label="NOx" k="noxColor" cssVar="--accent" fallback="#38bdf8" />
               <ColorPick label="SOx" k="soxColor" cssVar="--series-2" fallback="#a78bfa" />
+              <ColorPick label="추가 물질" k="extraColor" cssVar="--extra-item" fallback="#22b8cf" />
               <p className={styles.hint}>
                 색을 고르지 않은 줄은 이 모드에 맞는 테마 색을 씁니다. &ldquo;기본색&rdquo;은 그 줄만, 아래 &ldquo;기본값으로 되돌리기&rdquo;는 이 모드의 모든 설정을 되돌립니다.
               </p>

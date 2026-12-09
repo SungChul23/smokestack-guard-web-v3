@@ -7,9 +7,11 @@ import {
   ratioOf,
   stackRatioAt,
   type DayData,
+  type Raw,
   type Site,
   type SiteState,
 } from "../../data/model";
+import type { ExtraItemSeries } from "../../data/items";
 import type { RiskGrade, StackForecast } from "../../forecast/types";
 import {
   isImminentRiskHighlight,
@@ -228,7 +230,7 @@ export function stepIndexByKey(current: number, length: number, key: string): nu
 }
 
 export interface DirectEndLabel {
-  id: "nox" | "sox";
+  id: string;
   text: string;
   color: string;
   rawY: number;
@@ -290,6 +292,33 @@ export function missingReason(raw: string | null | undefined, limit: string | nu
 }
 
 /**
+ * 임의 시계열 배열에서 보이는 모든 시계열이 동시에 null인 2칸 이상 연속 구간을 찾는다.
+ */
+export function missingRunsForValues(
+  seriesValues: ReadonlyArray<ReadonlyArray<number | null>>,
+  minLen = 2,
+): Array<{ from: number; to: number; closed: boolean }> {
+  const len = seriesValues[0]?.length ?? 0;
+  if (seriesValues.length === 0 || len === 0) return [];
+  const empty = (idx: number) => seriesValues.every((arr) => (arr[idx] ?? null) === null);
+  let hasAny = false;
+  for (let i = 0; i < len; i++) {
+    if (!empty(i)) { hasAny = true; break; }
+  }
+  if (!hasAny) return [];
+  const runs: Array<{ from: number; to: number; closed: boolean }> = [];
+  let i = 0;
+  while (i < len) {
+    if (!empty(i)) { i += 1; continue; }
+    let j = i;
+    while (j + 1 < len && empty(j + 1)) j += 1;
+    if (j - i + 1 >= minLen) runs.push({ from: i, to: j, closed: i > 0 && j < len - 1 });
+    i = j + 1;
+  }
+  return runs;
+}
+
+/**
  * 빈 구간(12-09): 보이는 물질이 모두 빈 칸이 2칸 이상 이어진 곳. 앞뒤에 값이 있는지도 알려 준다
  * (앞뒤 모두 있으면 점선으로 잇고, 끝까지 비면 '미수신' 띠만).
  */
@@ -298,19 +327,10 @@ export function missingRuns(
   keys: ReadonlyArray<"nox" | "sox">,
   minLen = 2,
 ): Array<{ from: number; to: number; closed: boolean }> {
-  const empty = (p: SeriesPoint) => keys.every((k) => p[k] === null);
-  const hasAny = points.some((p) => !empty(p));
-  if (!hasAny) return [];
-  const runs: Array<{ from: number; to: number; closed: boolean }> = [];
-  let i = 0;
-  while (i < points.length) {
-    if (!empty(points[i])) { i += 1; continue; }
-    let j = i;
-    while (j + 1 < points.length && empty(points[j + 1])) j += 1;
-    if (j - i + 1 >= minLen) runs.push({ from: i, to: j, closed: i > 0 && j < points.length - 1 });
-    i = j + 1;
-  }
-  return runs;
+  return missingRunsForValues(
+    keys.map((k) => points.map((p) => p[k])),
+    minLen,
+  );
 }
 
 /** 추세 차트 기간. all은 예전 저장값 호환용(가진 자료 전부)이고 버튼으로는 내놓지 않는다 */
@@ -414,6 +434,55 @@ export function buildPollutantPoints(
     const pt = out[out.length - 1];
     pt.noxNote = missingReason(s.nox[i] ?? null, s.noxLimit, pt.nox);
     pt.soxNote = missingReason(s.sox[i] ?? null, s.soxLimit, pt.sox);
+  }
+  return out;
+}
+
+export interface ExtraSeriesPoint {
+  slot: number;
+  label: string;
+  date: string;
+  ratio: number | null;
+  raw: Raw;
+  limit: Raw;
+  note: string | null;
+}
+
+/** 추가 물질 1종의 기간별 비율·원시값 시계열 생성(보기 전용) */
+export function buildExtraItemPoints(
+  series: ExtraItemSeries,
+  upToMs: number | null,
+  period: PeriodWindow,
+): ExtraSeriesPoint[] {
+  if (series.times.length === 0) return [];
+  let end = series.times.length - 1;
+  if (upToMs !== null) {
+    let found = -1;
+    for (let i = series.times.length - 1; i >= 0; i--) {
+      if (series.times[i] <= upToMs) {
+        found = i;
+        break;
+      }
+    }
+    if (found >= 0) end = found;
+  }
+  const count = period === "all" ? series.times.length : PERIOD_SLOTS[period];
+  const start = Math.max(0, end - count + 1);
+  const out: ExtraSeriesPoint[] = [];
+  for (let i = start; i <= end; i++) {
+    const full = formatSlot(series.times[i]);
+    const [md, hhmm] = full.split(" ");
+    const raw = series.values[i] ?? null;
+    const ratio = ratioOf(raw, series.limit);
+    out.push({
+      slot: i,
+      label: hhmm ?? full,
+      date: md ?? full,
+      ratio,
+      raw,
+      limit: series.limit,
+      note: missingReason(raw, series.limit, ratio),
+    });
   }
   return out;
 }

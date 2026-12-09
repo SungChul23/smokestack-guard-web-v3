@@ -133,9 +133,105 @@ describe("적재 직후 새로 읽기", () => {
   it("refresh가 꺼져 있으면(개발·시험) 다시 읽지 않는다", async () => {
     vi.useFakeTimers({ now: at(1, 0) });
     const load = vi.fn().mockResolvedValue(data(100));
-    renderHook(() => useDashboardData(load, false));
+    const { result } = renderHook(() => useDashboardData(load, false));
     await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60000); });
     expect(load).toHaveBeenCalledTimes(1);
+    expect(result.current.nextRefreshAt).toBeNull();
+    expect(result.current.lastChangedAt).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("같은 시각으로 재시도하면 lastChangedAt은 바뀌지 않고, 새 시각이 와야 갱신된다", async () => {
+    vi.useFakeTimers({ now: at(1, 0) });
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(data(100))
+      .mockResolvedValueOnce(data(100)) // :17 재시도 — 같은 시각
+      .mockResolvedValue(data(200)); // :19 — 새 시각
+    const { result } = renderHook(() => useDashboardData(load, true));
+
+    // 첫 로딩 중에는 refreshing이 false
+    expect(result.current.refreshing).toBe(false);
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.lastChangedAt).toBeNull();
+    expect(result.current.nextRefreshAt).toBe(at(1, 17).getTime());
+
+    // :17에 같은 시각 반환 → lastChangedAt 여전히 null
+    await act(async () => { await vi.advanceTimersByTimeAsync(17 * 60000); });
+    expect(lastOf(result.current)).toBe(100);
+    expect(result.current.lastChangedAt).toBeNull();
+    expect(result.current.refreshing).toBe(false);
+
+    // 2분 뒤 새 시각 반환 → lastChangedAt 기록, 다음 :47 예약
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60000); });
+    expect(lastOf(result.current)).toBe(200);
+    expect(result.current.lastChangedAt).toBe(at(1, 19).getTime());
+    expect(result.current.nextRefreshAt).toBe(at(1, 47).getTime());
+    vi.useRealTimers();
+  });
+
+  it("refreshNow는 즉시 한 번 다시 받고, 진행 중 중복 호출을 막으며, 기존 자동 주기를 유지한다", async () => {
+    vi.useFakeTimers({ now: at(1, 0) });
+    let resolveManual!: (d: DashboardData) => void;
+    const manualPromise = new Promise<DashboardData>((r) => {
+      resolveManual = r;
+    });
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(data(100))
+      .mockReturnValueOnce(manualPromise)
+      .mockResolvedValue(data(300));
+
+    const { result } = renderHook(() => useDashboardData(load, true));
+    await act(async () => { await Promise.resolve(); });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(result.current.nextRefreshAt).toBe(at(1, 17).getTime());
+
+    // 수동 새로고침 시작 + 진행 중 중복 호출 2회 무시
+    act(() => {
+      result.current.refreshNow();
+    });
+    expect(result.current.refreshing).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      result.current.refreshNow();
+      result.current.refreshNow();
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+
+    // 수동 새로고침 완료(새 시각 200) → refreshing false, lastChangedAt 갱신, 기존 :17 예약 유지
+    await act(async () => {
+      resolveManual(data(200));
+      await Promise.resolve();
+    });
+    expect(result.current.refreshing).toBe(false);
+    expect(lastOf(result.current)).toBe(200);
+    expect(result.current.lastChangedAt).toBe(at(1, 0).getTime());
+    expect(result.current.nextRefreshAt).toBe(at(1, 17).getTime());
+
+    // 기존 :17 자동 갱신이 그대로 실행됨
+    await act(async () => { await vi.advanceTimersByTimeAsync(17 * 60000); });
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(lastOf(result.current)).toBe(300);
+    vi.useRealTimers();
+  });
+
+  it("미리보기(refresh=false)에서도 refreshNow로 수동 재로딩이 동작한다", async () => {
+    vi.useFakeTimers({ now: at(1, 0) });
+    const load = vi.fn().mockResolvedValueOnce(data(100)).mockResolvedValue(data(100));
+    const { result } = renderHook(() => useDashboardData(load, false));
+    await act(async () => { await Promise.resolve(); });
+    expect(load).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      result.current.refreshNow();
+      await Promise.resolve();
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.nextRefreshAt).toBeNull();
+    expect(result.current.lastChangedAt).toBeNull();
     vi.useRealTimers();
   });
 });

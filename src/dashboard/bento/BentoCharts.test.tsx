@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayData, Site } from "../../data/model";
 import type { StackForecast } from "../../forecast/types";
 import { installMedia } from "../../test/media";
@@ -204,3 +204,234 @@ describe("ImminentRiskGauge", () => {
     expect(screen.getByRole("button", { name: "AI 사전 예측 3곳 보기 →" })).toBeInTheDocument();
   });
 });
+
+describe("PollutantTrendChart NOx·SOx 기준선 고정 테스트 (일반화 전 잠금)", () => {
+  it("NOx·SOx·둘 다 모드별로 고정 색(#4C9AFF / #B48CFF) 선과 끝점 라벨이 정확히 그려진다", () => {
+    const { container } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="surface"
+        defaultPollutant="both"
+      />,
+    );
+
+    const hasStroke = (color: string) =>
+      Array.from(container.querySelectorAll("path[stroke]")).some(
+        (el) => el.getAttribute("stroke") === color,
+      );
+
+    expect(hasStroke("#4C9AFF")).toBe(true);
+    expect(hasStroke("#B48CFF")).toBe(true);
+    expect(screen.getByText("NOx 78%")).toBeInTheDocument();
+    expect(screen.getByText("SOx 108%")).toBeInTheDocument();
+    expect(screen.queryByText(/다른 물질/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/참고용/)).not.toBeInTheDocument();
+
+    const toggleGroup = screen.getByRole("group", { name: "오염물질 선택" });
+    fireEvent.click(within(toggleGroup).getByRole("button", { name: "NOx" }));
+    expect(hasStroke("#4C9AFF")).toBe(true);
+    expect(hasStroke("#B48CFF")).toBe(false);
+    expect(screen.getByText("NOx 78%")).toBeInTheDocument();
+    expect(screen.queryByText("SOx 108%")).not.toBeInTheDocument();
+
+    fireEvent.click(within(toggleGroup).getByRole("button", { name: "SOx" }));
+    expect(hasStroke("#4C9AFF")).toBe(false);
+    expect(hasStroke("#B48CFF")).toBe(true);
+    expect(screen.queryByText("NOx 78%")).not.toBeInTheDocument();
+    expect(screen.getByText("SOx 108%")).toBeInTheDocument();
+  });
+
+  it("빈 구간(2칸 이상 null)에는 미수신 띠와 앞뒤를 잇는 점선 브리지를 그린다", () => {
+    const base = Date.parse("2026-12-07T14:00:00+09:00");
+    const dayWithGap: DayData = {
+      times: Array.from({ length: 6 }, (_, i) => base + i * 30 * 60_000),
+      stacks: {
+        "donghae-1:1": {
+          nox: ["50", "55", null, null, "60", "65"],
+          sox: ["40", "42", null, null, "45", "48"],
+          noxLimit: "100",
+          soxLimit: "100",
+        },
+      },
+    };
+    const { container } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={dayWithGap}
+        slot={5}
+        variant="surface"
+        defaultPollutant="both"
+      />,
+    );
+
+    expect(screen.getByText("미수신")).toBeInTheDocument();
+    const bridges = container.querySelectorAll("line[stroke-dasharray='3 5']");
+    expect(bridges.length).toBe(2);
+    expect(Array.from(bridges).map((b) => b.getAttribute("stroke"))).toEqual(["#4C9AFF", "#B48CFF"]);
+  });
+
+  it("마우스를 올리면 해당 시점의 NOx·SOx 비율과 상태 문구(기기점검)를 툴팁으로 보여 준다", () => {
+    const base = Date.parse("2026-12-07T15:00:00+09:00");
+    const dayWithStatus: DayData = {
+      times: [base, base + 30 * 60_000, base + 60 * 60_000],
+      stacks: {
+        "donghae-1:1": {
+          nox: ["50", "기기점검", "70"],
+          sox: ["40", "45", "55"],
+          noxLimit: "100",
+          soxLimit: "100",
+        },
+      },
+    };
+    const { container } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={dayWithStatus}
+        slot={2}
+        variant="surface"
+        defaultPollutant="both"
+      />,
+    );
+
+    const svg = container.querySelector("svg")!;
+    Object.defineProperty(svg, "getBoundingClientRect", {
+      value: () => ({ left: 0, width: 640, top: 0, height: 216, right: 640, bottom: 216 }),
+    });
+
+    // 중간 시점(index 1): x ≈ padL(38) + actualW(504)/2 = 290
+    fireEvent.mouseMove(svg, { clientX: 290 });
+    expect(screen.getByText("기기점검")).toBeInTheDocument();
+    expect(screen.getByText("45.0%")).toBeInTheDocument();
+
+    // 마지막 시점(index 2): x ≈ padL(38) + actualW(504) = 542
+    fireEvent.mouseMove(svg, { clientX: 542 });
+    const tooltip = container.querySelector('[class*="compareTooltip"]') as HTMLElement;
+    expect(tooltip).not.toBeNull();
+    expect(within(tooltip).getByText("70.0%")).toBeInTheDocument();
+    expect(within(tooltip).getByText("55.0%")).toBeInTheDocument();
+    expect(within(tooltip).getByText("+20.0%p")).toBeInTheDocument();
+  });
+});
+
+describe("PollutantTrendChart 추가 물질 보기 전용", () => {
+  const base = Date.parse("2026-12-07T15:00:00+09:00");
+  const tspSeries = {
+    item: "tsp" as const,
+    times: [base, base + 30 * 60_000, base + 60 * 60_000],
+    values: ["3.1", "기기점검", "8.4"],
+    limit: "20",
+  };
+
+  it("extraItems가 비어 있으면 추가 물질 칩 줄을 아예 그리지 않는다", () => {
+    render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="surface"
+        extraItems={[]}
+        onSelectExtra={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("group", { name: "다른 물질" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/참고용/)).not.toBeInTheDocument();
+  });
+
+  it("추가 물질을 고르면 참고용 문구, 단일 선, 2줄 툴팁(단위 없음)을 보여 주고 AI +1h 구간은 숨긴다", () => {
+    const onSelectExtra = vi.fn();
+    const { container } = render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="surface"
+        extraItems={["tsp", "hcl"]}
+        activeExtra="tsp"
+        onSelectExtra={onSelectExtra}
+        extraSeries={tspSeries}
+        extraStatus="ready"
+        extraColor="#22b8cf"
+        forecastPair={{
+          nox: {
+            site_id: "donghae-1",
+            stack_key: "강원|동해|1",
+            facility_name: "동해화력발전(주)",
+            stack_no: "1",
+            region: "강원 동해시",
+            item: "nox",
+            measured_at: "2026-12-07T16:30:00",
+            ratio_pct: 78,
+            stage: "주의",
+            rule: "current_caution",
+            history_ratio: [74, 76, 78],
+            entry_prob_60m: 0.6,
+            threshold: 0.5,
+            pred_ratio_60m: 89,
+            model_id: "N5.2-C",
+            history_cohort: "complete",
+            shap_top3: [],
+            last_outcome: null,
+          },
+          sox: null,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("참고용 · 단계 판정에 쓰지 않음")).toBeInTheDocument();
+    expect(screen.queryByText("지금 → +1h")).not.toBeInTheDocument();
+    expect(screen.getByText("42.0%")).toBeInTheDocument();
+    expect(screen.getByText("먼지 42%")).toBeInTheDocument();
+    const chips = screen.getByRole("group", { name: "다른 물질" });
+    expect(within(chips).getByRole("button", { name: /먼지/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(chips).getByRole("button", { name: /HCl/ })).toHaveAttribute("aria-pressed", "false");
+
+    const svg = container.querySelector("svg")!;
+    Object.defineProperty(svg, "getBoundingClientRect", {
+      value: () => ({ left: 0, width: 640, top: 0, height: 216, right: 640, bottom: 216 }),
+    });
+    // 마지막 시점(index 2): 8.4 / 20 = 42.0%
+    fireEvent.mouseMove(svg, { clientX: 542 });
+    const tooltip = container.querySelector('[class*="compareTooltip"]') as HTMLElement;
+    expect(tooltip).not.toBeNull();
+    expect(within(tooltip).getByText("먼지")).toBeInTheDocument();
+    expect(within(tooltip).getByText("42.0%")).toBeInTheDocument();
+    expect(within(tooltip).getByText("값 8.4 / 기준 20")).toBeInTheDocument();
+    expect(tooltip.textContent).not.toMatch(/ppm|mg/i);
+
+    // NOx 버튼을 누르면 NOx·SOx로 복귀 콜백 호출
+    const toggleGroup = screen.getByRole("group", { name: "오염물질 선택" });
+    fireEvent.click(within(toggleGroup).getByRole("button", { name: "NOx" }));
+    expect(onSelectExtra).toHaveBeenCalledWith(null);
+  });
+
+  it("추가 물질 불러오기 실패 시 안내와 다시 시도 버튼을 표시한다", () => {
+    const onRetry = vi.fn();
+    render(
+      <PollutantTrendChart
+        site={DONGHAE_SITE}
+        stackCode="1"
+        day={makeDay(78, 108)}
+        slot={2}
+        variant="surface"
+        extraItems={["tsp"]}
+        activeExtra="tsp"
+        onSelectExtra={() => {}}
+        extraStatus="error"
+        onRetryExtra={onRetry}
+      />,
+    );
+
+    expect(screen.getByText("이 물질을 불러오지 못했습니다")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+

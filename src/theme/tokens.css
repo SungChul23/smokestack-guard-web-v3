@@ -34,9 +34,10 @@
   --nav-active-bg: #ffffff;
   --nav-active-ink: #0a0a0b;
 
-  /* 고정 물질 색 (NOx / SOx) */
+  /* 고정 물질 색 (NOx / SOx / 추가 물질 5종 공통) */
   --nox: #4c9aff;
   --sox: #b48cff;
+  --extra-item: #22b8cf;
 
   /* ── 지도 색 (다크) ── */
   --map-land: #191a1f;
@@ -148,6 +149,7 @@
 
   --nox: #4c9aff;
   --sox: #b48cff;
+  --extra-item: #0e7490;
 
   --map-land: #ffffff;
   --map-sea: #e9edf3;

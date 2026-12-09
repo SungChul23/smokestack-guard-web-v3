@@ -52,7 +52,13 @@ function installAuthHook(): void {
     authFailed = true; // 같은 화면에서 다시 읽어도 소용없다(키·도메인을 고친 뒤 새로 고침)
     promise = null;
     rejectPending?.(new NaverLoadError("auth"));
-    authListeners.forEach((l) => l());
+    authListeners.forEach((l) => {
+      try {
+        l();
+      } catch {
+        /* 한 리스너 오류가 다른 정리·폴백을 막지 않게 한다 */
+      }
+    });
   };
 }
 

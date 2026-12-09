@@ -1,6 +1,7 @@
 // 미리보기 모드용 가짜 관제 데이터 ([G] 사양).
 // src/data/model.ts의 타입(Site, DayData, StackSeries, GeoRegion)을 그대로 따른다.
 // 실제 사업장명을 쓰지 않고, 전국 40곳(울산·포항·여수·당진·광양 산단 밀집), 오늘 00:00~16:30(34칸)을 만든다.
+import { EXTRA_ITEMS, type ExtraItem, type ExtraItemSeries } from "../data/items";
 import type { DayData, GeoRegion, Raw, Site, StackSeries } from "../data/model";
 import type { DashboardData } from "../data/useDay";
 import { useSelection } from "../state/selection";
@@ -484,4 +485,52 @@ export async function loadPreviewData(loadGeo: () => Promise<GeoRegion[]>): Prom
     useSelection.getState().setFavorites([...PREVIEW_FAVORITE_IDS]);
   }
   return { sites: PREVIEW_SITES, day: cachedDay, geo };
+}
+
+/**
+ * 미리보기용 추가 물질 샘플(보기 전용 · 일부 굴뚝만 측정).
+ * 나머지 굴뚝은 NOx·SOx만 있어 추가 물질 칩 줄이 생기지 않는 상태를 함께 검증할 수 있다.
+ */
+const PREVIEW_EXTRA_SPECS: Readonly<Record<string, Partial<Record<ExtraItem, WaveSpec>>>> = {
+  "PV-01:2": {
+    tsp: { limit: 20, basePct: 32, endPct: 48, ampPct: 5, phase: 0.9, nullSlots: [12, 13] },
+    hcl: { limit: 15, basePct: 26, endPct: 42, ampPct: 4, phase: 1.7, statusSlots: { 16: "기기점검" } },
+    co: { limit: 50, basePct: 38, endPct: 55, ampPct: 6, phase: 2.3 },
+    nh3: { limit: 30, basePct: 22, endPct: 35, ampPct: 4, phase: 0.5 },
+  },
+  "PV-02:1": {
+    tsp: { limit: 25, basePct: 30, endPct: 44, ampPct: 5, phase: 1.4, nullSlots: [8, 9] },
+    hcl: { limit: 12, basePct: 25, endPct: 39, ampPct: 4, phase: 2.1 },
+  },
+  "PV-04:1": {
+    tsp: { limit: 30, basePct: 46, endPct: 66, ampPct: 6, phase: 0.7, nullSlots: [10, 11] },
+    hf: { limit: 5, basePct: 18, endPct: 31, ampPct: 4, phase: 1.8 },
+  },
+};
+
+/** 미리보기 굴뚝의 measured_items(서버 /api/series 고정 순서와 동일) */
+export function previewMeasuredItems(stackKey: string | null): readonly string[] {
+  if (!stackKey) return ["nox", "sox"];
+  const extraSpecs = PREVIEW_EXTRA_SPECS[stackKey];
+  if (!extraSpecs) return ["nox", "sox"];
+  const extras = EXTRA_ITEMS.filter((k) => Boolean(extraSpecs[k]));
+  return ["nox", "sox", ...extras];
+}
+
+/** 미리보기 굴뚝의 추가 물질 1종 시계열 생성 */
+export function getPreviewExtraSeries(
+  stackKey: string,
+  item: ExtraItem,
+  times: readonly number[],
+): ExtraItemSeries | null {
+  const spec = PREVIEW_EXTRA_SPECS[stackKey]?.[item];
+  if (!spec || times.length === 0) return null;
+  const built = buildPollutant(spec);
+  const values: Raw[] = times.map((_, idx) => built.values[idx] ?? null);
+  return {
+    item,
+    times: [...times],
+    values,
+    limit: built.limit,
+  };
 }

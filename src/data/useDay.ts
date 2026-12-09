@@ -1,6 +1,6 @@
 // 데이터 훅. 운영은 서버 API(/api/sites, /api/day), 개발은 로컬 정적 JSON(/dev-data/)을 읽는다.
 // 화면은 이 훅의 반환값만 본다.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiGet } from "../api";
 import type { DayData, GeoRegion, Site } from "./model";
 import { loadPreviewData } from "../preview/fakeData"; // PREVIEW-ONLY
@@ -15,6 +15,19 @@ export type DataState =
   | { status: "loading" }
   | { status: "unavailable"; reason: string }
   | { status: "ready"; data: DashboardData };
+
+export interface RefreshMeta {
+  /** 첫 로딩을 제외한 자동 갱신·재시도·수동 새로고침 진행 여부 */
+  refreshing: boolean;
+  /** 다음 자동 갱신 예정 시각(epoch ms). refresh=false(미리보기·개발)이면 null */
+  nextRefreshAt: number | null;
+  /** 갱신 중 측정 시각이 실제로 바뀌었을 때 기록되는 시각(epoch ms). 첫 로딩·같은 시각 재시도는 갱신하지 않음 */
+  lastChangedAt: number | null;
+  /** 지금 한 번 즉시 다시 받기(진행 중 중복 호출 무시, 자동 주기 유지) */
+  refreshNow: () => void;
+}
+
+export type DashboardDataState = DataState & RefreshMeta;
 
 /** 지역 경계·등고선은 사업장 정보가 없는 정적 파일이라 개발·운영 모두 public/map-data/에서 읽는다(CDN 캐시) */
 export const MAP_DATA = "/map-data";
@@ -92,47 +105,106 @@ const stampOf = (d: DashboardData) => d.day.times[d.day.times.length - 1];
  * 데이터를 읽는다. refresh가 켜져 있으면(운영) 열어 둔 화면도 30분 적재 직후에 조용히 새 값으로 바꾼다.
  * 새로 읽는 동안 지금 화면은 그대로 두고, 실패해도 지금 데이터를 지우지 않는다.
  */
-export function useDashboardData(load: () => Promise<DashboardData>, refresh = false): DataState {
+export function useDashboardData(
+  load: () => Promise<DashboardData>,
+  refresh = false,
+): DashboardDataState {
   // load 함수가 바뀔 때만 다시 읽는다(화면이 다시 그려질 때마다 읽지 않는다)
   const [state, setState] = useState<DataState>({ status: "loading" });
+  const [refreshing, setRefreshing] = useState(false);
+  const [nextRefreshAt, setNextRefreshAt] = useState<number | null>(null);
+  const [lastChangedAt, setLastChangedAt] = useState<number | null>(null);
+  const manualRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     let alive = true;
     let timer = 0;
     let last: number | undefined;
     let retries = 0;
+    let inFlight = true; // 첫 로딩 중 중복 수동 호출 방지(refreshing은 false 유지)
+
+    setRefreshing(false);
+    setNextRefreshAt(null);
+    setLastChangedAt(null);
 
     const schedule = (ms: number) => {
       if (!refresh) return;
       window.clearTimeout(timer);
+      setNextRefreshAt(Date.now() + ms);
       timer = window.setTimeout(() => void again(), ms);
     };
+
     const again = async () => {
+      if (!alive) return;
+      if (inFlight) {
+        // 수동 갱신과 겹치면 이번 예약만 2분 뒤로 미뤄 자동 주기가 끊기지 않게 한다
+        schedule(RETRY_MS);
+        return;
+      }
+      inFlight = true;
+      setRefreshing(true);
       try {
         const data = await load();
         if (!alive) return;
-        if (stampOf(data) === last && retries < MAX_RETRY) { // 새 적재가 아직 없다
+        const nextStamp = stampOf(data);
+        if (nextStamp === last && retries < MAX_RETRY) { // 새 적재가 아직 없다
           retries++;
           schedule(RETRY_MS);
           return;
         }
+        const changed = last !== undefined && nextStamp !== last;
         retries = 0;
-        last = stampOf(data);
+        last = nextStamp;
         setState({ status: "ready", data });
+        if (changed) setLastChangedAt(Date.now());
         schedule(nextRefreshDelay());
       } catch {
         if (!alive) return;
         schedule(RETRY_MS); // 지금 화면은 그대로 둔다
+      } finally {
+        inFlight = false;
+        if (alive) setRefreshing(false);
       }
+    };
+
+    const runManual = async () => {
+      if (!alive || inFlight) return;
+      inFlight = true;
+      setRefreshing(true);
+      try {
+        const data = await load();
+        if (!alive) return;
+        const nextStamp = stampOf(data);
+        const changed = last !== undefined && nextStamp !== last;
+        last = nextStamp;
+        setState({ status: "ready", data });
+        if (changed) setLastChangedAt(Date.now());
+        // 첫 로딩이 실패해 예약이 비어 있었다면 자동 주기를 다시 건다(기존 예약이 있으면 그대로 유지)
+        if (refresh && timer === 0) schedule(nextRefreshDelay());
+      } catch {
+        // 실패 시 지금 화면 유지
+      } finally {
+        inFlight = false;
+        if (alive) setRefreshing(false);
+      }
+    };
+
+    manualRef.current = () => {
+      void runManual();
     };
 
     load()
       .then((data) => {
         if (!alive) return;
+        inFlight = false;
         last = stampOf(data);
         setState({ status: "ready", data });
         schedule(nextRefreshDelay());
       })
-      .catch((e: Error) => alive && setState({ status: "unavailable", reason: e.message }));
+      .catch((e: Error) => {
+        inFlight = false;
+        if (alive) setState({ status: "unavailable", reason: e.message });
+      });
 
     const onVisible = () => {
       if (document.visibilityState === "visible" && refresh && last !== undefined) {
@@ -145,9 +217,15 @@ export function useDashboardData(load: () => Promise<DashboardData>, refresh = f
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
+      manualRef.current = () => {};
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [load, refresh]);
-  return state;
+
+  const refreshNow = useCallback(() => {
+    manualRef.current();
+  }, []);
+
+  return { ...state, refreshing, nextRefreshAt, lastChangedAt, refreshNow };
 }

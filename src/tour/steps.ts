@@ -168,7 +168,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     selectors: ['[data-tour="trends-picker"]', '[data-tour="trends-view"]'],
     title: "추세 분석",
     description:
-      "전국 모든 사업장을 가나다순으로 골라 굴뚝 하나를 길게 봐요. 6시간부터 30일까지 NOx·SOx 추이와 시각별 측정값 전체를 볼 수 있고, 별표로 즐겨찾기에도 넣을 수 있어요.",
+      "전국 모든 사업장을 가나다순으로 골라 굴뚝 하나를 길게 봐요. 6시간부터 30일까지 NOx·SOx 추이와 시각별 측정값 전체를 볼 수 있고, 별표로 즐겨찾기에도 넣을 수 있어요. 굴뚝이 다른 물질도 재면 칩으로 골라 볼 수 있어요(참고용).",
     capabilities: [
       "방향키(↑↓)와 검색으로 전체 사업장 빠르게 넘기기",
       "6시간·12시간·24시간·7일·30일 NOx·SOx 추이 비교",

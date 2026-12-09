@@ -59,6 +59,7 @@ export interface ChartStyle {
   /** 물질 색(#rrggbb). null이면 테마 기본색 */
   noxColor: string | null;
   soxColor: string | null;
+  extraColor: string | null;
   /** 그 밖의 색(#rrggbb). null이면 테마 기본색(영역·공백 점선은 물질 색을 따른다) */
   areaColor: string | null;
   gapLineColor: string | null;
@@ -110,6 +111,7 @@ export const DEFAULT_CHART_STYLE: ChartStyle = {
   pulseFast: true,
   noxColor: null,
   soxColor: null,
+  extraColor: null,
   areaColor: null,
   gapLineColor: "#84b3a6",
   gridColor: null,
@@ -170,7 +172,7 @@ export const RANGES: Record<NumKey, readonly [number, number, number]> = {
 const NUM_KEYS = Object.keys(RANGES) as NumKey[];
 const BOOL_KEYS = ["smooth", "areaOn", "gridOn", "levelLinesOn", "levelLinesDashed", "crosshairOn", "labelsActiveOnly", "pulseOn", "pulseFast"] as const;
 export const COLOR_KEYS = [
-  "noxColor", "soxColor", "areaColor", "gapLineColor", "gridColor", "innerColor", "zoneColor", "zoneLabelColor", "textColor",
+  "noxColor", "soxColor", "extraColor", "areaColor", "gapLineColor", "gridColor", "innerColor", "zoneColor", "zoneLabelColor", "textColor",
   "crosshairColor", "dotStrokeColor", "levelCautionColor", "levelWarnColor", "levelRiskColor", "levelExceedColor",
 ] as const;
 export type ColorKey = (typeof COLOR_KEYS)[number];

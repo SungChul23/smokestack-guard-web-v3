@@ -79,6 +79,7 @@ export function createNaverMap(
   let destroyed = false;
   return {
     setMapType(type) {
+      if (destroyed) return;
       map.setMapTypeId(type === "satellite" ? N.MapTypeId.SATELLITE : N.MapTypeId.NORMAL);
     },
     getView() {
@@ -95,6 +96,7 @@ export function createNaverMap(
     },
     getZoom: () => map.getZoom(),
     moveTo(target, animate) {
+      if (destroyed) return;
       const coord = new N.LatLng(target.lat, target.lng);
       const zoom = clampZoom(target.zoom);
       if (animate && map.morph) { map.morph(coord, zoom, { duration: 500 }); return; }
@@ -102,17 +104,34 @@ export function createNaverMap(
       map.setZoom(zoom, false);
     },
     setSize(w, h) {
+      if (destroyed) return;
       const s = map.getSize();
       if (Math.abs(s.width - w) > 0.5 || Math.abs(s.height - h) > 0.5) map.setSize(new N.Size(w, h));
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      for (const l of listeners) N.Event.removeListener(l);
-      N.Event.clearInstanceListeners(map);
       host.removeEventListener("contextmenu", onContext);
       host.removeEventListener("mouseleave", onLeave);
-      map.destroy?.();
+      // 네이버 지도 SDK는 인증 실패(navermap_authFailure) 시 내부 전역 객체를 먼저 비운 뒤 콜백을 부른다.
+      // 이때 removeListener·clearInstanceListeners·destroy가 TypeError(교차 출처에서는 "Script error.")를 던질 수 있어 안전하게 감싼다.
+      for (const l of listeners) {
+        try {
+          N.Event?.removeListener?.(l);
+        } catch {
+          /* SDK 내부가 이미 정리됨 */
+        }
+      }
+      try {
+        N.Event?.clearInstanceListeners?.(map);
+      } catch {
+        /* SDK 내부가 이미 정리됨 */
+      }
+      try {
+        map.destroy?.();
+      } catch {
+        /* SDK 내부가 이미 정리됨 */
+      }
     },
   };
 }
