@@ -1,5 +1,6 @@
 // 관제 화면 진입점. 기존 데이터 계층(useDashboardData·useFavoritesSync·useSelection·fetchStackForecasts)과
 // v2 에이전트 연동(setAgentToken·useScene·useStackHistory·withHistory)을 연결해 옵시디언 벤토 UI에 공급한다.
+import { effectiveLatestSlot } from "./latestSlot";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentSiteContext } from "../agent/AgentWindow";
 import { setAgentToken } from "../agent/chatStore";
@@ -141,7 +142,9 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
     setSlotPick((p) => (p === null || p - shift < 0 ? null : p - shift));
   }, [ready]);
 
-  const slot = ready ? Math.min(slotPick ?? ready.day.times.length - 1, ready.day.times.length - 1) : 0;
+  // 기본 칸: 마지막 칸이 일부만 찼으면(공단이 일부 굴뚝만 내려준 때) 충분히 찬 마지막 칸(12-09)
+  const latestInfo = useMemo(() => (ready ? effectiveLatestSlot(ready.day) : null), [ready]);
+  const slot = ready ? Math.min(slotPick ?? latestInfo?.slot ?? ready.day.times.length - 1, ready.day.times.length - 1) : 0;
 
   const states = useMemo(() => (ready ? allSiteStates(ready.sites, ready.day, slot) : []), [ready, slot]);
   const selected = ready?.sites.find((s) => s.id === selectedSiteId) ?? null;
@@ -197,15 +200,19 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   const chartDay = useMemo(() => (ready ? withHistory(ready.day, chartStackKey, history) : null), [ready, chartStackKey, history]);
 
   const latestStates = useMemo(
-    () => (ready && ready.day.times.length > 0 ? allSiteStates(ready.sites, ready.day, ready.day.times.length - 1) : []),
-    [ready],
+    () => (ready && latestInfo && ready.day.times.length > 0 ? allSiteStates(ready.sites, ready.day, latestInfo.slot) : []),
+    [ready, latestInfo],
   );
   const latestCounts = useMemo(() => (ready ? countByLevel(latestStates) : null), [ready, latestStates]);
   const risingNotices = useMemo(() => (ready ? buildRisingNotices(ready.sites, ready.day) : []), [ready]);
   const pick = (n: Notice) => selectSite(n.siteId, n.stackCode);
 
   const times = ready?.day.times ?? [];
-  const latestMs = times.length > 0 ? times[times.length - 1] : null;
+  const latestMs = times.length > 0 ? times[latestInfo?.slot ?? times.length - 1] : null;
+  const partialLatest =
+    latestInfo?.partial && times.length > 0
+      ? { ms: times[latestInfo.last], count: latestInfo.partial.count, full: latestInfo.partial.full }
+      : null;
   const freshnessNowMs = isPreviewMode() && latestMs !== null ? latestMs + PREVIEW_FRESHNESS_OFFSET_MS : undefined; // PREVIEW-ONLY
 
   const statusNote =
@@ -266,6 +273,8 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
         latestStates={latestStates}
         latestCounts={latestCounts}
         latestMs={latestMs}
+        latestSlot={latestInfo?.slot ?? 0}
+        partialLatest={partialLatest}
         freshnessNowMs={freshnessNowMs}
         risingNotices={risingNotices}
         forecasts={forecasts}

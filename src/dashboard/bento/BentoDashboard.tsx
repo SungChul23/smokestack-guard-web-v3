@@ -230,6 +230,10 @@ export interface BentoDashboardProps {
   latestStates: SiteState[];
   latestCounts: Record<"caution" | "warn" | "risk" | "exceed", number> | null;
   latestMs: number | null;
+  /** 화면이 "지금"으로 쓰는 칸(마지막 칸이 일부만 찼으면 그 앞, 12-09) */
+  latestSlot?: number;
+  /** 마지막 칸이 일부만 찼을 때: 그 칸 시각·굴뚝 수·평소 굴뚝 수 */
+  partialLatest?: { ms: number; count: number; full: number } | null;
   freshnessNowMs?: number;
   risingNotices: Notice[];
   forecasts: StackForecast[];
@@ -268,6 +272,8 @@ export default function BentoDashboard({
   latestStates,
   latestCounts,
   latestMs,
+  latestSlot,
+  partialLatest,
   freshnessNowMs,
   risingNotices,
   forecasts,
@@ -590,8 +596,8 @@ export default function BentoDashboard({
 
   const riskDelta = useMemo(
     // 큰 숫자도 아래 네 칸처럼 최신 칸 기준(지도 시간 슬라이더와 무관, 2026-12-08)
-    () => (ready && ready.day.times.length > 0 ? computeRiskExceedDelta(ready.sites, ready.day, ready.day.times.length - 1) : null),
-    [ready, slot],
+    () => (ready && ready.day.times.length > 0 ? computeRiskExceedDelta(ready.sites, ready.day, latestSlot ?? ready.day.times.length - 1) : null),
+    [ready, latestSlot],
   );
 
   const allFavoriteEntries = useMemo(
@@ -1117,6 +1123,15 @@ export default function BentoDashboard({
                             hideHeading
                             prominent
                           />
+                          {partialLatest && (
+                            <span
+                              className={styles.partialSlotNote}
+                              role="note"
+                              title="공단 공개 자료가 일부 굴뚝만 올라왔습니다. 충분히 들어온 마지막 시각을 기준으로 셉니다."
+                            >
+                              {formatSlot(partialLatest.ms).slice(-5)}은 {partialLatest.count.toLocaleString()}/{partialLatest.full.toLocaleString()}곳만 들어옴
+                            </span>
+                          )}
                         </div>
                         <div className={styles.heroTopActions}>
                           <button

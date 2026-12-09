@@ -648,7 +648,23 @@
 .heroBasisSlot {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
+}
+
+/* 마지막 칸이 일부만 찼을 때 기준 시각 옆 안내(12-09) */
+.partialSlotNote {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lv-warn);
+  border: 1px solid rgba(224, 138, 44, 0.45);
+  background: rgba(224, 138, 44, 0.1);
+  white-space: nowrap;
 }
 
 .heroTitle {
