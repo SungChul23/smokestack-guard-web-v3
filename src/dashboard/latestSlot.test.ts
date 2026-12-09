@@ -29,6 +29,16 @@ describe("effectiveLatestSlot (12-09 공단 일부만 내려준 밤)", () => {
     expect(effectiveLatestSlot(d)).toEqual({ slot: 1, last: 3, partial: { count: 1, full: 4 } });
   });
 
+  it("'미수신' 같은 상태 문구는 값으로 세지 않는다", () => {
+    const d = day([
+      ["1", "2", "미수신"],
+      ["1", "2", "미수신"],
+      ["1", "2", "3"],
+    ]);
+    expect(slotCoverage(d)).toEqual([3, 3, 1]);
+    expect(effectiveLatestSlot(d)).toEqual({ slot: 1, last: 2, partial: { count: 1, full: 3 } });
+  });
+
   it("값이 하나도 없으면 마지막 칸", () => {
     const d = day([[null, null]]);
     expect(effectiveLatestSlot(d).slot).toBe(1);

@@ -1129,7 +1129,7 @@ export default function BentoDashboard({
                               role="note"
                               title="공단 공개 자료가 일부 굴뚝만 올라왔습니다. 충분히 들어온 마지막 시각을 기준으로 셉니다."
                             >
-                              {formatSlot(partialLatest.ms).slice(-5)}은 {partialLatest.count.toLocaleString()}/{partialLatest.full.toLocaleString()}곳만 들어옴
+                              {formatSlot(partialLatest.ms).slice(-5)}은 {partialLatest.count.toLocaleString()}/{partialLatest.full.toLocaleString()}곳만 값 있음
                             </span>
                           )}
                         </div>

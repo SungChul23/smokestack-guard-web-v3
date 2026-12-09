@@ -2,7 +2,7 @@
 // 공단 공개 API가 일부 굴뚝만 내려주는 때가 있다(12-08 22:30~12-09 아침: 3,460곳 중 182곳만).
 // 맨 마지막 칸만 보고 세면 나머지가 모두 빈칸이라 단계별 사업장 수가 전부 0으로 보였다.
 // 마지막 칸이 그날 가장 많이 찬 칸의 절반에도 못 미치면, 충분히 찬 마지막 칸을 기준으로 쓴다.
-import type { DayData } from "../data/model";
+import { parseNumber, type DayData } from "../data/model";
 
 export const PARTIAL_SLOT_RATIO = 0.5;
 
@@ -15,12 +15,15 @@ export interface LatestSlotInfo {
   partial: { count: number; full: number } | null;
 }
 
-/** 칸마다 NOx·SOx 중 하나라도 값(또는 상태 문구)이 있는 굴뚝 수 */
+/**
+ * 칸마다 NOx·SOx 중 하나라도 숫자 값이 있는 굴뚝 수.
+ * 상태 문구는 세지 않는다(12-09: 공단이 값 칸에 '미수신' 글자만 채워 183곳을 보냈고, 숫자는 2곳뿐이었다).
+ */
 export function slotCoverage(day: DayData): number[] {
   const cov = new Array<number>(day.times.length).fill(0);
   for (const s of Object.values(day.stacks)) {
     for (let i = 0; i < day.times.length; i++) {
-      if ((s.nox[i] ?? null) !== null || (s.sox[i] ?? null) !== null) cov[i] += 1;
+      if (parseNumber(s.nox[i] ?? null) !== null || parseNumber(s.sox[i] ?? null) !== null) cov[i] += 1;
     }
   }
   return cov;
