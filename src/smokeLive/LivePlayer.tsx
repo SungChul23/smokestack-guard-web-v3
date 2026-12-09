@@ -1,6 +1,8 @@
 // Amazon IVS 실시간 영상 플레이어.
 // - npm 패키지 대신 ivsPlayerLoader로 CDN 스크립트를 실행 중 한 번만 불러온다.
 // - 미리보기 등 재생 주소가 비어 있으면 스크립트를 불러오지 않고 안내 화면만 표시한다.
+// - paused=true(화면 밖 이탈·일시 중지)일 때 player.pause()로 브라우저 부하를 줄이고,
+//   다시 보이면 player.play()로 재개한다.
 // - ERROR / ENDED 이벤트 발생 시 onEnded()를 호출하고, src 변경 시 재로드, 해제 시 delete()로 정리한다.
 import { useEffect, useRef, useState } from "react";
 import type { IvsPlayerGlobal, IvsPlayerInstance } from "./ivsPlayer";
@@ -10,15 +12,27 @@ import styles from "./LiveMonitor.module.css";
 export interface LivePlayerProps {
   src: string | null;
   onEnded: () => void;
+  /** true이면 화면 밖 이탈 등 재생 일시 중지 상태 */
+  paused?: boolean;
+  /** 접근성 라벨용 카메라 이름 */
+  cameraName?: string;
 }
 
-export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
+export default function LivePlayer({
+  src,
+  onEnded,
+  paused = false,
+  cameraName,
+}: LivePlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerRef = useRef<IvsPlayerInstance | null>(null);
   const ivsRef = useRef<IvsPlayerGlobal | null>(null);
   const loadedSrcRef = useRef<string | null>(null);
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
+
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   const [muted, setMuted] = useState(true);
   const mutedRef = useRef(true);
@@ -27,6 +41,12 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
   const [unsupported, setUnsupported] = useState(false);
 
   const normalizedSrc = src && src.trim().length > 0 ? src.trim() : null;
+
+  // 안정된 이벤트 핸들러 참조(removeEventListener 짝 맞춤용)
+  const handlePlayerEndRef = useRef<() => void>(() => {
+    onEndedRef.current();
+  });
+  const handlePlayerEnd = handlePlayerEndRef.current;
 
   const destroyPlayer = () => {
     const player = playerRef.current;
@@ -48,12 +68,6 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
     ivsRef.current = null;
     loadedSrcRef.current = null;
   };
-
-  // 안정된 이벤트 핸들러 참조(removeEventListener 짝 맞춤용)
-  const handlePlayerEndRef = useRef<() => void>(() => {
-    onEndedRef.current();
-  });
-  const handlePlayerEnd = handlePlayerEndRef.current;
 
   // 컴포넌트 해제 시 플레이어 완전 정리
   useEffect(() => {
@@ -78,7 +92,11 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
       if (loadedSrcRef.current !== normalizedSrc) {
         loadedSrcRef.current = normalizedSrc;
         existing.load(normalizedSrc);
-        existing.play();
+        if (pausedRef.current) {
+          existing.pause();
+        } else {
+          existing.play();
+        }
       }
       return;
     }
@@ -107,7 +125,11 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
 
         loadedSrcRef.current = normalizedSrc;
         player.load(normalizedSrc);
-        player.play();
+        if (pausedRef.current) {
+          player.pause();
+        } else {
+          player.play();
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -121,7 +143,23 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [normalizedSrc]);
 
-  const toggleMute = () => {
+  // 화면 밖 이탈 등으로 paused가 바뀌면 플레이어를 일시 정지 / 재개한다
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player || !loadedSrcRef.current) return;
+    try {
+      if (paused) {
+        player.pause();
+      } else {
+        player.play();
+      }
+    } catch {
+      // 일부 브라우저 재생 정책 예외 무시
+    }
+  }, [paused]);
+
+  const toggleMute = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
     const next = !muted;
     setMuted(next);
     if (videoRef.current) {
@@ -138,13 +176,24 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
     return (
       <div className={styles.videoOverlayState} data-state="preview">
         <div className={styles.previewNoticeIcon} aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <rect x="2" y="5" width="15" height="14" rx="2.5" />
             <path d="m17 10 5-3v10l-5-3" />
           </svg>
         </div>
         <p className={styles.videoStateTitle}>미리보기: 실제 영상은 운영에서만 재생됩니다</p>
-        <p className={styles.videoStateSub}>연기 면적 그래프와 경보 목록은 미리보기 데이터로 실시간 갱신됩니다.</p>
+        <p className={styles.videoStateSub}>
+          연기 면적 그래프와 통합 경보 로그는 미리보기 데이터로 실시간 갱신됩니다.
+        </p>
       </div>
     );
   }
@@ -153,10 +202,15 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
     return (
       <div className={styles.videoOverlayState} data-state="unsupported" role="status">
         <p className={styles.videoStateTitle}>이 브라우저에서는 영상을 재생할 수 없습니다</p>
-        <p className={styles.videoStateSub}>아래 연기 면적 그래프와 경보 목록은 계속 확인할 수 있습니다.</p>
+        <p className={styles.videoStateSub}>
+          아래 연기 면적 그래프와 경보 로그는 계속 확인할 수 있습니다.
+        </p>
       </div>
     );
   }
+
+  const videoLabel = cameraName ? `${cameraName} 실시간 영상` : "실시간 굴뚝 라이브 영상";
+  const muteLabel = `${cameraName ? `${cameraName} ` : ""}${muted ? "음소거 해제" : "음소거"}`;
 
   return (
     <div className={styles.playerWrap}>
@@ -165,15 +219,15 @@ export default function LivePlayer({ src, onEnded }: LivePlayerProps) {
         className={styles.playerVideo}
         playsInline
         muted={muted}
-        autoPlay
-        aria-label="실시간 굴뚝 라이브 영상"
+        autoPlay={!paused}
+        aria-label={videoLabel}
       />
       <button
         type="button"
         className={styles.muteBtn}
         onClick={toggleMute}
         aria-pressed={!muted}
-        aria-label={muted ? "음소거 해제" : "음소거"}
+        aria-label={muteLabel}
       >
         {muted ? "🔇 음소거 해제" : "🔊 음소거"}
       </button>

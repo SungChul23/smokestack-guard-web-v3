@@ -71,6 +71,44 @@ describe("LivePlayer (Amazon IVS integration)", () => {
     });
   });
 
+  it("paused가 true로 바뀌면 player.pause()를, false로 돌아오면 player.play()를 호출한다", async () => {
+    const { ivs, player } = makeFakeIvs(true);
+    loadIvsPlayerMock.mockResolvedValue(ivs);
+
+    const { rerender } = render(
+      <LivePlayer
+        src="https://example.live/stream.m3u8?token=t1"
+        onEnded={vi.fn()}
+        paused={false}
+        cameraName="Kooksfabriek 1"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(player.play).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(
+      <LivePlayer
+        src="https://example.live/stream.m3u8?token=t1"
+        onEnded={vi.fn()}
+        paused={true}
+        cameraName="Kooksfabriek 1"
+      />,
+    );
+    expect(player.pause).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <LivePlayer
+        src="https://example.live/stream.m3u8?token=t1"
+        onEnded={vi.fn()}
+        paused={false}
+        cameraName="Kooksfabriek 1"
+      />,
+    );
+    expect(player.play).toHaveBeenCalledTimes(2);
+  });
+
   it("ERROR 또는 ENDED 이벤트가 오면 onEnded를 호출한다", async () => {
     const { ivs, player, emit } = makeFakeIvs(true);
     loadIvsPlayerMock.mockResolvedValue(ivs);

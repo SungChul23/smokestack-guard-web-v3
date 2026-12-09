@@ -1,0 +1,143 @@
+// 오른쪽 "연기 감지 기록" 통합 로그 패널 (최신 최대 30건).
+// - 카메라별 색·알약 배지·건수 칩 제거, 무채색 바탕으로 정돈
+// - 진행 중인 줄만 왼쪽에 호박색(amber) 3px 막대 표시
+// - 각 줄은 최대 3줄(시각·카메라명 / 상태·지속 / 최대 면적), 사진이 없으면 썸네일 칸 자체를 숨김
+import { useState } from "react";
+import { formatAreaPercent, formatDuration, formatKstTime } from "./liveLogic";
+import type { UnifiedLiveEvent } from "./types";
+import styles from "./LiveMonitor.module.css";
+
+export interface UnifiedAlertLogProps {
+  events: readonly UnifiedLiveEvent[];
+  pinnedUrls: Readonly<Record<string, string>>;
+  newEventIds: ReadonlySet<string>;
+  selectedCameraId: string | null;
+  cameraCount: number;
+  onSelectCamera: (cameraId: string) => void;
+  onOpenLightbox: (ev: UnifiedLiveEvent, imgUrl: string) => void;
+  onSnapshotError: (eventId: string) => void;
+}
+
+export default function UnifiedAlertLog({
+  events,
+  pinnedUrls,
+  newEventIds,
+  selectedCameraId,
+  cameraCount,
+  onSelectCamera,
+  onOpenLightbox,
+  onSnapshotError,
+}: UnifiedAlertLogProps) {
+  const [mobileOpen, setMobileOpen] = useState(true);
+
+  const emptyCopy =
+    cameraCount === 3
+      ? "최근 연기 감지 기록이 없습니다 — 세 카메라 모두 분석 중입니다."
+      : "최근 연기 감지 기록이 없습니다 — 카메라 모두 분석 중입니다.";
+
+  return (
+    <aside
+      className={styles.alertLogPanel}
+      data-mobile-open={mobileOpen ? "true" : "false"}
+      aria-label="연기 감지 기록"
+    >
+      <div className={styles.eventsHead}>
+        <h3 className={styles.logHeading}>연기 감지 기록</h3>
+        <button
+          type="button"
+          className={styles.mobileLogToggle}
+          onClick={() => setMobileOpen((prev) => !prev)}
+          aria-expanded={mobileOpen}
+          aria-controls="smoke-unified-alert-list"
+        >
+          {mobileOpen ? "접기" : "펼치기"}
+        </button>
+      </div>
+
+      <div
+        id="smoke-unified-alert-list"
+        className={styles.eventsList}
+        role="list"
+        data-testid="unified-alert-list"
+      >
+        {events.length === 0 ? (
+          <p className={styles.eventsEmpty}>{emptyCopy}</p>
+        ) : (
+          events.map((ev) => {
+            const ongoing = ev.state === "confirmed";
+            const kstConfirmed = formatKstTime(ev.confirmed_at);
+            const displayUrl = pinnedUrls[ev.event_id] ?? ev.snapshot_url ?? null;
+            const isFresh = newEventIds.has(ev.event_id);
+            const isSelectedCam = selectedCameraId === ev.cameraId;
+            const peakVal = ev.max_area ?? ev.area_at_confirm;
+
+            return (
+              <div
+                key={`${ev.cameraId}:${ev.event_id}`}
+                role="listitem"
+                className={styles.eventItem}
+                data-ongoing={ongoing ? "true" : undefined}
+                data-fresh={isFresh ? "true" : undefined}
+                data-selected-cam={isSelectedCam ? "true" : undefined}
+              >
+                <button
+                  type="button"
+                  className={styles.eventSelectBtn}
+                  onClick={() => onSelectCamera(ev.cameraId)}
+                  aria-label={`${ev.cameraName} ${kstConfirmed} 기록 — 메인 화면으로 전환`}
+                >
+                  {/* 1줄: 시각 · 카메라 이름 */}
+                  <div className={styles.eventLine1}>
+                    <span className={styles.eventClock}>{kstConfirmed}</span>
+                    <span className={styles.eventDotSep} aria-hidden="true">
+                      ·
+                    </span>
+                    <span className={styles.eventCamName}>{ev.cameraName}</span>
+                  </div>
+
+                  {/* 2줄: 감지 중 또는 끝남 · 지속 시간 */}
+                  <div className={styles.eventLine2}>
+                    {ongoing ? (
+                      <span className={styles.eventOngoingLabel}>감지 중</span>
+                    ) : (
+                      <span className={styles.eventEndedLabel}>
+                        끝남 · {formatDuration(ev.duration_s)}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 3줄: 최대 면적 (확정 시 면적은 상세 라이트박스에만) */}
+                  <div className={styles.eventLine3}>
+                    최대{" "}
+                    <strong className={ongoing ? styles.eventPeakAmber : styles.eventPeakText}>
+                      {formatAreaPercent(peakVal)}
+                    </strong>
+                  </div>
+                </button>
+
+                {/* 사진이 있을 때만 64x40 썸네일 표시 (없으면 칸 자체를 숨김) */}
+                {displayUrl && (
+                  <button
+                    type="button"
+                    className={styles.thumbBtn}
+                    onClick={() => onOpenLightbox(ev, displayUrl)}
+                    aria-label={`${ev.cameraName} ${kstConfirmed} 경보 사진 크게 보기`}
+                  >
+                    <img
+                      src={displayUrl}
+                      alt={`${ev.cameraName} ${kstConfirmed} 연기 감지 스냅샷`}
+                      className={styles.thumbImg}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={() => onSnapshotError(ev.event_id)}
+                    />
+                  </button>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </aside>
+  );
+}

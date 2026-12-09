@@ -1,39 +1,56 @@
-// CCTV 탭 상단 "실시간 라이브" 큰 모니터 1대 (spec 105).
-// - 상태 2초, 시계열 5초, 경보 5초 주기로 갱신
-// - 시청 신호: 진입 즉시 1회 + 30초마다, 탭 숨김 시 중단, 다시 보이면 즉시 1회 후 30초 재개
-// - 재생 토큰: "실시간" 진입 시 1회만 조회(보는 중 재요청 없음), 준비 중→실시간 전환 시 재조회
+// CCTV 탭: 큰 메인 화면 1대(+ 하단 5분 면적 그래프) + 아래 작은 2대 + 오른쪽 "연기 감지 기록".
+// - API·폴링 주기(상태 2초 · 경보 5초 · 선택 카메라만 시계열 5초)·시청 신호(IntersectionObserver + 30초)·
+//   탭 숨김 중단·재생 토큰 1회 조회·event_id 스냅샷 URL 고정 로직은 그대로 유지한다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPreviewMode } from "../preview/mode";
 import {
+  fetchLiveCameras,
   fetchLiveEvents,
   fetchLiveSeries,
   fetchLiveStatus,
   fetchPlaybackToken,
   sendViewerSignal,
 } from "./api";
+import CameraTile from "./CameraTile";
+import LiveAreaChart from "./LiveAreaChart";
 import {
   formatAreaPercent,
   formatDuration,
   formatEndedBy,
+  formatKstHm,
   formatKstTime,
+  isNotConfiguredError,
+  isUnknownCameraError,
+  mergeUnifiedEvents,
+  pickModelName,
+  replacePinnedSnapshotUrl,
   resolveLiveState,
-  sortLiveEvents,
-  statusBadgeLabel,
+  syncPinnedSnapshotUrls,
 } from "./liveLogic";
 import LivePlayer from "./LivePlayer";
-import type { LiveDisplayState, LiveEvent, LiveSeriesPoint, LiveStatus } from "./types";
+import type {
+  LiveCamera,
+  LiveDisplayState,
+  LiveEvent,
+  LiveSeriesPoint,
+  LiveStatus,
+  UnifiedLiveEvent,
+} from "./types";
+import UnifiedAlertLog from "./UnifiedAlertLog";
 import styles from "./LiveMonitor.module.css";
 
 const STATUS_POLL_MS = 2_000;
 const SERIES_POLL_MS = 5_000;
 const EVENTS_POLL_MS = 5_000;
 const VIEWER_SIGNAL_MS = 30_000;
+const MAX_UNIFIED_EVENTS = 30;
 
-const CHART_W = 640;
-const CHART_H = 148;
-const CHART_PAD = { l: 48, r: 16, t: 14, b: 28 };
-const CHART_IW = CHART_W - CHART_PAD.l - CHART_PAD.r;
-const CHART_IH = CHART_H - CHART_PAD.t - CHART_PAD.b;
+type CamerasLoadState = "loading" | "ready" | "not_configured" | "error";
+
+interface LightboxState {
+  event: UnifiedLiveEvent;
+  imgUrl: string;
+}
 
 function createSessionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -42,551 +59,733 @@ function createSessionId(): string {
   return `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** 최근 5분 연기 면적 SVG 그래프 (경보 구간 배경 음영 포함) */
-function LiveAreaChart({ points }: { points: readonly LiveSeriesPoint[] }) {
-  const { yMax, linePath, areaPath, activeBands, xTicks, lastPt } = useMemo(() => {
-    const peak = points.reduce((acc, p) => Math.max(acc, p.area), 0);
-    const maxY = Math.max(12, Math.ceil((peak + 2) / 5) * 5);
-
-    if (points.length === 0) {
-      return {
-        yMax: maxY,
-        linePath: "",
-        areaPath: "",
-        activeBands: [] as Array<{ x: number; w: number; key: string }>,
-        xTicks: [] as Array<{ x: number; label: string; anchor: "start" | "middle" | "end" }>,
-        lastPt: null as { x: number; y: number; active: boolean } | null,
-      };
-    }
-
-    const times = points.map((p) => Date.parse(p.at));
-    const minT = times[0];
-    const maxT = Math.max(minT + 1000, times[times.length - 1]);
-    const span = maxT - minT;
-
-    const xOf = (t: number) => CHART_PAD.l + ((t - minT) / span) * CHART_IW;
-    const yOf = (area: number) =>
-      CHART_PAD.t + CHART_IH * (1 - Math.max(0, Math.min(maxY, area)) / maxY);
-
-    const coords = points.map((p, i) => `${xOf(times[i]).toFixed(1)},${yOf(p.area).toFixed(1)}`);
-    const lp = `M${coords.join(" L")}`;
-    const baseY = (CHART_PAD.t + CHART_IH).toFixed(1);
-    const ap = `${lp} L${xOf(times[times.length - 1]).toFixed(1)},${baseY} L${xOf(times[0]).toFixed(1)},${baseY} Z`;
-
-    // 연속된 active 구간을 배경 띠로 묶는다
-    const bands: Array<{ x: number; w: number; key: string }> = [];
-    let bandStart: number | null = null;
-    for (let i = 0; i < points.length; i++) {
-      if (points[i].active) {
-        if (bandStart === null) bandStart = i;
-      } else if (bandStart !== null) {
-        const x1 = xOf(times[bandStart]);
-        const x2 = xOf(times[i - 1]);
-        bands.push({ x: x1, w: Math.max(3, x2 - x1), key: `b-${bandStart}` });
-        bandStart = null;
-      }
-    }
-    if (bandStart !== null) {
-      const x1 = xOf(times[bandStart]);
-      const x2 = xOf(times[points.length - 1]);
-      bands.push({ x: x1, w: Math.max(3, x2 - x1), key: `b-${bandStart}` });
-    }
-
-    // x축 눈금 4개(시작 · 1/3 · 2/3 · 현재)
-    const ticks: Array<{ x: number; label: string; anchor: "start" | "middle" | "end" }> = [];
-    const fracs = [0, 1 / 3, 2 / 3, 1];
-    for (const f of fracs) {
-      const idx = Math.min(points.length - 1, Math.round(f * (points.length - 1)));
-      ticks.push({
-        x: xOf(times[idx]),
-        label: formatKstTime(points[idx].at),
-        anchor: f === 0 ? "start" : f === 1 ? "end" : "middle",
-      });
-    }
-
-    const lastIdx = points.length - 1;
-    return {
-      yMax: maxY,
-      linePath: lp,
-      areaPath: ap,
-      activeBands: bands,
-      xTicks: ticks,
-      lastPt: {
-        x: xOf(times[lastIdx]),
-        y: yOf(points[lastIdx].area),
-        active: points[lastIdx].active,
-      },
-    };
-  }, [points]);
-
-  return (
-    <div className={styles.chartCard} aria-label="최근 5분 연기 면적 그래프">
-      <div className={styles.chartHead}>
-        <h3 className={styles.subHeading}>최근 5분 연기 면적</h3>
-        <div className={styles.chartLegend} aria-label="그래프 범례">
-          <span className={styles.legendItem}>
-            <span className={styles.legendLine} aria-hidden="true" />
-            면적 (%)
-          </span>
-          <span className={styles.legendItem}>
-            <span className={styles.legendBand} aria-hidden="true" />
-            경보 구간
-          </span>
-        </div>
-      </div>
-
-      {points.length === 0 ? (
-        <div className={styles.chartEmpty}>최근 5분 시계열 데이터를 기다리는 중입니다.</div>
-      ) : (
-        <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} className={styles.chartSvg} role="img" aria-label="최근 5분 연기 면적 추이">
-          <defs>
-            <linearGradient id="smokeLiveAreaFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#fb923c" stopOpacity="0.32" />
-              <stop offset="100%" stopColor="#fb923c" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-
-          <rect
-            x={CHART_PAD.l}
-            y={CHART_PAD.t}
-            width={CHART_IW}
-            height={CHART_IH}
-            className={styles.chartPlotBg}
-            rx="6"
-          />
-
-          {activeBands.map((b) => (
-            <rect
-              key={b.key}
-              x={b.x}
-              y={CHART_PAD.t}
-              width={b.w}
-              height={CHART_IH}
-              className={styles.chartAlertBand}
-            />
-          ))}
-
-          {[0, 0.5, 1].map((f) => {
-            const v = yMax * f;
-            const y = CHART_PAD.t + CHART_IH * (1 - f);
-            return (
-              <g key={f}>
-                <line
-                  x1={CHART_PAD.l}
-                  x2={CHART_PAD.l + CHART_IW}
-                  y1={y}
-                  y2={y}
-                  className={styles.chartGridLine}
-                  strokeDasharray={f === 0 ? undefined : "3 4"}
-                />
-                <text x={CHART_PAD.l - 8} y={y + 4} textAnchor="end" className={styles.chartTick}>
-                  {`${v.toFixed(0)}%`}
-                </text>
-              </g>
-            );
-          })}
-
-          {areaPath && <path d={areaPath} fill="url(#smokeLiveAreaFill)" />}
-          {linePath && (
-            <path
-              d={linePath}
-              fill="none"
-              stroke="#fb923c"
-              strokeWidth="2.2"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-          )}
-
-          {lastPt && (
-            <circle
-              cx={lastPt.x}
-              cy={lastPt.y}
-              r="4"
-              fill={lastPt.active ? "#ef4444" : "#fb923c"}
-              stroke="#ffffff"
-              strokeWidth="1.5"
-            />
-          )}
-
-          {xTicks.map((t, idx) => (
-            <text
-              key={`${t.label}-${idx}`}
-              x={t.x}
-              y={CHART_H - 7}
-              textAnchor={t.anchor}
-              className={styles.chartTick}
-            >
-              {t.label}
-            </text>
-          ))}
-        </svg>
-      )}
-    </div>
-  );
-}
-
 export default function LiveMonitor() {
-  const [status, setStatus] = useState<LiveStatus | null>(null);
-  const [statusError, setStatusError] = useState(false);
-  const [series, setSeries] = useState<LiveSeriesPoint[]>([]);
-  const [events, setEvents] = useState<LiveEvent[]>([]);
-  const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
-  const [playerEndedWait, setPlayerEndedWait] = useState(false);
-  const [lightboxEvent, setLightboxEvent] = useState<LiveEvent | null>(null);
+  const [camerasState, setCamerasState] = useState<CamerasLoadState>("loading");
+  const [cameras, setCameras] = useState<LiveCamera[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
+  const [expandedCameraId, setExpandedCameraId] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+
+  const [statusMap, setStatusMap] = useState<Record<string, LiveStatus | null>>({});
+  const [statusErrorMap, setStatusErrorMap] = useState<Record<string, boolean>>({});
+  const [unknownCameraMap, setUnknownCameraMap] = useState<Record<string, boolean>>({});
+  const [eventsByCamera, setEventsByCamera] = useState<Record<string, LiveEvent[]>>({});
+  const [seriesByCamera, setSeriesByCamera] = useState<Record<string, LiveSeriesPoint[]>>({});
+  const [playbackUrlMap, setPlaybackUrlMap] = useState<Record<string, string | null>>({});
+  const [playerEndedWaitMap, setPlayerEndedWaitMap] = useState<Record<string, boolean>>({});
+  const [visibleMap, setVisibleMap] = useState<Record<string, boolean>>({});
+
+  const [pinnedUrls, setPinnedUrls] = useState<Record<string, string>>({});
+  const [newEventIds, setNewEventIds] = useState<Set<string>>(() => new Set());
+  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
+
+  const [isPageHidden, setIsPageHidden] = useState<boolean>(
+    () => typeof document !== "undefined" && document.visibilityState === "hidden",
+  );
 
   const aliveRef = useRef(true);
-  const tokenFetchingRef = useRef(false);
   const sessionIdRef = useRef<string>(createSessionId());
+  const tokenFetchingRef = useRef<Set<string>>(new Set());
+  const viewerTimersRef = useRef<Map<string, number>>(new Map());
+  const tileNodesRef = useRef<Map<string, HTMLElement>>(new Map());
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const seenEventsSeededRef = useRef(false);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const infoAnchorRef = useRef<HTMLDivElement | null>(null);
   const preview = isPreviewMode();
 
-  const loadStatus = useCallback(async () => {
-    try {
-      const next = await fetchLiveStatus();
-      if (!aliveRef.current) return;
-      setStatus(next);
-      setStatusError(false);
-      setPlayerEndedWait(false);
-    } catch {
-      if (!aliveRef.current) return;
-      setStatusError(true);
-    }
-  }, []);
-
-  const loadSeries = useCallback(async () => {
-    try {
-      const next = await fetchLiveSeries(5);
-      if (!aliveRef.current) return;
-      setSeries(next);
-    } catch {
-      // 시계열 일시 오류 시 기존 그래프를 유지한다
-    }
-  }, []);
-
-  const loadEvents = useCallback(async () => {
-    try {
-      const next = await fetchLiveEvents(20);
-      if (!aliveRef.current) return;
-      setEvents(next);
-    } catch {
-      // 경보 목록 일시 오류 시 기존 목록을 유지한다
-    }
-  }, []);
-
-  // 폴링 주기: 상태 2초, 시계열 5초, 경보 5초
   useEffect(() => {
     aliveRef.current = true;
-    void loadStatus();
-    void loadSeries();
-    void loadEvents();
-
-    const statusTimer = window.setInterval(() => void loadStatus(), STATUS_POLL_MS);
-    const seriesTimer = window.setInterval(() => void loadSeries(), SERIES_POLL_MS);
-    const eventsTimer = window.setInterval(() => void loadEvents(), EVENTS_POLL_MS);
-
     return () => {
       aliveRef.current = false;
-      window.clearInterval(statusTimer);
-      window.clearInterval(seriesTimer);
-      window.clearInterval(eventsTimer);
-    };
-  }, [loadStatus, loadSeries, loadEvents]);
-
-  // 시청 신호: 열자마자 1회 + 30초마다, 탭 숨김 시 정지, 다시 보이면 즉시 1회 후 30초 재개
-  useEffect(() => {
-    const viewSessionId = sessionIdRef.current;
-    let viewerTimer: number | null = null;
-
-    const sendNow = () => {
-      void sendViewerSignal(viewSessionId).catch(() => {
-        // 시청 신호 실패는 다음 주기에서 자동 복구
-      });
-    };
-
-    const stopLoop = () => {
-      if (viewerTimer !== null) {
-        window.clearInterval(viewerTimer);
-        viewerTimer = null;
-      }
-    };
-
-    const startLoop = () => {
-      stopLoop();
-      sendNow();
-      viewerTimer = window.setInterval(sendNow, VIEWER_SIGNAL_MS);
-    };
-
-    if (document.visibilityState !== "hidden") {
-      startLoop();
-    }
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        stopLoop();
-      } else {
-        startLoop();
-      }
-    };
-
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      stopLoop();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
-  const rawDisplayState: LiveDisplayState = resolveLiveState(status, statusError);
-  const displayState: LiveDisplayState =
-    playerEndedWait && rawDisplayState === "live" ? "preparing" : rawDisplayState;
-
-  // 재생 주소(토큰): "실시간" 진입 시 1회만 받고, 보는 중에는 다시 받지 않는다.
-  // "영상 준비 중" 등 비실시간 상태를 거치면 초기화되어 다음 실시간 전환 시 새로 받는다.
+  // 탭 가시성 감지 (숨김 시 폴링·시청 신호 모두 중단)
   useEffect(() => {
-    if (displayState !== "live") {
-      setPlaybackUrl(null);
+    const onVisChange = () => {
+      setIsPageHidden(document.visibilityState === "hidden");
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisChange);
+    };
+  }, []);
+
+  // 카메라 목록 로드
+  const loadCameras = useCallback(async () => {
+    setCamerasState("loading");
+    try {
+      const list = await fetchLiveCameras();
+      if (!aliveRef.current) return;
+      setCameras(list);
+      setCamerasState("ready");
+      setSelectedCameraId((prev) => {
+        if (prev && list.some((c) => c.id === prev)) return prev;
+        return list[0]?.id ?? null;
+      });
+    } catch (err) {
+      if (!aliveRef.current) return;
+      if (isNotConfiguredError(err)) {
+        setCamerasState("not_configured");
+      } else {
+        setCamerasState("error");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCameras();
+  }, [loadCameras]);
+
+  // 개별 카메라 상태 조회
+  const loadStatusForCamera = useCallback(async (cameraId: string) => {
+    try {
+      const next = await fetchLiveStatus(cameraId);
+      if (!aliveRef.current) return;
+      setStatusMap((prev) => ({ ...prev, [cameraId]: next }));
+      setStatusErrorMap((prev) => (prev[cameraId] ? { ...prev, [cameraId]: false } : prev));
+      setUnknownCameraMap((prev) => (prev[cameraId] ? { ...prev, [cameraId]: false } : prev));
+      setPlayerEndedWaitMap((prev) => (prev[cameraId] ? { ...prev, [cameraId]: false } : prev));
+    } catch (err) {
+      if (!aliveRef.current) return;
+      if (isNotConfiguredError(err)) {
+        setCamerasState("not_configured");
+        return;
+      }
+      if (isUnknownCameraError(err)) {
+        setUnknownCameraMap((prev) => ({ ...prev, [cameraId]: true }));
+        return;
+      }
+      setStatusErrorMap((prev) => ({ ...prev, [cameraId]: true }));
+    }
+  }, []);
+
+  // 개별 카메라 경보 조회
+  const loadEventsForCamera = useCallback(async (cameraId: string) => {
+    try {
+      const next = await fetchLiveEvents(cameraId, 20);
+      if (!aliveRef.current) return;
+      setEventsByCamera((prev) => ({ ...prev, [cameraId]: next }));
+    } catch (err) {
+      if (!aliveRef.current) return;
+      if (isNotConfiguredError(err)) {
+        setCamerasState("not_configured");
+      }
+    }
+  }, []);
+
+  // 전체 카메라 상태(2초) · 경보(5초) 폴링 — 탭 숨김 시 완전 중단, 복귀 시 즉시 1회
+  useEffect(() => {
+    if (camerasState !== "ready" || cameras.length === 0 || isPageHidden) {
       return;
     }
-    if (playbackUrl !== null || tokenFetchingRef.current) {
+
+    const fetchAllStatuses = () => {
+      for (const cam of cameras) {
+        void loadStatusForCamera(cam.id);
+      }
+    };
+
+    const fetchAllEvents = () => {
+      for (const cam of cameras) {
+        void loadEventsForCamera(cam.id);
+      }
+    };
+
+    fetchAllStatuses();
+    fetchAllEvents();
+
+    const statusTimer = window.setInterval(fetchAllStatuses, STATUS_POLL_MS);
+    const eventsTimer = window.setInterval(fetchAllEvents, EVENTS_POLL_MS);
+
+    return () => {
+      window.clearInterval(statusTimer);
+      window.clearInterval(eventsTimer);
+    };
+  }, [camerasState, cameras, isPageHidden, loadStatusForCamera, loadEventsForCamera]);
+
+  // 시계열(5초): 메인(선택) 카메라 1대만 조회
+  useEffect(() => {
+    if (camerasState !== "ready" || !selectedCameraId || isPageHidden) {
       return;
     }
 
     let cancelled = false;
-    tokenFetchingRef.current = true;
-    fetchPlaybackToken()
-      .then((res) => {
+    const camId = selectedCameraId;
+
+    const loadSelectedSeries = async () => {
+      try {
+        const next = await fetchLiveSeries(camId, 5);
         if (!cancelled && aliveRef.current) {
-          setPlaybackUrl(res.url ?? "");
+          setSeriesByCamera((prev) => ({ ...prev, [camId]: next }));
         }
-      })
-      .catch(() => {
-        if (!cancelled && aliveRef.current) {
-          setPlaybackUrl(null);
+      } catch (err) {
+        if (!cancelled && aliveRef.current && isNotConfiguredError(err)) {
+          setCamerasState("not_configured");
         }
-      })
-      .finally(() => {
-        tokenFetchingRef.current = false;
-      });
+      }
+    };
+
+    void loadSelectedSeries();
+    const timer = window.setInterval(() => void loadSelectedSeries(), SERIES_POLL_MS);
 
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
-  }, [displayState, playbackUrl]);
+  }, [camerasState, selectedCameraId, isPageHidden]);
 
-  // 라이트박스 Esc 닫기
+  // IntersectionObserver로 화면에 보이는 카메라 타일만 추적
   useEffect(() => {
-    if (!lightboxEvent) return;
+    if (camerasState !== "ready" || cameras.length === 0) {
+      return;
+    }
+
+    if (typeof IntersectionObserver === "undefined") {
+      const allVisible: Record<string, boolean> = {};
+      for (const cam of cameras) allVisible[cam.id] = true;
+      setVisibleMap(allVisible);
+      return;
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!aliveRef.current) return;
+        setVisibleMap((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const entry of entries) {
+            const camId = entry.target.getAttribute("data-camera-id");
+            if (!camId) continue;
+            const vis = Boolean(entry.isIntersecting);
+            if (next[camId] !== vis) {
+              next[camId] = vis;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      },
+      { threshold: 0.1 },
+    );
+
+    observerRef.current = io;
+    tileNodesRef.current.forEach((node) => {
+      io.observe(node);
+    });
+
+    return () => {
+      io.disconnect();
+      observerRef.current = null;
+    };
+  }, [camerasState, cameras]);
+
+  const registerTileRef = useCallback((cameraId: string, el: HTMLElement | null) => {
+    const prevEl = tileNodesRef.current.get(cameraId);
+    if (prevEl && prevEl !== el) {
+      observerRef.current?.unobserve(prevEl);
+      tileNodesRef.current.delete(cameraId);
+    }
+    if (el) {
+      tileNodesRef.current.set(cameraId, el);
+      observerRef.current?.observe(el);
+    }
+  }, []);
+
+  // 시청 신호: 화면에 보이는 카메라만 즉시 1회 + 30초마다 전송, 화면 밖/탭 숨김 시 중단
+  useEffect(() => {
+    const timers = viewerTimersRef.current;
+    const validIds = new Set(cameras.map((c) => c.id));
+
+    timers.forEach((timerId, camId) => {
+      if (camerasState !== "ready" || isPageHidden || !validIds.has(camId) || !visibleMap[camId]) {
+        window.clearInterval(timerId);
+        timers.delete(camId);
+      }
+    });
+
+    if (camerasState !== "ready" || isPageHidden) {
+      return;
+    }
+
+    const viewSessionId = sessionIdRef.current;
+    for (const cam of cameras) {
+      if (visibleMap[cam.id] && !timers.has(cam.id)) {
+        const camId = cam.id;
+        const sendNow = () => {
+          void sendViewerSignal(viewSessionId, camId).catch(() => {
+            // 시청 신호 일시 실패는 다음 주기에서 자동 복구
+          });
+        };
+        sendNow();
+        const timerId = window.setInterval(sendNow, VIEWER_SIGNAL_MS);
+        timers.set(camId, timerId);
+      }
+    }
+  }, [camerasState, cameras, visibleMap, isPageHidden]);
+
+  useEffect(() => {
+    const timers = viewerTimersRef.current;
+    return () => {
+      timers.forEach((timerId) => window.clearInterval(timerId));
+      timers.clear();
+    };
+  }, []);
+
+  // 카메라별 표시 상태 계산
+  const displayStateMap = useMemo(() => {
+    const map: Record<string, LiveDisplayState> = {};
+    for (const cam of cameras) {
+      const raw = resolveLiveState(statusMap[cam.id] ?? null, Boolean(statusErrorMap[cam.id]));
+      map[cam.id] = playerEndedWaitMap[cam.id] && raw === "live" ? "preparing" : raw;
+    }
+    return map;
+  }, [cameras, statusMap, statusErrorMap, playerEndedWaitMap]);
+
+  // 카메라별 재생 토큰: "live" 진입 시 1회만 조회(보는 중 재요청 없음), 비실시간 전환 시 초기화
+  useEffect(() => {
+    if (camerasState !== "ready") return;
+
+    for (const cam of cameras) {
+      const camId = cam.id;
+      const state = displayStateMap[camId];
+      const currentUrl = playbackUrlMap[camId];
+
+      if (state !== "live") {
+        if (currentUrl !== null && currentUrl !== undefined) {
+          setPlaybackUrlMap((prev) => ({ ...prev, [camId]: null }));
+        }
+        continue;
+      }
+
+      if (
+        (currentUrl === null || currentUrl === undefined) &&
+        !tokenFetchingRef.current.has(camId)
+      ) {
+        tokenFetchingRef.current.add(camId);
+        fetchPlaybackToken(camId)
+          .then((res) => {
+            if (!aliveRef.current) return;
+            setPlaybackUrlMap((prev) => ({ ...prev, [camId]: res.url ?? "" }));
+          })
+          .catch((err) => {
+            if (!aliveRef.current) return;
+            if (isNotConfiguredError(err)) {
+              setCamerasState("not_configured");
+              return;
+            }
+            setPlaybackUrlMap((prev) => ({ ...prev, [camId]: null }));
+          })
+          .finally(() => {
+            tokenFetchingRef.current.delete(camId);
+          });
+      }
+    }
+  }, [camerasState, cameras, displayStateMap, playbackUrlMap]);
+
+  // 통합 경보 목록(3대 통합, 진행 중 우선 · 최신순, 최대 30건)
+  const unifiedEvents = useMemo(
+    () => mergeUnifiedEvents(eventsByCamera, cameras, MAX_UNIFIED_EVENTS),
+    [eventsByCamera, cameras],
+  );
+
+  const latestUrlByEventId = useMemo(() => {
+    const map: Record<string, string | null> = {};
+    for (const ev of unifiedEvents) {
+      map[ev.event_id] = ev.snapshot_url;
+    }
+    return map;
+  }, [unifiedEvents]);
+
+  // event_id별 스냅샷 URL 고정 + 새로 도착한 경보 감지
+  useEffect(() => {
+    setPinnedUrls((prev) => syncPinnedSnapshotUrls(prev, unifiedEvents));
+
+    if (unifiedEvents.length === 0) return;
+    if (!seenEventsSeededRef.current) {
+      seenEventsSeededRef.current = true;
+      for (const ev of unifiedEvents) {
+        seenEventIdsRef.current.add(ev.event_id);
+      }
+      return;
+    }
+
+    const arrived: string[] = [];
+    for (const ev of unifiedEvents) {
+      if (!seenEventIdsRef.current.has(ev.event_id)) {
+        seenEventIdsRef.current.add(ev.event_id);
+        arrived.push(ev.event_id);
+      }
+    }
+    if (arrived.length > 0) {
+      setNewEventIds((prev) => {
+        const next = new Set(prev);
+        for (const id of arrived) next.add(id);
+        return next;
+      });
+    }
+  }, [unifiedEvents]);
+
+  const handleSnapshotError = useCallback(
+    (eventId: string) => {
+      const latestUrl = latestUrlByEventId[eventId];
+      setPinnedUrls((prev) => replacePinnedSnapshotUrl(prev, eventId, latestUrl));
+    },
+    [latestUrlByEventId],
+  );
+
+  // 물음표 안내 팝오버 바깥 클릭 닫기
+  useEffect(() => {
+    if (!infoOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (infoAnchorRef.current && !infoAnchorRef.current.contains(e.target as Node)) {
+        setInfoOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [infoOpen]);
+
+  // 라이트박스 / 확대 모달 / 물음표 팝오버 Esc 닫기
+  useEffect(() => {
+    if (!lightbox && !expandedCameraId && !infoOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightboxEvent(null);
+      if (e.key === "Escape") {
+        if (lightbox) {
+          setLightbox(null);
+        } else if (expandedCameraId) {
+          setExpandedCameraId(null);
+        } else if (infoOpen) {
+          setInfoOpen(false);
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lightboxEvent]);
+  }, [lightbox, expandedCameraId, infoOpen]);
 
-  const handlePlayerEnded = useCallback(() => {
-    setPlaybackUrl(null);
-    setPlayerEndedWait(true);
-    void loadStatus();
-  }, [loadStatus]);
+  const handlePlayerEnded = useCallback(
+    (cameraId: string) => {
+      setPlaybackUrlMap((prev) => ({ ...prev, [cameraId]: null }));
+      setPlayerEndedWaitMap((prev) => ({ ...prev, [cameraId]: true }));
+      void loadStatusForCamera(cameraId);
+    },
+    [loadStatusForCamera],
+  );
 
-  const handleRetry = () => {
-    setStatusError(false);
-    setPlayerEndedWait(false);
-    void loadStatus();
-    void loadSeries();
-    void loadEvents();
-  };
+  const handleRetryCamera = useCallback(
+    (cameraId: string) => {
+      setStatusErrorMap((prev) => ({ ...prev, [cameraId]: false }));
+      setUnknownCameraMap((prev) => ({ ...prev, [cameraId]: false }));
+      setPlayerEndedWaitMap((prev) => ({ ...prev, [cameraId]: false }));
+      void loadStatusForCamera(cameraId);
+      void loadEventsForCamera(cameraId);
+    },
+    [loadStatusForCamera, loadEventsForCamera],
+  );
 
-  const sortedEvents = useMemo(() => sortLiveEvents(events).slice(0, 20), [events]);
+  // 메인 1대 + 아래 작은 2대(서버 순서를 유지하며 메인만 분리)
+  const mainCamera = useMemo(() => {
+    if (cameras.length === 0) return null;
+    return cameras.find((c) => c.id === selectedCameraId) ?? cameras[0];
+  }, [cameras, selectedCameraId]);
 
-  const currentArea = status?.area ?? (series.length > 0 ? series[series.length - 1].area : 0);
-  const isSmokeActive = Boolean(status?.active);
-  const badgeText = statusBadgeLabel(displayState);
+  const secondaryCameras = useMemo(() => {
+    if (!mainCamera) return [];
+    return cameras.filter((c) => c.id !== mainCamera.id);
+  }, [cameras, mainCamera]);
 
-  const renderVideoSlot = () => {
-    if (displayState === "error") {
-      return (
-        <div className={styles.videoOverlayState} data-state="error" role="alert">
-          <p className={styles.videoStateTitle}>연결 실패 · 잠시 뒤 다시 시도</p>
-          <p className={styles.videoStateSub}>실시간 분석 서버 응답을 받지 못했습니다.</p>
-          <button type="button" className={styles.retryBtn} onClick={handleRetry}>
-            재시도
-          </button>
-        </div>
-      );
-    }
+  const expandedCamera = useMemo(
+    () => cameras.find((c) => c.id === expandedCameraId) ?? null,
+    [cameras, expandedCameraId],
+  );
 
-    if (displayState === "paused") {
-      return (
-        <div className={styles.videoOverlayState} data-state="paused" role="status">
-          <p className={styles.videoStateTitle}>
-            분석 일시 중지 · 마지막 분석 {formatKstTime(status?.at)}
-          </p>
-          <p className={styles.videoStateSub}>분석 신호가 재개되면 자동으로 영상과 상태가 복구됩니다.</p>
-        </div>
-      );
-    }
+  const modelName = useMemo(
+    () => pickModelName(statusMap as Record<string, LiveStatus | undefined>, cameras),
+    [statusMap, cameras],
+  );
 
-    if (displayState === "preparing") {
-      return (
-        <div className={styles.videoOverlayState} data-state="preparing" role="status">
-          <span className={styles.spinner} aria-hidden="true" />
-          <p className={styles.videoStateTitle}>영상 준비 중 (보통 20초 안에 시작)</p>
-          <p className={styles.videoStateSub}>시청 신호를 보냈습니다. 송출이 켜지면 자동으로 재생됩니다.</p>
-        </div>
-      );
-    }
-
-    // displayState === "live"
-    if (preview || playbackUrl === "") {
-      return <LivePlayer src={null} onEnded={handlePlayerEnded} />;
-    }
-
-    if (playbackUrl === null) {
-      return (
-        <div className={styles.videoOverlayState} data-state="preparing" role="status">
-          <span className={styles.spinner} aria-hidden="true" />
-          <p className={styles.videoStateTitle}>영상 준비 중 (보통 20초 안에 시작)</p>
-          <p className={styles.videoStateSub}>재생 주소를 불러오는 중입니다.</p>
-        </div>
-      );
-    }
-
-    return <LivePlayer src={playbackUrl} onEnded={handlePlayerEnded} />;
-  };
+  const liveBroadcastingCount = useMemo(
+    () =>
+      cameras.filter(
+        (c) => displayStateMap[c.id] === "live" && Boolean(statusMap[c.id]?.broadcasting),
+      ).length,
+    [cameras, displayStateMap, statusMap],
+  );
 
   return (
     <section
       className={styles.monitorSection}
       data-tour="cctv-live-monitor"
       data-testid="smoke-live-monitor"
-      aria-label="실시간 라이브"
+      aria-label="CCTV 실시간 연기 분석"
     >
-      {/* ── 상단 바: 제목 · 상태 배지 · 현재 연기 면적 ── */}
+      {/* ── 상단 바: 제목 + 물음표 안내 팝오버 · 오른쪽 끝 LIVE 송출 요약 ── */}
       <header className={styles.monitorHeader}>
-        <div className={styles.headerLeft}>
-          <div className={styles.titleRow}>
-            <h2 className={styles.monitorTitle}>실시간 라이브</h2>
-            <span className={styles.liveBadge} data-state={displayState}>
-              {badgeText}
-            </span>
-          </div>
-          <p className={styles.headerMeta}>
-            실시간 굴뚝 카메라 1대 · 기준 시각{" "}
-            <span className={styles.monoText}>{formatKstTime(status?.at)}</span>
-          </p>
+        <div className={styles.titleGroup} ref={infoAnchorRef}>
+          <h2 className={styles.monitorTitle}>CCTV · 실시간 연기 분석</h2>
+          <button
+            type="button"
+            className={styles.helpBtn}
+            onClick={() => setInfoOpen((prev) => !prev)}
+            aria-label="CCTV 실시간 연기 분석 안내"
+            aria-expanded={infoOpen}
+            aria-haspopup="dialog"
+            title="이 화면은 한국 굴뚝이 아닙니다. 네덜란드 Tata Steel 공개 라이브 연구 시연 안내 보기"
+          >
+            ?
+          </button>
+
+          {infoOpen && (
+            <div
+              className={styles.helpPopover}
+              role="dialog"
+              aria-label="실시간 연기 분석 안내"
+              data-testid="cctv-help-popover"
+            >
+              <p className={styles.helpLead}>이 화면은 한국 굴뚝이 아닙니다.</p>
+              <p className={styles.helpBody}>
+                네덜란드 IJmuiden(에이마위던)의 Tata Steel 제철소를 시민 단체 FrisseWind가 공개
+                라이브로 비추는 영상입니다.
+              </p>
+              <p className={styles.helpBody}>
+                이 영상을 실시간으로 받아 AI(YOLO)로 연기처럼 보이는 영역을 찾아 표시하고, 일정
+                크기 이상이 이어지면 &ldquo;연기 감지&rdquo;로 기록합니다.
+              </p>
+              <ul className={styles.helpList}>
+                <li>면적 %는 화면에서 연기로 보이는 비율이며 배출 농도나 법정 기준과 무관합니다.</li>
+                <li>수증기에도 반응할 수 있는 연구 시연입니다.</li>
+                <li>국내 굴뚝 관제(TMS 측정값)와는 연결되지 않습니다.</li>
+              </ul>
+              {modelName && (
+                <p className={styles.helpModelMeta} data-testid="cctv-help-model">
+                  분석 모델: {modelName}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
-        <div className={styles.areaMetricBox} data-active={isSmokeActive ? "true" : undefined}>
-          <div className={styles.areaMetricLabelRow}>
-            <span className={styles.areaMetricLabel}>현재 연기 면적</span>
-            {isSmokeActive ? (
-              <span className={styles.activeTag}>연기 감지 중</span>
+        {camerasState === "ready" && (
+          <div className={styles.headerLiveSummary} data-testid="cctv-live-summary">
+            {liveBroadcastingCount > 0 ? (
+              <>
+                <span className={styles.liveRedDot} aria-hidden="true" />
+                <span className={styles.headerLiveWord}>LIVE</span>
+                <span className={styles.headerLiveCount}>
+                  {cameras.length}대 중 {liveBroadcastingCount}대 송출 중
+                </span>
+              </>
             ) : (
-              <span className={styles.idleTag}>정상 감시 중</span>
+              <>
+                <span className={styles.preparingGrayDot} aria-hidden="true" />
+                <span className={styles.headerStandbyText}>송출 대기</span>
+              </>
             )}
           </div>
-          <div className={styles.areaMetricValue} data-testid="live-current-area">
-            {formatAreaPercent(currentArea)}
-          </div>
-        </div>
+        )}
       </header>
 
-      {/* ── 본문(12-08): 가운데 큰 16:9 영상 → 아래 왼쪽 최근 5분 그래프 + 오른쪽 경보 목록 ── */}
-      <div className={styles.videoHero}>
-        <div className={styles.videoStage} data-state={displayState}>
-          {renderVideoSlot()}
+      {/* ── 503 시연 준비 중 / 카메라 목록 로드 실패 / 로딩 상태 ── */}
+      {camerasState === "not_configured" && (
+        <div className={styles.stateNoticePanel} data-state="not-configured" role="status">
+          <p className={styles.stateNoticeTitle}>시연 준비 중</p>
+          <p className={styles.stateNoticeSub}>
+            실시간 연기 분석 카메라가 아직 연결되지 않았습니다. 환경 구성이 끝나면 자동으로
+            표시됩니다.
+          </p>
         </div>
-      </div>
+      )}
 
-      <div className={styles.monitorGrid}>
-        <div className={styles.mediaCol}>
-          <LiveAreaChart points={series} />
+      {camerasState === "error" && (
+        <div className={styles.stateNoticePanel} data-state="error" role="alert">
+          <p className={styles.stateNoticeTitle}>카메라 목록을 불러오지 못했습니다</p>
+          <p className={styles.stateNoticeSub}>잠시 뒤 다시 시도해 주세요.</p>
+          <button type="button" className={styles.retryBtn} onClick={() => void loadCameras()}>
+            재시도
+          </button>
         </div>
+      )}
 
-        <aside className={styles.eventsPanel} aria-label="실시간 경보 목록">
-          <div className={styles.eventsHead}>
-            <h3 className={styles.subHeading}>경보 목록</h3>
-            <span className={styles.eventsCount}>최신 {sortedEvents.length}건</span>
+      {camerasState === "loading" && (
+        <div className={styles.stateNoticePanel} data-state="loading" role="status">
+          <div className={styles.preparingBarTrack} aria-hidden="true">
+            <div className={styles.preparingBarFill} />
           </div>
+          <p className={styles.stateNoticeTitle}>카메라 목록 불러오는 중</p>
+        </div>
+      )}
 
-          <div className={styles.eventsList} role="list">
-            {sortedEvents.length === 0 ? (
-              <p className={styles.eventsEmpty}>최근 경보 이력이 없습니다.</p>
+      {/* ── 본문: 왼쪽 메인 1대(+ 얇은 5분 그래프) + 아래 작은 2대 / 오른쪽 연기 감지 기록(360px) ── */}
+      {camerasState === "ready" && (
+        <div className={styles.wallLayout}>
+          <div className={styles.wallMainCol}>
+            {!mainCamera ? (
+              <div className={styles.stateNoticePanel} role="status">
+                <p className={styles.stateNoticeTitle}>표시할 카메라가 없습니다</p>
+              </div>
             ) : (
-              sortedEvents.map((ev) => {
-                const ongoing = ev.state === "confirmed";
-                const peakVal = ev.max_area ?? ev.area_at_confirm;
-                const kstConfirmed = formatKstTime(ev.confirmed_at);
-                return (
-                  <div
-                    key={ev.event_id}
-                    role="listitem"
-                    className={styles.eventItem}
-                    data-ongoing={ongoing ? "true" : undefined}
-                  >
-                    <div className={styles.eventMain}>
-                      <div className={styles.eventTopLine}>
-                        <span
-                          className={ongoing ? styles.eventOngoingLabel : styles.eventReasonLabel}
-                        >
-                          {ongoing ? "진행 중" : formatEndedBy(ev.ended_by)}
-                        </span>
-                        <span className={styles.eventClock}>{kstConfirmed}</span>
-                      </div>
+              <>
+                <div className={styles.mainStageWrap} data-testid="main-camera-slot">
+                  <CameraTile
+                    key={mainCamera.id}
+                    camera={mainCamera}
+                    variant="main"
+                    status={statusMap[mainCamera.id] ?? null}
+                    displayState={displayStateMap[mainCamera.id] ?? "preparing"}
+                    unknownCamera={Boolean(unknownCameraMap[mainCamera.id])}
+                    playbackUrl={playbackUrlMap[mainCamera.id] ?? null}
+                    visible={Boolean(visibleMap[mainCamera.id])}
+                    expandedActive={expandedCameraId === mainCamera.id}
+                    preview={preview}
+                    onSelect={() => setSelectedCameraId(mainCamera.id)}
+                    onExpand={() => setExpandedCameraId(mainCamera.id)}
+                    onRetry={() => handleRetryCamera(mainCamera.id)}
+                    onPlayerEnded={() => handlePlayerEnded(mainCamera.id)}
+                    tileRef={(el) => registerTileRef(mainCamera.id, el)}
+                    footerSlot={
+                      <LiveAreaChart
+                        cameraName={mainCamera.name}
+                        points={seriesByCamera[mainCamera.id] ?? []}
+                        currentArea={statusMap[mainCamera.id]?.area}
+                        active={Boolean(statusMap[mainCamera.id]?.active)}
+                      />
+                    }
+                  />
+                </div>
 
-                      <div className={styles.eventStatsRow}>
-                        <span>
-                          지속{" "}
-                          <strong>{ongoing ? "진행 중" : formatDuration(ev.duration_s)}</strong>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          최대{" "}
-                          <strong className={styles.eventPeakText}>
-                            {formatAreaPercent(peakVal)}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-
-                    {ev.snapshot_url ? (
-                      <button
-                        type="button"
-                        className={styles.thumbBtn}
-                        onClick={() => setLightboxEvent(ev)}
-                        aria-label={`${kstConfirmed} 경보 사진 크게 보기`}
-                      >
-                        <img
-                          src={ev.snapshot_url}
-                          alt={`${kstConfirmed} 연기 감지 스냅샷`}
-                          className={styles.thumbImg}
-                          referrerPolicy="no-referrer"
-                        />
-                      </button>
-                    ) : (
-                      <div className={styles.thumbEmpty} aria-hidden="true">
-                        사진 없음
-                      </div>
-                    )}
+                {secondaryCameras.length > 0 && (
+                  <div className={styles.secondaryGrid} data-testid="secondary-cameras-grid">
+                    {secondaryCameras.map((cam) => (
+                      <CameraTile
+                        key={cam.id}
+                        camera={cam}
+                        variant="secondary"
+                        status={statusMap[cam.id] ?? null}
+                        displayState={displayStateMap[cam.id] ?? "preparing"}
+                        unknownCamera={Boolean(unknownCameraMap[cam.id])}
+                        playbackUrl={playbackUrlMap[cam.id] ?? null}
+                        visible={Boolean(visibleMap[cam.id])}
+                        expandedActive={expandedCameraId === cam.id}
+                        preview={preview}
+                        onSelect={() => setSelectedCameraId(cam.id)}
+                        onExpand={() => setExpandedCameraId(cam.id)}
+                        onRetry={() => handleRetryCamera(cam.id)}
+                        onPlayerEnded={() => handlePlayerEnded(cam.id)}
+                        tileRef={(el) => registerTileRef(cam.id, el)}
+                      />
+                    ))}
                   </div>
-                );
-              })
+                )}
+              </>
             )}
           </div>
-        </aside>
-      </div>
 
-      {/* ── 하단 고정 문구 ── */}
-      <footer className={styles.monitorFooter}>
-        연구 시연 · 수증기에 반응할 수 있음 · 연기 자동 감지 · 초당 2회 판독
-      </footer>
+          <UnifiedAlertLog
+            events={unifiedEvents}
+            pinnedUrls={pinnedUrls}
+            newEventIds={newEventIds}
+            selectedCameraId={mainCamera?.id ?? null}
+            cameraCount={cameras.length}
+            onSelectCamera={(camId) => setSelectedCameraId(camId)}
+            onOpenLightbox={(ev, imgUrl) => setLightbox({ event: ev, imgUrl })}
+            onSnapshotError={handleSnapshotError}
+          />
+        </div>
+      )}
 
-      {/* ── 경보 사진 확대 라이트박스 ── */}
-      {lightboxEvent && lightboxEvent.snapshot_url && (
+      {/* ── 카메라 전체 화면(확대) 모달 (Esc 닫기) ── */}
+      {expandedCamera && (
         <div
           className={styles.lightboxBackdrop}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setLightboxEvent(null);
+            if (e.target === e.currentTarget) setExpandedCameraId(null);
+          }}
+        >
+          <div
+            className={styles.expandDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${expandedCamera.name} 전체 화면`}
+          >
+            <div className={styles.lightboxHead}>
+              <div className={styles.expandHeadLeft}>
+                <strong className={styles.expandTitle}>{expandedCamera.name}</strong>
+                {displayStateMap[expandedCamera.id] === "live" &&
+                  Boolean(statusMap[expandedCamera.id]?.broadcasting) && (
+                    <span className={styles.livePillInline}>
+                      <span className={styles.liveRedDot} aria-hidden="true" />
+                      <span>LIVE</span>
+                    </span>
+                  )}
+                {statusMap[expandedCamera.id]?.active && (
+                  <span className={styles.smokeAlarmBadge}>연기 감지</span>
+                )}
+                <span className={styles.monoText}>
+                  연기 {formatAreaPercent(statusMap[expandedCamera.id]?.area)}
+                </span>
+              </div>
+              <button
+                type="button"
+                className={styles.lightboxCloseBtn}
+                onClick={() => setExpandedCameraId(null)}
+                aria-label="전체 화면 닫기"
+              >
+                닫기
+              </button>
+            </div>
+            <div
+              className={styles.expandVideoStage}
+              data-state={displayStateMap[expandedCamera.id] ?? "preparing"}
+            >
+              {displayStateMap[expandedCamera.id] === "live" ? (
+                <LivePlayer
+                  src={
+                    preview || playbackUrlMap[expandedCamera.id] === ""
+                      ? null
+                      : playbackUrlMap[expandedCamera.id] ?? null
+                  }
+                  onEnded={() => handlePlayerEnded(expandedCamera.id)}
+                  paused={false}
+                  cameraName={expandedCamera.name}
+                />
+              ) : displayStateMap[expandedCamera.id] === "paused" ? (
+                <div className={styles.videoOverlayState} data-state="paused" role="status">
+                  <span className={styles.pausedIcon} aria-hidden="true">
+                    ⏸
+                  </span>
+                  <p className={styles.videoStateTitle}>분석 일시 중지</p>
+                  <p className={styles.videoStateSub}>
+                    {statusMap[expandedCamera.id]?.at
+                      ? `마지막 분석 ${formatKstHm(statusMap[expandedCamera.id]?.at)}`
+                      : "분석 신호가 복구되면 자동으로 재개됩니다."}
+                  </p>
+                </div>
+              ) : displayStateMap[expandedCamera.id] === "error" ? (
+                <div className={styles.videoOverlayState} data-state="error" role="alert">
+                  <p className={styles.videoStateTitle}>연결 실패 · 잠시 뒤 다시 시도</p>
+                </div>
+              ) : (
+                <div className={styles.videoOverlayState} data-state="preparing" role="status">
+                  <div className={styles.preparingBarTrack} aria-hidden="true">
+                    <div className={styles.preparingBarFill} />
+                  </div>
+                  <p className={styles.videoStateTitle}>송출 준비 중</p>
+                  <p className={styles.videoStateSub}>보통 20초 안팎이면 영상이 시작됩니다.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 경보 사진 확대 라이트박스 (카메라 이름 · KST 시각 · 확정/최대 면적 · 상태) ── */}
+      {lightbox && (
+        <div
+          className={styles.lightboxBackdrop}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLightbox(null);
           }}
         >
           <div
@@ -597,26 +796,34 @@ export default function LiveMonitor() {
           >
             <div className={styles.lightboxHead}>
               <div className={styles.lightboxMeta}>
-                <strong>{formatKstTime(lightboxEvent.confirmed_at)} 경보 스냅샷</strong>
+                <div className={styles.lightboxTitleRow}>
+                  <strong>{lightbox.event.cameraName}</strong>
+                  <span className={styles.lightboxTime}>
+                    {formatKstTime(lightbox.event.confirmed_at)} (KST)
+                  </span>
+                </div>
                 <span>
-                  {lightboxEvent.state === "confirmed"
-                    ? "진행 중"
-                    : `${formatEndedBy(lightboxEvent.ended_by)} · 지속 ${formatDuration(lightboxEvent.duration_s)}`}
-                  {" · "}최대 {formatAreaPercent(lightboxEvent.max_area ?? lightboxEvent.area_at_confirm)}
+                  {lightbox.event.state === "confirmed"
+                    ? "감지 중"
+                    : `끝남 · ${formatEndedBy(lightbox.event.ended_by)} · 지속 ${formatDuration(lightbox.event.duration_s)}`}
+                  {" · "}확정 {formatAreaPercent(lightbox.event.area_at_confirm)}
+                  {lightbox.event.max_area !== undefined
+                    ? ` · 최대 ${formatAreaPercent(lightbox.event.max_area)}`
+                    : ""}
                 </span>
               </div>
               <button
                 type="button"
                 className={styles.lightboxCloseBtn}
-                onClick={() => setLightboxEvent(null)}
+                onClick={() => setLightbox(null)}
                 aria-label="사진 닫기"
               >
                 닫기
               </button>
             </div>
             <img
-              src={lightboxEvent.snapshot_url}
-              alt={`${formatKstTime(lightboxEvent.confirmed_at)} 연기 감지 확대 스냅샷`}
+              src={lightbox.imgUrl}
+              alt={`${lightbox.event.cameraName} ${formatKstTime(lightbox.event.confirmed_at)} 연기 감지 확대 스냅샷`}
               className={styles.lightboxImg}
               referrerPolicy="no-referrer"
             />
