@@ -3,6 +3,7 @@ import {
   allSiteStates,
   countByLevel,
   formatSlot,
+  parseNumber,
   ratioOf,
   stackRatioAt,
   type DayData,
@@ -274,6 +275,42 @@ export interface SeriesPoint {
   date: string;
   nox: number | null;
   sox: number | null;
+  /** 값이 없을 때 이유: '미수신'(공단이 안 보냄) 또는 공단 상태 문구(예: 통신불량). 값이 있으면 null */
+  noxNote?: string | null;
+  soxNote?: string | null;
+}
+
+/** 빈 칸 이유(12-09): 원문이 없으면 미수신, 숫자가 아닌 원문은 공단 상태 문구 그대로, 기준값이 없으면 기준값 없음 */
+export function missingReason(raw: string | null | undefined, limit: string | null | undefined, ratio: number | null): string | null {
+  if (ratio !== null) return null;
+  if (raw === null || raw === undefined || raw.trim() === "") return "미수신";
+  if (parseNumber(raw) === null) return raw.trim();
+  if (parseNumber(limit ?? null) === null) return "기준값 없음";
+  return "미수신";
+}
+
+/**
+ * 빈 구간(12-09): 보이는 물질이 모두 빈 칸이 2칸 이상 이어진 곳. 앞뒤에 값이 있는지도 알려 준다
+ * (앞뒤 모두 있으면 점선으로 잇고, 끝까지 비면 '미수신' 띠만).
+ */
+export function missingRuns(
+  points: ReadonlyArray<SeriesPoint>,
+  keys: ReadonlyArray<"nox" | "sox">,
+  minLen = 2,
+): Array<{ from: number; to: number; closed: boolean }> {
+  const empty = (p: SeriesPoint) => keys.every((k) => p[k] === null);
+  const hasAny = points.some((p) => !empty(p));
+  if (!hasAny) return [];
+  const runs: Array<{ from: number; to: number; closed: boolean }> = [];
+  let i = 0;
+  while (i < points.length) {
+    if (!empty(points[i])) { i += 1; continue; }
+    let j = i;
+    while (j + 1 < points.length && empty(points[j + 1])) j += 1;
+    if (j - i + 1 >= minLen) runs.push({ from: i, to: j, closed: i > 0 && j < points.length - 1 });
+    i = j + 1;
+  }
+  return runs;
 }
 
 /** 추세 차트 기간. all은 예전 저장값 호환용(가진 자료 전부)이고 버튼으로는 내놓지 않는다 */
@@ -374,6 +411,9 @@ export function buildPollutantPoints(
       nox: ratioOf(s.nox[i] ?? null, s.noxLimit),
       sox: ratioOf(s.sox[i] ?? null, s.soxLimit),
     });
+    const pt = out[out.length - 1];
+    pt.noxNote = missingReason(s.nox[i] ?? null, s.noxLimit, pt.nox);
+    pt.soxNote = missingReason(s.sox[i] ?? null, s.soxLimit, pt.sox);
   }
   return out;
 }

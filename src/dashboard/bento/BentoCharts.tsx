@@ -8,6 +8,7 @@ import {
   chartYMax,
   chartYTicks,
   isLongPeriod,
+  missingRuns,
   seriesSegments,
   computeRpmSweepRatio,
   gaugeArcPoint,
@@ -663,6 +664,20 @@ export function PollutantTrendChart({
     longPeriod ? (tickDatesRepeat ? `${pt.date} ${pt.label}` : pt.date) : pt.label;
 
   const primaryGeom = primaryKey === "sox" ? soxGeom : noxGeom;
+
+  // 빈 구간(12-09): 공단이 안 보낸 칸이 이어지면 옅은 띠 + '미수신', 앞뒤 값이 있으면 점선으로 잇는다
+  const shownKeys = useMemo(
+    () => [...(showNox ? (["nox"] as const) : []), ...(showSox ? (["sox"] as const) : [])],
+    [showNox, showSox],
+  );
+  const gapRuns = useMemo(() => missingRuns(points, shownKeys), [points, shownKeys]);
+  const slotW = points.length > 1 ? actualW / (points.length - 1) : actualW;
+  const bridgeOf = (key: "nox" | "sox", from: number, to: number) => {
+    const a = points[from - 1]?.[key];
+    const b = points[to + 1]?.[key];
+    if (a === null || a === undefined || b === null || b === undefined) return null;
+    return { x1: xAt(from - 1), y1: yAt(a), x2: xAt(to + 1), y2: yAt(b) };
+  };
   const hoverX = isHovering ? xAt(hoverIdx) : null;
   const hoverNoxY = hoverNox !== null ? yAt(hoverNox) : null;
   const hoverSoxY = hoverSox !== null ? yAt(hoverSox) : null;
@@ -890,6 +905,30 @@ export function PollutantTrendChart({
             <path d={primaryGeom.areaD} fill={`url(#hatch-${uid})`} />
           )}
 
+          {/* 빈 구간: 옅은 띠 + '미수신' + 앞뒤 값을 잇는 점선 */}
+          {gapRuns.map((g) => {
+            const x1 = Math.max(padL, xAt(g.from) - slotW / 2);
+            const x2 = Math.min(nowX, xAt(g.to) + slotW / 2);
+            const w = x2 - x1;
+            return (
+              <g key={`gap-${g.from}`} aria-hidden="true">
+                <rect x={x1} y={padT} width={w} height={plotH} fill={isEmerald ? "rgba(0,0,0,0.16)" : "rgba(127,127,127,0.08)"} />
+                {w >= 44 && (
+                  <text x={x1 + w / 2} y={padT + plotH / 2} textAnchor="middle" className={isEmerald ? styles.svgAxisLight : styles.svgAxisMuted}>
+                    미수신
+                  </text>
+                )}
+                {g.closed &&
+                  shownKeys.map((k) => {
+                    const b = bridgeOf(k, g.from, g.to);
+                    return b ? (
+                      <line key={k} {...b} stroke={k === "nox" ? NOX_COLOR : SOX_COLOR} strokeOpacity="0.55" strokeWidth="1.6" strokeDasharray="3 5" />
+                    ) : null;
+                  })}
+              </g>
+            );
+          })}
+
           {/* 호버 시에만 표시되는 세로 강조 띠 */}
           {isHovering && hoverX !== null && (
             <rect x={hoverX - 5} y={padT + 6} width="10" height={plotH - 6} rx="4" fill={`url(#band-${uid})`} />
@@ -1103,7 +1142,7 @@ export function PollutantTrendChart({
         </svg>
 
         {/* 호버 시에만 표시되는 어두운 시점 상세 툴팁 */}
-        {isHovering && hoveredPoint && (hoverNox !== null || hoverSox !== null) && (
+        {isHovering && hoveredPoint && (hoverNox !== null || hoverSox !== null || (showNox && hoveredPoint.noxNote) || (showSox && hoveredPoint.soxNote)) && (
           <motion.div
             key={`${hoverIdx}-${mode}`}
             className={styles.compareTooltip}
@@ -1120,16 +1159,24 @@ export function PollutantTrendChart({
                 </span>
               )}
             </div>
-            {showNox && hoverNox !== null && (
+            {showNox && (hoverNox !== null || hoveredPoint.noxNote) && (
               <div className={styles.tooltipRow}>
                 <span className={styles.tooltipTime} style={{ color: NOX_COLOR }}>NOx</span>
-                <strong className={styles.tooltipVal}>{hoverNox.toFixed(1)}%</strong>
+                {hoverNox !== null ? (
+                  <strong className={styles.tooltipVal}>{hoverNox.toFixed(1)}%</strong>
+                ) : (
+                  <span className={styles.tooltipMissing}>{hoveredPoint.noxNote}</span>
+                )}
               </div>
             )}
-            {showSox && hoverSox !== null && (
+            {showSox && (hoverSox !== null || hoveredPoint.soxNote) && (
               <div className={styles.tooltipRow}>
                 <span className={styles.tooltipTime} style={{ color: SOX_COLOR }}>SOx</span>
-                <strong className={styles.tooltipVal}>{hoverSox.toFixed(1)}%</strong>
+                {hoverSox !== null ? (
+                  <strong className={styles.tooltipVal}>{hoverSox.toFixed(1)}%</strong>
+                ) : (
+                  <span className={styles.tooltipMissing}>{hoveredPoint.soxNote}</span>
+                )}
               </div>
             )}
           </motion.div>

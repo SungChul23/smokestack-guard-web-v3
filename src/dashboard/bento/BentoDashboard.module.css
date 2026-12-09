@@ -5010,3 +5010,10 @@
   background: var(--panel);
   z-index: 1;
 }
+
+/* 그래프 툴팁: 빈 칸 이유(미수신·공단 상태 문구, 12-09) */
+.tooltipMissing {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-3);
+}

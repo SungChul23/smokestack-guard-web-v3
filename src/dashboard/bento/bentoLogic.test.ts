@@ -329,3 +329,28 @@ describe("chartYMax / chartYTicks (12-08)", () => {
     expect(chartYTicks(200)).toEqual([0, 50, 100, 200]);
   });
 });
+
+describe("빈 칸 이유·빈 구간 (12-09)", () => {
+  it("missingReason: 원문 없음 → 미수신, 상태 문구는 그대로, 기준값 없음", async () => {
+    const { missingReason } = await import("./bentoLogic");
+    expect(missingReason(null, "100", null)).toBe("미수신");
+    expect(missingReason("통신불량", "100", null)).toBe("통신불량");
+    expect(missingReason("12.5", null, null)).toBe("기준값 없음");
+    expect(missingReason("12.5", "100", 12.5)).toBeNull();
+  });
+
+  it("missingRuns: 보이는 물질이 모두 빈 칸이 2칸 이상 이어진 곳, 앞뒤 값이 있으면 closed", async () => {
+    const { missingRuns } = await import("./bentoLogic");
+    const pt = (nox: number | null, sox: number | null) => ({ slot: 0, label: "", date: "", nox, sox });
+    const pts = [pt(1, 1), pt(null, null), pt(null, null), pt(null, 2), pt(null, null), pt(3, null), pt(null, null), pt(null, null)];
+    expect(missingRuns(pts, ["nox", "sox"])).toEqual([
+      { from: 1, to: 2, closed: true },
+      { from: 6, to: 7, closed: false },
+    ]);
+    expect(missingRuns(pts, ["nox"])).toEqual([
+      { from: 1, to: 4, closed: true },
+      { from: 6, to: 7, closed: false },
+    ]);
+    expect(missingRuns([pt(null, null), pt(null, null)], ["nox"])).toEqual([]);
+  });
+});
