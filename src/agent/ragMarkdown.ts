@@ -5,9 +5,9 @@ export interface TextSegment {
   value: string;
 }
 
-/** HTML 주석(예: <!-- 쪽 1 -->)을 제거하되 <개정 2026. 11. 10.> 같은 법령 표기는 그대로 보존한다. */
+/** HTML 주석(예: <!-- 쪽 1 -->)을 제거하되 <개정 2026. 11. 10.> 같은 법령 표기는 그대로 보존한다. 줄 앞 들여쓰기(목록 단계)는 남긴다. */
 export function stripHtmlComments(raw: string): string {
-  return raw.replace(/<!--[\s\S]*?-->/g, "").replace(/[ \t]{2,}/g, " ");
+  return raw.replace(/<!--[\s\S]*?-->/g, "").replace(/(\S)[ \t]{2,}/g, "$1 ");
 }
 
 function escapePipe(cell: string): string {
@@ -78,6 +78,21 @@ export function convertTsvTablesToGfm(raw: string): string {
 }
 
 /**
+ * `**104곳(사업장 82곳)**이고`처럼 굵은 글씨가 괄호·기호로 끝나고 한글이 바로 붙으면 마크다운 규칙상 굵게로 읽히지 않아 별표가 그대로 보인다.
+ * 굵은 글씨 안쪽의 그 자리에 보이지 않는 글자(U+2060)를 넣어 굵게로 읽히게 한다.
+ */
+export function fixBoldNextToLetters(line: string): string {
+  return line
+    .split(/(`[^`]*`)/)
+    .map((part, i) => i % 2 ? part : part.replace(/\*\*(?!\s)([^*\n]*[^*\s])\*\*/gu, (whole, body: string, at: number, all: string) => {
+      const before = /[\p{L}\p{N}]$/u.test(all.slice(0, at)) && /^[\p{P}\p{S}]/u.test(body);
+      const after = /^[\p{L}\p{N}]/u.test(all.slice(at + whole.length)) && /[\p{P}\p{S}]$/u.test(body);
+      return `**${before ? "\u2060" : ""}${body}${after ? "\u2060" : ""}**`;
+    }))
+    .join("");
+}
+
+/**
  * RAG 응답 마크다운을 렌더링 전에 정리한다.
  * - 코드 블록 밖의 HTML 주석(<!-- 쪽 1 -->) 제거
  * - 탭 구분 원문 인용 표를 GFM 표로 자동 변환
@@ -96,7 +111,7 @@ export function preprocessRagMarkdown(raw: string): string {
     if (isTsvLine(line)) {
       return line.replace(/<!--[\s\S]*?-->/g, "");
     }
-    return stripHtmlComments(line);
+    return fixBoldNextToLetters(stripHtmlComments(line));
   });
   return convertTsvTablesToGfm(cleaned.join("\n"));
 }

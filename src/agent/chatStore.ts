@@ -413,7 +413,7 @@ function runPlan(plan: QueryPlan, source: CardSource = "help", summary = "") {
   const body = { plan, seen, source, summary: summary.slice(0, 500), ...(cid ? { conversation_id: cid } : {}) };
   postJson(`${CARD_URL}/agent/card`, body)
     .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => null))?.detail ?? String(r.status)))))
-    .then((r: { result: ToolResultView; text: string; details?: string[]; engine?: Engine; catalog_version?: string; plan_key?: string | null; next?: NextCard | null; conversation_id?: string }) => {
+    .then((r: { result: ToolResultView; text: string; details?: string[]; engine?: Engine; catalog_version?: string; plan_key?: string | null; next?: NextCard | null; conversation_id?: string } & Pick<AskReply, "results" | "form" | "pick" | "trace">) => {
       if (mine === epoch && r.plan_key && !seen.includes(r.plan_key)) seen = [...seen, r.plan_key].slice(-50);
       if (mine === epoch && r.conversation_id) useChat.setState({ conversationId: r.conversation_id });
       const res = r.result;
@@ -423,7 +423,14 @@ function runPlan(plan: QueryPlan, source: CardSource = "help", summary = "") {
       }
       const stale = r.catalog_version && r.catalog_version !== CATALOG_VERSION && res.status !== "ok"
         ? "\n\n화면의 카드 목록이 서버와 다릅니다. 새로고침하면 맞춰집니다." : "";
-      reply({ text: r.text + stale, result: res, plan, engine: r.engine, details: r.details?.length ? r.details : undefined, next: r.next ?? undefined });
+      reply({
+        text: r.text + stale, result: res, plan, engine: r.engine, details: r.details?.length ? r.details : undefined, next: r.next ?? undefined,
+        // 폼을 채워 처음 질문의 남은 부분까지 이어 답한 경우에만 온다: 더 조회한 표, 또 빠진 요소의 폼·후보, 응답 흐름
+        extra: r.results?.slice(1),
+        form: r.form ? { card: r.form.card, args: r.form.args, missing: r.form.missing } : undefined,
+        pick: (r.pick as unknown as Msg["pick"]) ?? undefined,
+        path: r.trace?.steps,
+      });
     })
     .catch((e: Error) => reply({ text: friendlyError(e, "card").text }));
 }

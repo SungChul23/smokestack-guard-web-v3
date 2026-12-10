@@ -109,14 +109,14 @@ function ThinkingIndicator({ onStageChange }: { onStageChange?: (copy: string) =
 const KIND_ICON: Record<string, string> = { regex: "🔵", guardrail: "🛡️", bedrock: "🟠", code: "⚪", db: "🟢", card: "🟣" };
 const KIND_NAME: Record<string, string> = { regex: "정규식", guardrail: "가드레일", bedrock: "Bedrock", code: "코드", db: "DB", card: "카드" };
 
-/** 답을 내기까지 통과한 단계. 정규식 흐름을 손볼 때 어디서 갈렸는지 보려고 답 아래에 그대로 보여 준다. */
+/** 답을 내기까지 통과한 단계. 정규식 흐름을 손볼 때 어디서 갈렸는지 보려고 답 아래에 접어서 보여 준다(누르면 펼침). */
 function PathView({ steps }: { steps: Step[] }) {
   if (!steps.length) return null;
   // Bedrock 모델 호출 수(도구 고르기·법령 요약·연결 요약 단계). 토큰 합은 마지막 '요약' 단계에 있다
   const bedrock = steps.filter((s) => s.kind === "bedrock").length;
   return (
-    <div className={styles.path} aria-label="통과한 단계">
-      <strong>입력 → 흐름 → 출력{bedrock ? ` · Bedrock ${bedrock}회 호출` : " · Bedrock 호출 없음"}</strong>
+    <details className={styles.path} aria-label="통과한 단계">
+      <summary>응답 흐름 보기{bedrock ? ` · Bedrock ${bedrock}회 호출` : " · Bedrock 호출 없음"}</summary>
       <ol>
         {steps.map((s, i) => (
           <li key={i}>
@@ -125,7 +125,7 @@ function PathView({ steps }: { steps: Step[] }) {
           </li>
         ))}
       </ol>
-    </div>
+    </details>
   );
 }
 

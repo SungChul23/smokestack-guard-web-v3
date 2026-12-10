@@ -842,8 +842,9 @@
 }
 
 .path { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--border-strong); border-radius: 8px; font-size: 15px; line-height: 1.5; color: var(--muted); }
-.path strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
-.path ol { margin: 0; padding-left: 18px; }
+.path summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+.path summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.path ol { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 .path em { font-style: normal; color: var(--muted); }
 
 /* 운영 요약 리포트의 '자세히 보기'(섹션 전체 문장 + 표). 내려받기 전에는 짧은 요약만 펼쳐 둔다 */
