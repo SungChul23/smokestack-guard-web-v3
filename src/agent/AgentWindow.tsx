@@ -975,27 +975,6 @@ export default function AgentWindow({
                   {m.who === "agent" && (
                     <img src="/mascot.png" alt="" width={32} height={34} className={styles.mokiAvatar} />
                   )}
-                  {m.who === "agent" && (m.text || recvTs !== undefined) && (
-                    <div className={styles.msgActions}>
-                      {recvTs !== undefined && (
-                        <time className={styles.msgTime} dateTime={new Date(recvTs).toISOString()}>
-                          {formatClockTime(recvTs)}
-                        </time>
-                      )}
-                      {m.text && (
-                        <button
-                          type="button"
-                          className={`${styles.copyBtn} ${isCopied ? styles.copyDone : ""}`}
-                          aria-label={isCopied ? "복사됨" : "답변 복사"}
-                          title={isCopied ? "복사됨" : "답변 글 복사"}
-                          onClick={() => copyMessage(m.id, m.text ?? "")}
-                        >
-                          {isCopied ? <CheckIcon /> : <CopyIcon />}
-                          {isCopied && <span>복사됨</span>}
-                        </button>
-                      )}
-                    </div>
-                  )}
                   <Reveal
                     id={m.id}
                     text={m.text}
@@ -1074,6 +1053,28 @@ export default function AgentWindow({
                     {m.who === "agent" && !m.live && !m.plan && <small>화면 틀 미리보기입니다. 입력한 내용은 어디로도 전송되지 않습니다.</small>}
                     {m.next && m.id === messages[messages.length - 1]?.id && !pending && <NextCardView next={m.next} />}
                   </Reveal>
+                  {/* 복사·수신 시각은 답 맨 아래에 둔다(위에 띄우면 호버 때 답 첫 줄을 가렸다) */}
+                  {m.who === "agent" && (m.text || recvTs !== undefined) && (
+                    <div className={styles.msgActions}>
+                      {recvTs !== undefined && (
+                        <time className={styles.msgTime} dateTime={new Date(recvTs).toISOString()}>
+                          {formatClockTime(recvTs)}
+                        </time>
+                      )}
+                      {m.text && (
+                        <button
+                          type="button"
+                          className={`${styles.copyBtn} ${isCopied ? styles.copyDone : ""}`}
+                          aria-label={isCopied ? "복사됨" : "답변 복사"}
+                          title={isCopied ? "복사됨" : "답변 글 복사"}
+                          onClick={() => copyMessage(m.id, m.text ?? "")}
+                        >
+                          {isCopied ? <CheckIcon /> : <CopyIcon />}
+                          {isCopied && <span>복사됨</span>}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

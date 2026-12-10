@@ -467,31 +467,23 @@
 }
 .agent small { display: block; margin-top: 6px; color: var(--muted); font-size: 16px; }
 
-/* 에이전트 말풍선 호버·포커스 시 오른쪽 위 복사 아이콘과 수신 시각 */
+/* 에이전트 답 맨 아래 오른쪽: 수신 시각 + 복사. 답을 가리지 않게 흐름 안에 둔다 */
 .msgActions {
-  position: absolute;
-  top: -4px;
-  right: 0;
-  z-index: 2;
-  display: inline-flex;
+  display: flex;
+  justify-content: flex-end;
   align-items: center;
-  gap: 6px;
-  padding: 2px 2px 2px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--panel-solid) 92%, transparent);
-  opacity: 0;
-  pointer-events: none;
+  gap: 8px;
+  margin-top: 8px;
+  opacity: 0.7;
   transition: opacity 150ms var(--ease-out);
 }
 .agent:hover .msgActions,
 .agent:focus-within .msgActions {
   opacity: 1;
-  pointer-events: auto;
 }
 @media (hover: none) {
   .msgActions {
-    opacity: 0.9;
-    pointer-events: auto;
+    opacity: 1;
   }
 }
 .msgTime {
@@ -848,7 +840,7 @@
   position: static;
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 4px;
+  margin-top: 6px;
   padding: 0;
   background: transparent;
   opacity: 1;
