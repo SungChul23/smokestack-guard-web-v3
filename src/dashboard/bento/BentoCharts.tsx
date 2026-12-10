@@ -819,8 +819,10 @@ export function PollutantTrendChart({
   };
 
   const hoverX = isHovering ? xAt(hoverIdx) : null;
-  const tooltipLeftPct =
-    hoverX !== null ? Math.min(72, Math.max(16, (hoverX / W) * 100)) : 38;
+  const hoverPct = hoverX !== null ? (hoverX / W) * 100 : 38;
+  const tooltipOnLeft = hoverPct > 50;
+  const tooltipLeftPct = Math.min(54, Math.max(8, hoverPct));
+  const tooltipRightPct = Math.min(56, Math.max(18, 100 - hoverPct));
 
   const hoverHasContent =
     isHovering &&
@@ -1555,15 +1557,18 @@ export function PollutantTrendChart({
               })}
             </svg>
 
-            {/* 호버 시에만 표시되는 어두운 시점 상세 툴팁 */}
+            {/* 호버 시에만 표시되는 시점 상세 툴팁 (재마운트·겹침·라이트모드 대비 깨짐 방지) */}
             {isHovering && hoveredMeta && hoverHasContent && (
-              <motion.div
-                key={`${hoverIdx}-${isViewingExtra ? activeExtra : mode}`}
+              <div
                 className={styles.compareTooltip}
-                style={{ left: `${tooltipLeftPct.toFixed(1)}%` }}
-                initial={reduced ? false : { opacity: 0, scale: 0.94, y: 4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ duration: reduced ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+                data-side={tooltipOnLeft ? "left" : "right"}
+                data-light-surface={isLightSurface ? "true" : undefined}
+                style={
+                  {
+                    "--tip-left": `${tooltipLeftPct.toFixed(1)}%`,
+                    "--tip-right": `${tooltipRightPct.toFixed(1)}%`,
+                  } as React.CSSProperties
+                }
               >
                 <div className={styles.tooltipRow}>
                   <span className={styles.tooltipTime}>
@@ -1586,7 +1591,10 @@ export function PollutantTrendChart({
                   return (
                     <div key={s.id} className={styles.tooltipSeriesBlock}>
                       <div className={styles.tooltipRow}>
-                        <span className={styles.tooltipTime} style={{ color: s.color }}>{s.label}</span>
+                        <span className={styles.tooltipSeriesName}>
+                          <span className={styles.tooltipDot} style={{ background: s.color }} aria-hidden="true" />
+                          <span>{s.label}</span>
+                        </span>
                         {val !== null ? (
                           <strong className={styles.tooltipVal}>{val.toFixed(1)}%</strong>
                         ) : (
@@ -1599,7 +1607,7 @@ export function PollutantTrendChart({
                     </div>
                   );
                 })}
-              </motion.div>
+              </div>
             )}
           </>
         )}

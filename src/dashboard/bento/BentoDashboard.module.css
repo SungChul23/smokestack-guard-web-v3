@@ -1978,57 +1978,125 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 어두운 비교 툴팁 카드 — 오른쪽 끝 라벨·기준선과 겹치지 않도록 좌중단에 배치 */
+/* 시점 상세 호버 툴팁 — 다크/라이트 고대비 글래스 표면(중첩 blur 없음) + 좌/우 자동 반전 */
 .compareTooltip {
   position: absolute;
-  left: 38%;
-  top: 6px;
-  transform: translateX(-50%);
-  min-width: 128px;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: rgba(10, 10, 12, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #f5f5f7;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.44);
+  top: 8px;
+  min-width: 152px;
+  max-width: min(240px, calc(100% - 16px));
+  padding: 10px 13px;
+  border-radius: 16px;
+  background-color: rgba(18, 20, 24, 0.94);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 40%, transparent 72%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   pointer-events: none;
-  z-index: 4;
+  z-index: 6;
+  transition: left 90ms var(--ease-out), right 90ms var(--ease-out);
+}
+.compareTooltip[data-side="right"] {
+  left: calc(var(--tip-left, 38%) + 12px);
+  right: auto;
+}
+.compareTooltip[data-side="left"] {
+  right: calc(var(--tip-right, 24%) + 12px);
+  left: auto;
 }
 
 .tooltipRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 15px;
+  gap: 12px;
+  font-size: 14.5px;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .tooltipTime {
-  color: #8e8e93;
+  color: #b6bcc8;
+  font-weight: 600;
+}
+
+.tooltipSeriesName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.tooltipDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
 }
 
 .tooltipVal {
-  font-weight: 600;
+  font-weight: 700;
   color: #ffffff;
 }
 
 .tooltipDeltaChip {
   align-self: center;
-  padding: 2px 10px;
+  padding: 2px 9px;
   border-radius: 999px;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  background: rgba(255, 255, 255, 0.1);
-  color: #f5f5f7;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
 }
 .tooltipDeltaChip[data-pos="true"] {
-  background: rgba(61, 220, 132, 0.2);
-  color: #3ddc84;
+  background: rgba(61, 220, 132, 0.22);
+  color: #4ade80;
+}
+
+/* 라이트 모드 일반 카드(상세 팝업·추세 분석) 위 툴팁: 밝은 고대비 반투명 글래스 */
+.compareTooltip[data-light-surface="true"],
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip {
+  background-color: rgba(255, 255, 255, 0.95);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.45) 46%, transparent 76%);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  color: #0f1115;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+.compareTooltip[data-light-surface="true"] .tooltipTime,
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip .tooltipTime {
+  color: #475569;
+}
+.compareTooltip[data-light-surface="true"] .tooltipSeriesName,
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip .tooltipSeriesName {
+  color: #1e293b;
+}
+.compareTooltip[data-light-surface="true"] .tooltipVal,
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip .tooltipVal {
+  color: #0f1115;
+}
+.compareTooltip[data-light-surface="true"] .tooltipRawMeta,
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip .tooltipRawMeta {
+  color: #475569;
+}
+.compareTooltip[data-light-surface="true"] .tooltipMissing,
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip .tooltipMissing {
+  color: #64748b;
+}
+.compareTooltip[data-light-surface="true"] .tooltipDeltaChip,
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip .tooltipDeltaChip {
+  background: rgba(15, 23, 42, 0.08);
+  color: #1e293b;
+}
+.compareTooltip[data-light-surface="true"] .tooltipDeltaChip[data-pos="true"],
+:global(:root[data-theme="light"]) .surfaceChartCard .compareTooltip .tooltipDeltaChip[data-pos="true"] {
+  background: rgba(21, 128, 61, 0.14);
+  color: #15803d;
 }
 
 /* ═══════════════════════════════════════════
@@ -4640,29 +4708,33 @@
     padding: 5px 12px;
     font-size: var(--t-btn);
   }
-  .compareTooltip {
+  .compareTooltip,
+  .compareTooltip[data-side="left"],
+  .compareTooltip[data-side="right"] {
     position: static;
     transform: none;
     left: auto;
     top: auto;
     right: auto;
-    margin-top: 6px;
+    max-width: 100%;
+    margin-top: 8px;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 7px 10px;
-    border-radius: 11px;
+    gap: 6px 12px;
+    padding: 8px 12px;
+    border-radius: 14px;
     width: 100%;
     box-sizing: border-box;
   }
   .tooltipRow {
-    gap: 5px;
-    font-size: 13px;
+    gap: 6px;
+    font-size: var(--t-label);
   }
   .tooltipDeltaChip {
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: var(--t-label);
   }
 
   /* ── 즐겨찾기한 굴뚝: 모바일 가로 스와이프 스트립 (전체 항목 탐색) ── */
@@ -5737,8 +5809,7 @@
 .aiSummaryBanner,
 .aiGradeHero,
 .aiOutcomeStrip,
-.extraStateBox,
-.compareTooltip {
+.extraStateBox {
   background-color: var(--glass-surface-bg);
   background-image: var(--glass-surface-specular);
   border: 1px solid var(--glass-surface-border);
