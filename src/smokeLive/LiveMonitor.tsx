@@ -630,7 +630,10 @@ export default function LiveMonitor() {
               </p>
               <ul className={styles.helpList}>
                 <li>면적 %는 화면에서 연기로 보이는 비율이며 배출 농도나 법정 기준과 무관합니다.</li>
-                <li>수증기에도 반응할 수 있는 연구 시연입니다.</li>
+                <li>
+                  흰 수증기는 연기로 보지 않도록 학습해, 회색·갈색 같은 <strong>유색 연기</strong>에만
+                  반응합니다. (학습에 쓴 카메라 기준 수증기 오인 약 2%)
+                </li>
                 <li>국내 굴뚝 관제(TMS 측정값)와는 연결되지 않습니다.</li>
               </ul>
               {modelName && (
