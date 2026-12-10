@@ -13,7 +13,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 16.5px;
+  font-size: 17.5px;
   line-height: 1.48;
 }
 
@@ -119,7 +119,7 @@
 }
 
 .logoWord {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -196,37 +196,122 @@
 }
 
 .navCountBadge {
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   opacity: 0.84;
 }
 
-/* 모바일 상단 헤더 통합 AI 버튼 (데스크톱 숨김) */
+/* 상단 헤더 통합 AI 버튼 — 테두리를 따라 한 바퀴 도는 빛나는 링 애니메이션 */
 .aiAskBtn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 46px;
-  padding: 0 18px 0 11px;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px 0 13px;
   border-radius: 999px;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 72%, var(--border-strong));
-  background: var(--accent-weak);
-  color: var(--accent);
+  border: 0;
+  background: color-mix(in srgb, var(--accent) 34%, var(--panel-solid));
+  color: #ecfdf5;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   cursor: pointer;
   white-space: nowrap;
   flex: none;
-  transition: transform 160ms var(--ease-out), border-color 160ms, background 160ms;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 36%, transparent),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: transform 160ms var(--ease-out), box-shadow 180ms var(--ease-out);
+  animation: aiAskHaloPulse 3.2s ease-in-out infinite;
+}
+.aiAskBtn::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240px;
+  height: 240px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 175deg,
+    rgba(63, 191, 147, 0.35) 225deg,
+    #3ddc84 278deg,
+    #a7f3d0 315deg,
+    #ffffff 338deg,
+    #38bdf8 352deg,
+    transparent 360deg
+  );
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: aiBorderOrbit 2.6s linear infinite;
+  z-index: 0;
+  pointer-events: none;
+}
+.aiAskBtn::after {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 26%, var(--panel-solid)) 0%,
+    color-mix(in srgb, #0b261f 86%, var(--panel-solid)) 100%
+  );
+  z-index: 1;
+  pointer-events: none;
+  transition: background 180ms var(--ease-out);
+}
+.aiAskBtn > * {
+  position: relative;
+  z-index: 2;
+}
+:global(:root[data-theme="light"]) .aiAskBtn {
+  color: #064e3b;
+  background: color-mix(in srgb, var(--accent) 26%, #ffffff);
+  box-shadow:
+    0 0 0 1px rgba(15, 122, 92, 0.34),
+    0 0 18px rgba(16, 185, 129, 0.3),
+    0 4px 12px rgba(15, 23, 42, 0.1);
+}
+:global(:root[data-theme="light"]) .aiAskBtn::before {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 165deg,
+    rgba(15, 122, 92, 0.32) 220deg,
+    #0f7a5c 272deg,
+    #10b981 312deg,
+    #6ee7b7 334deg,
+    #0284c7 350deg,
+    transparent 360deg
+  );
+}
+:global(:root[data-theme="light"]) .aiAskBtn::after {
+  background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%);
 }
 .aiAskBtn:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, var(--panel-solid));
   transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 68%, transparent),
+    0 0 24px color-mix(in srgb, var(--accent) 52%, transparent),
+    0 6px 18px rgba(0, 0, 0, 0.32);
+}
+.aiAskBtn:hover::after {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 34%, var(--panel-solid)) 0%,
+    color-mix(in srgb, #0e3429 88%, var(--panel-solid)) 100%
+  );
+}
+:global(:root[data-theme="light"]) .aiAskBtn:hover::after {
+  background: linear-gradient(135deg, #d1fae5 0%, #f0fdf4 100%);
 }
 .aiAskBtn:active {
   transform: scale(0.95);
@@ -234,6 +319,29 @@
 .aiAskBtn:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+@keyframes aiBorderOrbit {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+@keyframes aiAskHaloPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
+      0 0 15px color-mix(in srgb, var(--accent) 32%, transparent),
+      0 4px 12px rgba(0, 0, 0, 0.24);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px color-mix(in srgb, var(--accent) 65%, transparent),
+      0 0 24px color-mix(in srgb, var(--accent) 52%, transparent),
+      0 4px 16px rgba(0, 0, 0, 0.28);
+  }
 }
 .aiAskIcon {
   flex: none;
@@ -261,7 +369,7 @@
   background: var(--panel-solid);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 500;
   cursor: text;
   flex: none;
@@ -295,7 +403,7 @@
   background: var(--panel-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
 }
@@ -419,7 +527,7 @@
 }
 
 .profileUserName {
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
@@ -428,7 +536,7 @@
 }
 
 .profileUserEmail {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
@@ -442,7 +550,7 @@
 }
 
 .profileSectionTitle {
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--text-2);
   letter-spacing: 0.02em;
@@ -463,7 +571,7 @@
 }
 
 .profileSettingLabel {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -486,7 +594,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -511,7 +619,7 @@
   background: var(--panel-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -536,7 +644,7 @@
   background: var(--panel-elevated);
   color: var(--text);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -558,7 +666,7 @@
   background: transparent;
   color: var(--lv-risk);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -618,14 +726,14 @@
 
 .cardTitle {
   margin: 0;
-  font-size: 18px;
+  font-size: 19.5px;
   font-weight: 600;
   color: var(--text);
   letter-spacing: -0.015em;
 }
 
 .cardSub {
-  font-size: 14.5px;
+  font-size: 16px;
   color: var(--text-2);
 }
 
@@ -640,7 +748,7 @@
   place-items: center;
   cursor: pointer;
   flex: none;
-  font-size: 16px;
+  font-size: 17.5px;
   transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .roundIconBtn:hover {
@@ -699,7 +807,7 @@
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--lv-warn);
   border: 1px solid rgba(224, 138, 44, 0.45);
@@ -709,7 +817,7 @@
 
 .heroTitle {
   margin: 0;
-  font-size: 21px;
+  font-size: 22.5px;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -754,13 +862,13 @@
 }
 
 .freshnessScore {
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--text);
 }
 
 .freshnessText {
-  font-size: 14.5px;
+  font-size: 16px;
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -788,7 +896,7 @@
 }
 
 .totalLabel {
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 500;
   color: var(--text-2);
   white-space: nowrap;
@@ -822,7 +930,7 @@
   border-radius: 999px;
   background: var(--accent-weak);
   border: 1.5px solid color-mix(in srgb, var(--accent) 44%, var(--border-strong));
-  font-size: 14.5px;
+  font-size: 16px;
   line-height: 1.3;
   white-space: nowrap;
   max-width: 100%;
@@ -874,7 +982,7 @@
 }
 
 .basisChip[data-prominent="true"] .basisPrefix {
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .basisChip[data-stale="true"] .basisPrefix {
@@ -882,14 +990,14 @@
 }
 
 .basisTime {
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .basisChip[data-prominent="true"] .basisTime {
-  font-size: 16px;
+  font-size: 17.5px;
 }
 
 .basisSep {
@@ -903,7 +1011,7 @@
 }
 
 .basisChip[data-prominent="true"] .basisAgo {
-  font-size: 13.5px;
+  font-size: 15.5px;
 }
 
 .basisChip[data-stale="true"] .basisAgo {
@@ -994,7 +1102,7 @@
   display: inline-grid;
   place-items: center;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 800;
   line-height: 1;
   cursor: pointer;
@@ -1027,7 +1135,7 @@
   background: var(--panel-solid);
   color: var(--text);
   border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border-strong));
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   box-shadow: var(--shadow-panel);
   pointer-events: none;
@@ -1084,7 +1192,7 @@
 }
 
 .basisHelpTitle {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--text);
   margin-bottom: 8px;
@@ -1096,7 +1204,7 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--text-2);
 }
@@ -1131,7 +1239,7 @@
   gap: 4px;
   padding: 6px 14px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
@@ -1198,14 +1306,14 @@
 }
 
 .stageTileLabel {
-  font-size: 17.5px;
+  font-size: 19px;
   color: var(--text);
   font-weight: 700;
 }
 
 .stageTileMin {
   margin-left: auto;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -1225,7 +1333,7 @@
 }
 
 .stageTileUnit {
-  font-size: 20px;
+  font-size: 21.5px;
   font-weight: 600;
   color: var(--text-2);
   letter-spacing: 0;
@@ -1233,7 +1341,7 @@
 
 .stageGridNote {
   margin: 8px 2px 0;
-  font-size: 12.5px;
+  font-size: 14.5px;
   line-height: 1.4;
   color: var(--text-3);
 }
@@ -1285,7 +1393,7 @@
   border-radius: 999px;
   background: rgba(10, 10, 11, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.22);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: #ffffff;
   white-space: nowrap;
@@ -1300,7 +1408,7 @@
 }
 
 .heroCarouselHint {
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.8);
   white-space: nowrap;
@@ -1369,7 +1477,7 @@
   border: 1px solid rgba(255, 255, 255, 0.26);
   background: rgba(10, 10, 11, 0.24);
   color: #ffffff;
-  font-size: 16px;
+  font-size: 17.5px;
   line-height: 1;
   display: grid;
   place-items: center;
@@ -1435,7 +1543,7 @@
 }
 
 .chartKicker {
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 600;
   opacity: 0.92;
 }
@@ -1446,7 +1554,7 @@
   color: inherit;
   border-radius: 999px;
   padding: 3px 11px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1474,7 +1582,7 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.2;
@@ -1529,7 +1637,7 @@
   background: transparent;
   color: rgba(255, 255, 255, 0.86);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -1583,7 +1691,7 @@
 }
 
 .extraLabel {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-2);
   white-space: nowrap;
@@ -1608,7 +1716,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -1645,7 +1753,7 @@
 }
 
 .extraRefNotice {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--text-2);
 }
@@ -1678,7 +1786,7 @@
 }
 
 .extraStateText {
-  font-size: 13.5px;
+  font-size: 15.5px;
   color: var(--text-2);
 }
 
@@ -1689,7 +1797,7 @@
   border-radius: 999px;
   padding: 6px 14px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1708,7 +1816,7 @@
 }
 
 .tooltipRawMeta {
-  font-size: 13px;
+  font-size: 15px;
   color: rgba(255, 255, 255, 0.76);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1729,7 +1837,7 @@
   color: inherit;
   opacity: 0.74;
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   transition: opacity 150ms, border-color 150ms;
@@ -1758,41 +1866,41 @@
 
 .svgAxisLight {
   fill: rgba(255, 255, 255, 0.82);
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 .svgAxisMuted {
   fill: var(--text-2);
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 .svgLabelLight {
   fill: rgba(255, 255, 255, 0.9);
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 .svgLabelMuted {
   fill: var(--text-2);
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 .svgRefLight {
   fill: rgba(255, 255, 255, 0.92);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 .svgRefExceed {
   fill: var(--lv-exceed);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 .svgRefRisk {
   fill: var(--lv-risk);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 .svgEndLabel {
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -1822,7 +1930,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 13px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1839,7 +1947,7 @@
   align-self: center;
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   background: rgba(255, 255, 255, 0.1);
@@ -1874,7 +1982,7 @@
   background: transparent;
   color: var(--accent);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   padding: 2px 4px;
@@ -1889,7 +1997,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 600;
   color: var(--text);
   padding-right: 16px;
@@ -1915,7 +2023,7 @@
 }
 
 .watchEmptyText {
-  font-size: 14.5px;
+  font-size: 16px;
   color: var(--text-2);
 }
 
@@ -1936,7 +2044,7 @@
   background: var(--panel-elevated);
   color: var(--text);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 150ms, background 150ms, transform 150ms;
@@ -1955,7 +2063,7 @@
   border-radius: 999px;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -1969,7 +2077,7 @@
 }
 
 .watchPageText {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -1984,7 +2092,7 @@
   border: 1px solid var(--border-pill);
   background: var(--panel-elevated);
   color: var(--text);
-  font-size: 18px;
+  font-size: 19.5px;
   line-height: 1;
   display: grid;
   place-items: center;
@@ -2087,7 +2195,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   flex: none;
   color: #ffffff;
@@ -2101,7 +2209,7 @@
 }
 
 .watchName {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -2113,12 +2221,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
 
 .watchDelta {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -2229,7 +2337,7 @@
 }
 
 .priorityName {
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -2237,7 +2345,7 @@
 }
 
 .priorityMeta {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
@@ -2248,7 +2356,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -2312,7 +2420,7 @@
 }
 
 .priorityRatio {
-  font-size: 16.5px;
+  font-size: 17.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   min-width: 48px;
@@ -2328,7 +2436,7 @@
   background: var(--panel-elevated);
   color: var(--text);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 150ms, color 150ms;
@@ -2362,7 +2470,7 @@
 }
 
 .gaugeUnit {
-  font-size: 16px;
+  font-size: 17.5px;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -2387,7 +2495,7 @@
 }
 
 .gaugeGradesHeading {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-2);
   padding: 0 2px;
@@ -2400,7 +2508,7 @@
   padding: 9px 11px;
   border-radius: 12px;
   background: var(--panel-elevated);
-  font-size: 13.5px;
+  font-size: 15.5px;
   color: var(--text-2);
 }
 
@@ -2425,7 +2533,7 @@
   background: transparent;
   color: var(--accent);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   text-align: center;
   cursor: pointer;
@@ -2447,7 +2555,7 @@
 
 .briefingParagraph {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 16px;
   line-height: 1.54;
   color: var(--text-2);
 }
@@ -2487,7 +2595,7 @@
   background: var(--panel-elevated);
   color: var(--text);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -2506,7 +2614,7 @@
 
 .citationTag {
   flex: none;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--accent);
   white-space: nowrap;
@@ -2537,7 +2645,7 @@
 
 .citationArrow {
   flex: none;
-  font-size: 15px;
+  font-size: 16.5px;
   line-height: 1;
   color: var(--text-2);
   transition: transform 150ms var(--ease-out), color 150ms var(--ease-out);
@@ -2595,7 +2703,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 15.5px;
+  font-size: 17px;
   outline: none;
   width: 100%;
 }
@@ -2615,7 +2723,7 @@
   background: var(--panel-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
@@ -2638,7 +2746,7 @@
   border-radius: 999px;
   background: var(--panel-elevated);
   border: 1px solid var(--border-pill);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--accent);
   line-height: 1.2;
@@ -2669,7 +2777,7 @@
   background: var(--panel-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 140ms, background 140ms, color 140ms;
@@ -2693,7 +2801,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--panel-solid);
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -2704,7 +2812,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -2728,7 +2836,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 700;
   cursor: pointer;
   transition: color 160ms ease;
@@ -2778,7 +2886,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 700;
   letter-spacing: -0.015em;
   cursor: pointer;
@@ -2831,7 +2939,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -2897,14 +3005,14 @@
 }
 
 .alertMobileName {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--text);
 }
 
 .alertMobileSub {
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -2930,7 +3038,7 @@
   border-radius: 999px;
   background: var(--panel-solid);
   border: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2941,12 +3049,12 @@
 .alertTable {
   width: 100%;
   border-collapse: collapse;
-  font-size: 16px;
+  font-size: 17.5px;
 }
 .alertTable th {
   text-align: left;
   padding: 13px 14px;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--text-2);
   border-bottom: 1px solid var(--border);
@@ -2969,7 +3077,7 @@
   align-items: center;
   padding: 4px 11px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 700;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
@@ -3017,7 +3125,7 @@
   border-radius: 8px;
   background: var(--panel-elevated);
   border: 1px solid var(--border-strong);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-2);
   letter-spacing: -0.01em;
@@ -3061,15 +3169,15 @@
 }
 .sitePickerName {
   font-weight: 600;
-  font-size: 16.5px;
+  font-size: 17.5px;
 }
 .sitePickerRegion {
   margin-top: 2px;
-  font-size: 13.5px;
+  font-size: 15.5px;
   color: var(--text-2);
 }
 .sitePickerRatio {
-  font-size: 17px;
+  font-size: 18.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -3090,7 +3198,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -3153,7 +3261,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -3265,7 +3373,7 @@
   background: var(--panel-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -3294,7 +3402,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -3313,7 +3421,7 @@
   background: var(--accent);
   color: var(--accent-ink);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -3374,7 +3482,7 @@
   background: linear-gradient(135deg, rgba(63, 191, 147, 0.24), rgba(76, 154, 255, 0.22));
   border: 1px solid rgba(63, 191, 147, 0.5);
   color: var(--accent);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   letter-spacing: 0.01em;
 }
@@ -3389,7 +3497,7 @@
 
 .aiHeroTitle {
   margin: 0;
-  font-size: 19px;
+  font-size: 20.5px;
   font-weight: 700;
   color: var(--text);
   letter-spacing: -0.02em;
@@ -3409,7 +3517,7 @@
   background: var(--panel-solid);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   line-height: 1;
   display: inline-grid;
@@ -3459,7 +3567,7 @@
 }
 
 .aiHelpTitle {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--text);
   margin-bottom: 8px;
@@ -3496,7 +3604,7 @@
 }
 
 .aiBasisClock {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
@@ -3517,7 +3625,7 @@
   border: 1px solid color-mix(in srgb, var(--lv-warn) 58%, transparent);
   background: color-mix(in srgb, var(--lv-warn) 16%, transparent);
   color: var(--lv-warn);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -3541,14 +3649,14 @@
 }
 
 .aiEmptyTitle {
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 700;
   color: var(--text);
 }
 
 .aiEmptySub {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.45;
   color: var(--text-2);
 }
@@ -3565,7 +3673,7 @@
   background: transparent;
   color: var(--text-3);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
@@ -3590,7 +3698,7 @@
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-panel);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 14.5px;
   line-height: 1.5;
   font-weight: 500;
 }
@@ -3613,7 +3721,7 @@
   background: color-mix(in srgb, var(--text-3) 14%, var(--panel-elevated));
   border: 1px solid var(--border-strong);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -3628,7 +3736,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 700;
   cursor: pointer;
   transition: color 160ms ease;
@@ -3705,7 +3813,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-2);
 }
@@ -3717,7 +3825,7 @@
   border-radius: 999px;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
   line-height: 1.3;
@@ -3727,7 +3835,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
 }
@@ -3751,7 +3859,7 @@
   border-radius: 12px;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--accent);
   white-space: nowrap;
@@ -3780,7 +3888,7 @@
   gap: 8px;
   padding: 8px 16px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 800;
   border: 1.5px solid var(--border-strong);
   background: var(--panel-elevated);
@@ -3790,7 +3898,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 800;
 }
 :global(:root[data-theme="light"]) .aiGradeProb {
@@ -3831,7 +3939,7 @@
 }
 
 .shapHeading {
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--text);
 }
@@ -3893,7 +4001,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 800;
   line-height: 1;
   flex: none;
@@ -3913,13 +4021,13 @@
 }
 
 .factorName {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--text);
 }
 
 .factorVal {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
@@ -3954,7 +4062,7 @@
   border-radius: 13px;
   background: var(--panel-solid);
   border: 1px dashed var(--border-strong);
-  font-size: 14px;
+  font-size: 16px;
   color: var(--text-2);
 }
 .aiOutcomeStrip strong {
@@ -4045,7 +4153,7 @@
     flex: 1 1 0;
     height: 38px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
 }
 
@@ -4079,7 +4187,7 @@
 
 @media (max-width: 760px) {
   .app {
-    font-size: 14.5px;
+    font-size: 15.5px;
     line-height: 1.44;
     word-break: keep-all;
     overflow-wrap: break-word;
@@ -4109,7 +4217,7 @@
     height: 24px;
   }
   .logoWord {
-    font-size: 14px;
+    font-size: 15px;
     letter-spacing: -0.025em;
     white-space: nowrap;
   }
@@ -4120,10 +4228,17 @@
     flex: none;
   }
   .aiAskBtn {
-    height: 36px;
-    gap: 4px;
-    padding: 0 11px 0 8px;
-    font-size: 13px;
+    height: 38px;
+    gap: 5px;
+    padding: 0 12px 0 9px;
+    font-size: 14px;
+  }
+  .aiAskBtn::before {
+    width: 120px;
+    height: 120px;
+  }
+  .aiAskBtn::after {
+    inset: 2px;
   }
   .aiAskIcon {
     width: 18px;
@@ -4191,7 +4306,7 @@
     height: 50px;
     padding: 4px 2px;
     border-radius: 12px;
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 600;
     line-height: 1;
   }
@@ -4266,7 +4381,7 @@
     flex: 1 1 200px;
   }
   .heroTitle {
-    font-size: 16.5px;
+    font-size: 17.5px;
   }
   .heroTopActions {
     gap: 6px;
@@ -4274,7 +4389,7 @@
   .roundIconBtn {
     width: 34px;
     height: 34px;
-    font-size: 15px;
+    font-size: 16px;
   }
   .freshnessWrap {
     flex-wrap: wrap;
@@ -4289,13 +4404,13 @@
     height: 12px;
   }
   .freshnessScore {
-    font-size: 13px;
+    font-size: 14px;
   }
   .freshnessText {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .totalLabel {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .basisGroup {
     gap: 5px;
@@ -4304,11 +4419,11 @@
   .basisChip {
     padding: 5px 10px;
     gap: 5px;
-    font-size: 13px;
+    font-size: 14px;
     min-width: 0;
   }
   .basisTime {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .basisActions {
     gap: 4px;
@@ -4325,13 +4440,13 @@
   .basisHelpBtn {
     width: 28px;
     height: 28px;
-    font-size: 14px;
+    font-size: 15px;
   }
   .refreshToast {
     right: 12px;
     bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     padding: 9px 14px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .bigHeroNum {
     font-size: 40px;
@@ -4341,7 +4456,7 @@
   }
   .deltaPill {
     padding: 4px 10px;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .stageGrid4 {
     gap: 8px;
@@ -4356,16 +4471,16 @@
     height: 15px;
   }
   .stageTileLabel {
-    font-size: 15px;
+    font-size: 16px;
   }
   .stageTileMin {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .stageTileNum {
     font-size: 32px;
   }
   .stageTileUnit {
-    font-size: 14.5px;
+    font-size: 15.5px;
   }
 
   .bentoCard {
@@ -4377,10 +4492,10 @@
     gap: 8px;
   }
   .cardTitle {
-    font-size: 16px;
+    font-size: 17px;
   }
   .cardSub {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
 
   /* ── 차트 카드 & 5초 캐러셀 모바일 최적화 ── */
@@ -4396,7 +4511,7 @@
     display: none;
   }
   .heroCarouselRank {
-    font-size: 12px;
+    font-size: 13px;
     padding: 2px 8px;
   }
   .heroCarouselDot {
@@ -4408,7 +4523,7 @@
   .heroCarouselNavBtn {
     width: 26px;
     height: 26px;
-    font-size: 15px;
+    font-size: 16px;
   }
   .emeraldChartCard,
   .surfaceChartCard {
@@ -4426,7 +4541,7 @@
     gap: 8px;
   }
   .chartKicker {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .chartBigNum {
     font-size: 28px;
@@ -4441,13 +4556,13 @@
   }
   .pollutantBtn {
     padding: 4px 10px;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .periodTabs {
     gap: 10px;
   }
   .periodTab {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .compareTooltip {
     position: static;
@@ -4467,7 +4582,7 @@
   }
   .tooltipRow {
     gap: 5px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .tooltipDeltaChip {
     padding: 2px 8px;
@@ -4481,7 +4596,7 @@
     gap: 9px;
   }
   .watchHeading {
-    font-size: 14.5px;
+    font-size: 15.5px;
   }
   .watchMobileLink {
     display: inline-flex;
@@ -4536,23 +4651,23 @@
   .watchAvatar {
     width: 32px;
     height: 32px;
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
   .watchName {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .watchMetric {
-    font-size: 13px;
+    font-size: 14px;
   }
   .watchDelta {
-    font-size: 12px;
+    font-size: 13px;
   }
   .watchEmptyText {
-    font-size: 13px;
+    font-size: 14px;
   }
   .watchQuickPinBtn {
     padding: 5px 10px;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
 
   /* ── 하단 4카드(지도 · 상위5 · 게이지 · 브리핑) 컴팩트 스택 ── */
@@ -4569,17 +4684,17 @@
     border-radius: 13px;
   }
   .priorityName {
-    font-size: 14px;
+    font-size: 15px;
   }
   .priorityMeta {
-    font-size: 12px;
+    font-size: 13px;
   }
   .stageTag {
-    font-size: 12.5px;
+    font-size: 13.5px;
     gap: 4px;
   }
   .priorityRatio {
-    font-size: 14.5px;
+    font-size: 15.5px;
     min-width: 40px;
   }
   .favStarBtn {
@@ -4588,24 +4703,24 @@
   }
   .viewAllBtn {
     padding: 9px 14px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .gaugeBigNum {
     font-size: 34px;
   }
   .gaugeUnit {
-    font-size: 14px;
+    font-size: 15px;
   }
   .gaugeGrades {
     padding: 8px 10px;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .briefingBody {
     padding-bottom: 4px;
     gap: 10px;
   }
   .briefingParagraph {
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.54;
   }
   .citationSlot {
@@ -4613,7 +4728,7 @@
   }
   .citationChip {
     padding: 0 12px;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   /* ── 경고 목록 · 추세 분석 · 지도 · 설정 · 상세 오버레이 모바일 최적화 ── */
@@ -4624,7 +4739,7 @@
     padding: 0 13px;
   }
   .searchInputBox input {
-    font-size: 14px;
+    font-size: 15px;
   }
   .filterPills {
     width: 100%;
@@ -4633,7 +4748,7 @@
   .filterPillBtn {
     height: 36px;
     padding: 0 13px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .alertFilterBar {
     padding: 5px;
@@ -4643,7 +4758,7 @@
   .alertFilterBtn {
     height: 40px;
     padding: 0 13px;
-    font-size: 14.5px;
+    font-size: 15.5px;
     border-radius: 12px;
   }
   .alertFilterActiveBg {
@@ -4653,12 +4768,12 @@
     min-width: 22px;
     height: 20px;
     padding: 0 6px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .mapModeSegBtn {
     height: 36px;
     padding: 0 14px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .kbdHint {
     display: none;
@@ -4671,10 +4786,10 @@
   }
   .alertTable {
     min-width: 0;
-    font-size: 13px;
+    font-size: 14px;
   }
   .alertTable th {
-    font-size: 12px;
+    font-size: 13px;
     padding: 8px 6px;
   }
   .alertTable td {
@@ -4690,7 +4805,7 @@
   }
   .sitePickerBtn {
     padding: 9px 12px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .settingRow {
     flex-direction: column;
@@ -4710,7 +4825,7 @@
   .segOption {
     text-align: center;
     padding: 8px 10px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .fullMapCard {
     min-height: 420px;
@@ -4738,7 +4853,7 @@
   }
   .primaryActionBtn {
     padding: 8px 13px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .aiHeroCard {
     padding: 14px 13px;
@@ -4747,14 +4862,14 @@
   }
   .aiBadgePill {
     padding: 4px 10px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .aiHeroTitle {
-    font-size: 16px;
+    font-size: 17px;
   }
   .aiItemBtn {
     padding: 4px 10px;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .aiSummaryBanner {
     padding: 14px 13px;
@@ -4765,14 +4880,14 @@
     gap: 8px;
   }
   .aiStatLabel {
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
   .aiStatNum {
     font-size: 23px;
   }
   .aiArrowBadge {
     padding: 5px 9px;
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
   .aiGradeHero {
     flex-direction: column;
@@ -4785,13 +4900,13 @@
   }
   .aiGradeHeroPill {
     padding: 6px 12px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .shapHeading {
-    font-size: 14px;
+    font-size: 15px;
   }
   .shapLegend {
-    font-size: 11.5px;
+    font-size: 12.5px;
     gap: 8px;
   }
   .shapCard {
@@ -4806,11 +4921,11 @@
   }
   .aiTabBtn {
     padding: 6px 10px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .aiOutcomeStrip {
     padding: 9px 11px;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .profileDropdown {
     width: min(250px, calc(100vw - 24px));
@@ -4885,19 +5000,19 @@
 }
 
 .detailDrawerCardText strong {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--text);
 }
 
 .detailDrawerCardText small {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-2);
 }
 
 .detailDrawerCardArrow {
   flex: none;
-  font-size: 18px;
+  font-size: 19.5px;
   color: var(--accent);
   font-weight: 700;
 }
@@ -4915,7 +5030,7 @@
 
 .detailDrawerCardErr {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--lv-warn);
 }
 
@@ -4989,7 +5104,7 @@
     margin: -5px -4px;
     border: 0;
     background: transparent;
-    font-size: 15px;
+    font-size: 16px;
   }
   .basisRefreshBtn::before,
   .basisHelpBtn::before {
@@ -5087,13 +5202,13 @@
     justify-content: center;
   }
   .basisChip[data-prominent="true"] .basisTime {
-    font-size: 15px;
+    font-size: 16px;
   }
   .basisChip[data-prominent="true"] .basisPrefix {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .basisChip[data-prominent="true"] .basisAgo {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .overviewGrid {
     padding-bottom: 12px;
@@ -5113,10 +5228,10 @@
     line-height: 17px;
   }
   .watchAvatar {
-    font-size: 12px;
+    font-size: 13px;
   }
   .aiStatLabel {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .svgAxisLight,
   .svgAxisMuted,
@@ -5126,7 +5241,7 @@
   .svgRefExceed,
   .svgRefRisk,
   .svgEndLabel {
-    font-size: 12px;
+    font-size: 13px;
   }
 
   /* 1-3. 모바일 지도 탭 타임라인이 하단 탭바에 가리지 않도록 뷰포트에 맞춤 */
@@ -5178,13 +5293,13 @@
     scroll-snap-align: start;
   }
   .sitePickerName {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .sitePickerRegion {
     display: none;
   }
   .sitePickerRatio {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
 
   /* 3. 모바일 터치 영역 최소 40x40px (겹침 없이 간격 확보) */
@@ -5248,7 +5363,7 @@
     min-height: 40px;
     min-width: 48px;
     padding: 0 13px;
-    font-size: 14px;
+    font-size: 15px;
     justify-content: center;
   }
   .substanceControlRow {
@@ -5272,7 +5387,7 @@
   .extraChipBtn {
     min-height: 40px;
     padding: 0 14px;
-    font-size: 14px;
+    font-size: 15px;
     flex: none;
   }
   .periodTabs {
@@ -5285,7 +5400,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .basisRefreshBtn,
@@ -5297,7 +5412,7 @@
     margin: -5px -4px;
     border: 0;
     background: transparent;
-    font-size: 15px;
+    font-size: 16px;
   }
   .basisRefreshBtn::before,
   .basisHelpBtn::before {
@@ -5362,7 +5477,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .stackGroupBtn {
     min-height: 40px;
@@ -5384,7 +5499,7 @@
   padding: 0 6px;
   height: 18px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #4c9aff;
@@ -5420,14 +5535,14 @@
   gap: 2px;
 }
 .detailMoreBtn strong {
-  font-size: 15.5px;
+  font-size: 17px;
 }
 .detailMoreBtn small {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-2);
 }
 .detailMoreBtn > span:last-child {
-  font-size: 18px;
+  font-size: 19.5px;
   color: var(--accent);
 }
 
@@ -5454,7 +5569,7 @@
 
 /* 그래프 툴팁: 빈 칸 이유(미수신·공단 상태 문구, 12-09) */
 .tooltipMissing {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-3);
 }
@@ -5482,7 +5597,7 @@
   .extraChipBtn {
     min-height: 40px;
     padding: 0 14px;
-    font-size: 14px;
+    font-size: 15px;
     flex: none;
   }
 }

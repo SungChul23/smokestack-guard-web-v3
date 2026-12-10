@@ -576,6 +576,19 @@ export default function LiveMonitor() {
     [cameras, displayStateMap, statusMap],
   );
 
+  const totalViewers = useMemo(() => {
+    let sum = 0;
+    let hasAny = false;
+    for (const cam of cameras) {
+      const v = statusMap[cam.id]?.viewers;
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+        sum += Math.floor(v);
+        hasAny = true;
+      }
+    }
+    return hasAny ? sum : null;
+  }, [cameras, statusMap]);
+
   return (
     <section
       className={styles.monitorSection}
@@ -630,7 +643,11 @@ export default function LiveMonitor() {
         </div>
 
         {camerasState === "ready" && (
-          <div className={styles.headerLiveSummary} data-testid="cctv-live-summary">
+          <div
+            className={styles.headerLiveSummary}
+            data-live={liveBroadcastingCount > 0 ? "true" : "false"}
+            data-testid="cctv-live-summary"
+          >
             {liveBroadcastingCount > 0 ? (
               <>
                 <span className={styles.liveRedDot} aria-hidden="true" />
@@ -644,6 +661,32 @@ export default function LiveMonitor() {
                 <span className={styles.preparingGrayDot} aria-hidden="true" />
                 <span className={styles.headerStandbyText}>송출 대기</span>
               </>
+            )}
+            {totalViewers !== null && (
+              <span
+                className={styles.headerViewers}
+                title="카메라별 보는 화면 수의 합"
+                aria-label={`카메라별 보는 화면 수의 합 ${totalViewers}개`}
+                data-testid="cctv-total-viewers"
+              >
+                <svg
+                  className={styles.eyeIcon}
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <span className={styles.headerViewersLabel}>전체 시청</span>
+                <strong className={styles.headerViewersNum}>{totalViewers}</strong>
+              </span>
             )}
           </div>
         )}
@@ -833,11 +876,11 @@ export default function LiveMonitor() {
                   <span className={styles.pausedIcon} aria-hidden="true">
                     ⏸
                   </span>
-                  <p className={styles.videoStateTitle}>분석 일시 중지</p>
+                  <p className={styles.videoStateTitle}>제공자 측 방송 준비 전</p>
                   <p className={styles.videoStateSub}>
                     {statusMap[expandedCamera.id]?.at
-                      ? `마지막 분석 ${formatKstHm(statusMap[expandedCamera.id]?.at)}`
-                      : "분석 신호가 복구되면 자동으로 재개됩니다."}
+                      ? `마지막 송출 ${formatKstHm(statusMap[expandedCamera.id]?.at)} · 제공자 측에서 아직 방송을 켜지 않았습니다.`
+                      : "제공자 측에서 아직 방송을 켜지 않았습니다. 방송이 시작되면 자동으로 연결됩니다."}
                   </p>
                 </div>
               ) : displayStateMap[expandedCamera.id] === "error" ? (

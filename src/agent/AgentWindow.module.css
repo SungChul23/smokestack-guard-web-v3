@@ -132,8 +132,8 @@
 }
 
 .title { min-width: 0; flex: 1; line-height: 1.35; overflow: hidden; }
-.title strong { display: block; font-size: 16.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.title span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title strong { display: block; font-size: 17.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title span { display: block; color: var(--muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .btn {
   flex: none;
@@ -170,7 +170,7 @@
   white-space: nowrap;
 }
 .btnLabel {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -187,7 +187,7 @@
 
 /* 화면 돌아다니기 스위치(머리에 놓는다) */
 .roam { flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.roamText { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.roamText { font-size: 15px; color: var(--muted); white-space: nowrap; }
 .switch {
   position: relative;
   flex: none;
@@ -221,11 +221,11 @@
 .starter:active { transform: scale(0.98); }
 .starter:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
 .starterText { display: grid; gap: 2px; min-width: 0; }
-.starterText strong { font-size: 14px; }
-.starterText small { color: var(--muted); font-size: 13px; }
+.starterText strong { font-size: 16px; }
+.starterText small { color: var(--muted); font-size: 15px; }
 .starterCount { color: var(--lv-exceed, #e5484d); font-weight: 800; }
-.starterArrow { color: var(--muted); font-size: 18px; }
-.starterError { margin: 4px 0 0; color: var(--lv-warn, #e0a030); font-size: 13px; }
+.starterArrow { color: var(--muted); font-size: 19.5px; }
+.starterError { margin: 4px 0 0; color: var(--lv-warn, #e0a030); font-size: 15px; }
 
 /* 꼬리물기: 답 아래 한 줄짜리 알약. 줄을 누르면 실행, 끝의 아이콘은 조건 바꾸기 */
 .next { display: flex; align-items: center; gap: 4px; margin-top: 8px; max-width: 100%; }
@@ -233,7 +233,7 @@
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
   padding: 5px 11px; border: 1px solid var(--border-strong); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 70%, var(--bg)); color: var(--ink);
-  font: inherit; font-size: 13px; cursor: pointer; text-align: left;
+  font: inherit; font-size: 15px; cursor: pointer; text-align: left;
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 .nextRun:hover { border-color: var(--accent); }
@@ -247,7 +247,7 @@
 .nextEdit svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* 입력창 왼쪽 '?': 도움말 시트 */
-.help { flex: none; width: 36px; height: 36px; border-radius: 50%; font-weight: 800; font-size: 15px; align-self: center; }
+.help { flex: none; width: 36px; height: 36px; border-radius: 50%; font-weight: 800; font-size: 16.5px; align-self: center; }
 .chip:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 대화 영역 */
@@ -282,7 +282,7 @@
   border-radius: 10px;
   background: var(--panel-elevated);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.45;
   box-shadow: var(--shadow-card, 0 6px 22px rgba(0, 0, 0, 0.25));
   animation: toastIn 200ms var(--ease-out) both;
@@ -313,7 +313,7 @@
   background: var(--panel-solid);
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
@@ -337,8 +337,8 @@
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
 }
-.welcome h3 { margin: 4px 0 0; font-size: 20px; }
-.welcome p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; white-space: pre-line; }
+.welcome h3 { margin: 4px 0 0; font-size: 21.5px; }
+.welcome p { margin: 0; color: var(--muted); font-size: 16.5px; line-height: 1.6; white-space: pre-line; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; margin-top: 8px; }
 .ghostRow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .chip {
@@ -348,7 +348,7 @@
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
@@ -362,7 +362,7 @@
 
 .msg {
   position: relative;
-  font-size: 16px;
+  font-size: 17.5px;
   line-height: 1.65;
 }
 .msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -423,7 +423,7 @@
     animation: none;
   }
 }
-.agent small { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; }
+.agent small { display: block; margin-top: 6px; color: var(--muted); font-size: 16px; }
 
 /* 에이전트 말풍선 호버·포커스 시 오른쪽 위 복사 아이콘과 수신 시각 */
 .msgActions {
@@ -453,7 +453,7 @@
   }
 }
 .msgTime {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -469,7 +469,7 @@
   background: var(--panel-elevated);
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.2;
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
@@ -527,7 +527,7 @@
   30% { transform: translateY(-5px); opacity: 1; }
 }
 .thinkingText {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--muted);
   line-height: 1.4;
 }
@@ -574,7 +574,7 @@
   color: var(--ink);
   padding: 10px 12px;
   font: inherit;
-  font-size: 16px;
+  font-size: 17.5px;
   line-height: 1.5;
   max-height: 320px;
   overflow-y: auto;
@@ -598,7 +598,7 @@
   position: absolute;
   right: 10px;
   bottom: 5px;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.2;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -622,7 +622,7 @@
   cursor: not-allowed;
   transform: none;
 }
-.foot { margin: 8px 2px 0; color: var(--muted); font-size: 14px; }
+.foot { margin: 8px 2px 0; color: var(--muted); font-size: 16px; }
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* 크기 조절 손잡이 */
@@ -688,7 +688,7 @@
   .btnLabel { display: none; }
   .mobileBtnLabel {
     display: block;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     line-height: 1.1;
     white-space: nowrap;
@@ -736,14 +736,14 @@
   }
 }
 
-.path { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--border-strong); border-radius: 8px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.path { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--border-strong); border-radius: 8px; font-size: 15px; line-height: 1.5; color: var(--muted); }
 .path strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
 .path ol { margin: 0; padding-left: 18px; }
 .path em { font-style: normal; color: var(--muted); }
 
 /* 운영 요약 리포트의 '자세히 보기'(섹션 전체 문장 + 표). 내려받기 전에는 짧은 요약만 펼쳐 둔다 */
 .more { margin-top: 6px; }
-.more summary { cursor: pointer; font-size: 13px; opacity: 0.85; }
+.more summary { cursor: pointer; font-size: 15px; opacity: 0.85; }
 .more summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .more p { margin-top: 6px; }
 
@@ -775,8 +775,8 @@
   align-items: center;
   justify-content: space-between;
 }
-.recent strong { font-size: 14px; }
-.recentEmpty { margin: 8px 0 2px; font-size: 13px; color: var(--muted); }
+.recent strong { font-size: 16px; }
+.recentEmpty { margin: 8px 0 2px; font-size: 15px; color: var(--muted); }
 
 .recentSkeletons {
   display: grid;
@@ -816,7 +816,7 @@
 }
 .recentErrorRow p {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--muted);
 }
 .retryBtn {
@@ -827,7 +827,7 @@
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
@@ -853,7 +853,7 @@
   color: inherit;
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
   transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .recent li button:hover:not(:disabled) { background: var(--panel-hover); }
@@ -866,5 +866,5 @@
 }
 .recentTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recentActive .recentTitle { font-weight: 600; }
-.recentMeta { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.recentMeta { flex: none; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
 .recentActive .recentMeta { color: var(--accent); font-weight: 600; }

@@ -15,9 +15,9 @@
   --border-strong: rgba(255, 255, 255, 0.12);
   --border-pill: rgba(255, 255, 255, 0.08);
 
-  --text: #f5f5f7;
-  --text-2: #8e8e93;
-  --text-3: #636369;
+  --text: #f8fafc;
+  --text-2: #b6bcc8;
+  --text-3: #9097a6;
 
   /* 대표 초록 & 변화 배지 */
   --accent: #3fbf93;
@@ -43,8 +43,8 @@
   --map-land: #191a1f;
   --map-sea: #0d0e11;
   --map-line: #2a2c34;
-  --map-label: #8e8e93;
-  --map-ink: #f5f5f7;
+  --map-label: #b4bac6;
+  --map-ink: #f8fafc;
   --map-select: #3fbf93;
 
   /* ── 상태 단계 색 (색 + 글자 함께 사용) ── */
@@ -87,16 +87,16 @@
   /* ── 타이포그래피 (Pretendard 우선 + tabular-nums) ── */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --fs-xs: 13px;
-  --fs-sm: 14px;
-  --fs-base: 15px;
-  --fs-md: 17px;
-  --fs-lg: 20px;
-  --fs-brand: 18px;
-  --fs-stat: 28px;
-  --fs-xl: 44px;
-  --fs-count: 34px;
-  --lh-body: 1.5;
+  --fs-xs: 14px;
+  --fs-sm: 15px;
+  --fs-base: 16.5px;
+  --fs-md: 18.5px;
+  --fs-lg: 22px;
+  --fs-brand: 19px;
+  --fs-stat: 30px;
+  --fs-xl: 46px;
+  --fs-count: 36px;
+  --lh-body: 1.55;
   --lh-num: 1.1;
 
   /* ── 움직임 체계 ── */
@@ -111,11 +111,11 @@
 
 @media (max-width: 640px) {
   :root {
-    --fs-base: 14px;
-    --fs-lg: 18px;
-    --fs-brand: 17px;
-    --fs-count: 28px;
-    --fs-xl: 34px;
+    --fs-base: 15.5px;
+    --fs-lg: 19.5px;
+    --fs-brand: 18px;
+    --fs-count: 30px;
+    --fs-xl: 36px;
   }
 }
 
@@ -130,9 +130,9 @@
   --border-strong: rgba(0, 0, 0, 0.12);
   --border-pill: rgba(0, 0, 0, 0.08);
 
-  --text: #111114;
-  --text-2: #636369;
-  --text-3: #8e8e93;
+  --text: #0f1115;
+  --text-2: #444954;
+  --text-3: #636976;
 
   --accent: #0f7a5c;
   --accent-deep: #0b5d46;
@@ -154,8 +154,8 @@
   --map-land: #ffffff;
   --map-sea: #e9edf3;
   --map-line: #cfd6e0;
-  --map-label: #525866;
-  --map-ink: #111114;
+  --map-label: #3d4452;
+  --map-ink: #0f1115;
   --map-select: #0f7a5c;
 
   --lv-ok: #16a34a;

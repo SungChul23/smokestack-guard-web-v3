@@ -5,7 +5,7 @@
   gap: 10px;
   min-width: 0;
   max-width: 100%;
-  font-size: 15px;
+  font-size: 16.5px;
   line-height: 1.65;
   color: var(--ink, var(--text));
   word-break: keep-all;
@@ -24,18 +24,18 @@
 }
 
 .md h1 {
-  font-size: 18px;
+  font-size: 19.5px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border-strong, var(--line));
 }
 
 .md h2 {
-  font-size: 16.5px;
+  font-size: 17.5px;
   margin-top: 8px;
 }
 
 .md h3 {
-  font-size: 15.5px;
+  font-size: 17px;
 }
 
 .md p {
@@ -73,7 +73,7 @@
   border-radius: 0 10px 10px 0;
   background: var(--panel-elevated, rgba(255, 255, 255, 0.04));
   color: var(--muted, var(--text-2));
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .md hr {
@@ -88,7 +88,7 @@
   background: var(--panel-elevated, rgba(255, 255, 255, 0.08));
   border: 1px solid var(--border, var(--line));
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13.5px;
+  font-size: 15.5px;
 }
 
 .md pre {
@@ -98,7 +98,7 @@
   background: var(--panel-elevated, rgba(0, 0, 0, 0.28));
   border: 1px solid var(--border, var(--line));
   overflow-x: auto;
-  font-size: 13.5px;
+  font-size: 15.5px;
   line-height: 1.5;
 }
 
@@ -127,7 +127,7 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 15.5px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
@@ -174,7 +174,7 @@
   background: rgba(63, 191, 147, 0.18);
   border: 1px solid rgba(63, 191, 147, 0.42);
   color: var(--accent);
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 700;
   line-height: 1;
   vertical-align: 1px;

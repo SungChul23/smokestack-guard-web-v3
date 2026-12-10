@@ -16,7 +16,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 /**
  * 상태 API 응답과 오류 여부로 화면 표시 상태를 정한다.
  * - error === true → "error" (연결 실패)
- * - status.paused === true → "paused" (분석 일시 중지)
+ * - status.paused === true → "paused" (제공자 방송 대기 중)
  * - paused 아님 + broadcasting === false (또는 아직 첫 응답 전) → "preparing" (영상 준비 중)
  * - paused 아님 + broadcasting === true → "live" (실시간)
  */
@@ -35,7 +35,7 @@ export function statusBadgeLabel(state: LiveDisplayState): string {
     case "preparing":
       return "영상 준비 중";
     case "paused":
-      return "분석 일시 중지";
+      return "제공자 방송 대기 중";
     case "error":
       return "연결 실패";
   }

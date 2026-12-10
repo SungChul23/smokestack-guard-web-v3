@@ -39,7 +39,7 @@ describe("smokeLive liveLogic", () => {
 
     expect(resolveLiveState({ ...BASE_STATUS, paused: true, broadcasting: true }, false)).toBe("paused");
     expect(resolveLiveState({ camera: "c3", paused: true }, false)).toBe("paused");
-    expect(statusBadgeLabel("paused")).toBe("분석 일시 중지");
+    expect(statusBadgeLabel("paused")).toBe("제공자 방송 대기 중");
 
     expect(resolveLiveState({ ...BASE_STATUS, paused: false, broadcasting: false }, false)).toBe("preparing");
     expect(resolveLiveState(null, false)).toBe("preparing");

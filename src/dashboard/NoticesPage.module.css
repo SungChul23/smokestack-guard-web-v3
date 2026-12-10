@@ -53,7 +53,7 @@
   background: rgba(224, 75, 53, 0.18);
   border: 1px solid rgba(224, 75, 53, 0.45);
   color: #ff6b57;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 800;
   letter-spacing: 0.05em;
   line-height: 1;
@@ -126,7 +126,7 @@
 
 .title {
   margin: 0;
-  font-size: 21px;
+  font-size: 22.5px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -137,7 +137,7 @@
   border-radius: 999px;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -145,7 +145,7 @@
 
 .subText {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 15.5px;
   color: var(--text-2);
 }
 
@@ -198,7 +198,7 @@
   padding: 0 15px;
   border-radius: 999px;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 600;
   cursor: pointer;
   overflow: hidden;
@@ -238,7 +238,7 @@
 }
 
 .tabCount {
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 700;
   opacity: 0.78;
   font-variant-numeric: tabular-nums;
@@ -262,7 +262,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
   outline: none;
   width: 100%;
 }
@@ -281,7 +281,7 @@
   border: 1px dashed var(--border-strong);
   background: var(--panel-elevated);
   color: var(--text-2);
-  font-size: 16px;
+  font-size: 17.5px;
 }
 
 .grid {
@@ -334,7 +334,7 @@
   border-radius: 999px;
   background: var(--panel-solid);
   border: 1px solid var(--border);
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -346,7 +346,7 @@
 }
 
 .siteName {
-  font-size: 17px;
+  font-size: 18.5px;
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
@@ -362,7 +362,7 @@
 
 .stackChip {
   flex: none;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-2);
   white-space: nowrap;
@@ -382,7 +382,7 @@
   background: rgba(224, 75, 53, 0.16);
   border: 1px solid rgba(224, 75, 53, 0.36);
   color: #ff6b57;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -392,7 +392,7 @@
 }
 
 .ratioNum {
-  font-size: 21px;
+  font-size: 22.5px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -404,7 +404,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 12px;
-  font-size: 13.5px;
+  font-size: 15.5px;
   color: var(--text-2);
 }
 
@@ -419,7 +419,7 @@
   border-radius: 999px;
   background: var(--panel-solid);
   border: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text);
 }
@@ -453,7 +453,7 @@
     font-size: 17.5px;
   }
   .subText {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .toolbar {
     padding: 10px 16px;
@@ -465,7 +465,7 @@
   .tab {
     height: 36px;
     padding: 0 12px;
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .body {
     padding: 12px 14px 20px;
@@ -475,7 +475,7 @@
     border-radius: 15px;
   }
   .siteName {
-    font-size: 15.5px;
+    font-size: 16.5px;
   }
   .ratioNum {
     font-size: 18px;

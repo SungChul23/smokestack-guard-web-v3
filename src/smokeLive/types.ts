@@ -19,6 +19,7 @@ export interface LiveStatus {
   active?: boolean;         // 지금 경보 중
   event_id?: string | null;
   broadcasting?: boolean;   // 영상 송출 중
+  viewers?: number;         // 지금 보는 탭 수, #139. 옛 서버는 없음
   model_name?: string;
   paused: boolean;          // 서버가 계산(마지막 신호 30초 초과 또는 미가동)
 }

@@ -134,13 +134,16 @@ function buildPreviewSnapshot(
 
 const ACCENT_HEX = ["#2dd4bf", "#818cf8", "#d4a373"] as const;
 
+const PREVIEW_VIEWER_CYCLE = [3, 4, 2, 5, 6, 4, 3, 1] as const;
+
 export function getFakeLiveStatus(camera: string, nowMs = Date.now()): LiveStatus {
   ensureStart(nowMs);
   const { idx } = cameraProfile(camera);
 
   if (idx === 0) {
-    // 실시간 송출 + 연기 감지 진행 중
+    // 실시간 송출 + 연기 감지 진행 중 (시청 수 1~6 사이에서 가끔 변동)
     const s = sampleForCamera(0, nowMs, nowMs);
+    const cycleIdx = Math.abs(Math.floor(nowMs / 12_000)) % PREVIEW_VIEWER_CYCLE.length;
     return {
       camera,
       run_id: `${RUN_ID_PREFIX}-1`,
@@ -151,6 +154,7 @@ export function getFakeLiveStatus(camera: string, nowMs = Date.now()): LiveStatu
       active: true,
       event_id: "preview-cam1-ongoing",
       broadcasting: true,
+      viewers: PREVIEW_VIEWER_CYCLE[cycleIdx],
       model_name: PREVIEW_MODEL,
       paused: false,
     };
@@ -169,6 +173,7 @@ export function getFakeLiveStatus(camera: string, nowMs = Date.now()): LiveStatu
       active: false,
       event_id: null,
       broadcasting: false,
+      viewers: 0,
       model_name: PREVIEW_MODEL,
       paused: false,
     };
@@ -186,6 +191,7 @@ export function getFakeLiveStatus(camera: string, nowMs = Date.now()): LiveStatu
     active: false,
     event_id: null,
     broadcasting: false,
+    viewers: 0,
     model_name: PREVIEW_MODEL,
     paused: true,
   };

@@ -38,6 +38,14 @@ function formatLagLabel(lagSeconds: number | undefined): string | null {
   return `지연 ${Math.round(lagSeconds)}초`;
 }
 
+function resolvePositiveViewers(viewers: unknown): number | null {
+  if (typeof viewers !== "number" || !Number.isFinite(viewers)) {
+    return null;
+  }
+  const n = Math.floor(viewers);
+  return n >= 1 ? n : null;
+}
+
 export default function CameraTile({
   camera,
   variant,
@@ -78,6 +86,7 @@ export default function CameraTile({
 
   const currentArea = status?.area;
   const lagText = isMain && isLive ? formatLagLabel(status?.lag_seconds) : null;
+  const viewerCount = isLive ? resolvePositiveViewers(status?.viewers) : null;
   const pausedLastHm = status?.at ? formatKstHm(status.at) : null;
 
   const renderStatusPill = () => {
@@ -103,6 +112,31 @@ export default function CameraTile({
           <span className={styles.liveRedDot} aria-hidden="true" />
           <span className={styles.liveWord}>LIVE</span>
           {lagText && <span className={styles.liveLagText}>{lagText}</span>}
+          {viewerCount !== null && (
+            <span
+              className={styles.liveViewers}
+              title={`지금 이 카메라를 보는 화면 ${viewerCount}개`}
+              aria-label={`지금 이 카메라를 보는 화면 ${viewerCount}개`}
+              data-testid={`live-viewers-${camera.id}`}
+            >
+              <svg
+                className={styles.eyeIcon}
+                width={isMain ? 18 : 16}
+                height={isMain ? 18 : 16}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span>{viewerCount}</span>
+            </span>
+          )}
         </span>
       );
     }
@@ -112,7 +146,9 @@ export default function CameraTile({
         <span className={styles.statusNeutralPill} data-status="paused">
           <span aria-hidden="true">⏸</span>
           <span>
-            {pausedLastHm ? `분석 일시 중지 · 마지막 ${pausedLastHm}` : "분석 일시 중지"}
+            {pausedLastHm
+              ? `제공자 방송 대기 중 · 마지막 ${pausedLastHm}`
+              : "제공자 방송 대기 중"}
           </span>
         </span>
       );
@@ -161,11 +197,11 @@ export default function CameraTile({
           <span className={styles.pausedIcon} aria-hidden="true">
             ⏸
           </span>
-          <p className={styles.videoStateTitle}>분석 일시 중지</p>
+          <p className={styles.videoStateTitle}>제공자 측 방송 준비 전</p>
           <p className={styles.videoStateSub}>
             {pausedLastHm
-              ? `마지막 분석 ${pausedLastHm} · 신호가 복구되면 자동으로 재개됩니다.`
-              : "분석 신호가 복구되면 자동으로 재개됩니다."}
+              ? `마지막 송출 ${pausedLastHm} · 제공자 측에서 아직 방송을 켜지 않았습니다. 방송이 시작되면 자동으로 연결됩니다.`
+              : "제공자 측에서 아직 방송을 켜지 않았습니다. 방송이 시작되면 자동으로 연결됩니다."}
           </p>
         </div>
       );

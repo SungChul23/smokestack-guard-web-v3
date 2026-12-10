@@ -20,7 +20,7 @@
 .skip {
   position: absolute;
   left: -9999px;
-  font-size: 18px;
+  font-size: 19.5px;
 }
 .skip:focus {
   position: fixed;
@@ -130,10 +130,10 @@
     padding: 10px 12px;
   }
   .cardLabel {
-    font-size: 18px;
+    font-size: 19.5px;
   }
   .cardNote {
-    font-size: 15px;
+    font-size: 16.5px;
   }
   .cardValue {
     font-size: 28px;
@@ -361,7 +361,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 20px;
+  font-size: 21.5px;
   font-weight: 700;
   line-height: 1.25;
   color: var(--ink);
@@ -383,7 +383,7 @@
   border-radius: 6px;
   background: color-mix(in srgb, var(--card-accent, var(--accent)) 14%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--card-accent, var(--accent)) 36%, var(--border));
-  font-size: 17px;
+  font-size: 18.5px;
   font-weight: 700;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -402,7 +402,7 @@
   border-radius: var(--r-pill);
   background: var(--card-accent, var(--accent));
   color: var(--card-badge-fg, #0b0f14);
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 800;
   line-height: 1.2;
   white-space: nowrap;
@@ -490,7 +490,7 @@
 
 .panelTitle {
   margin: 0;
-  font-size: 22px;
+  font-size: 23.5px;
   font-weight: 700;
   line-height: 1.25;
   color: var(--ink);
@@ -501,7 +501,7 @@
 }
 
 .panelCount {
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -551,7 +551,7 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 17px;
+  font-size: 18.5px;
   font-weight: 600;
   padding: 8px 10px;
   white-space: nowrap;
@@ -598,7 +598,7 @@
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 18px;
+  font-size: 19.5px;
   text-align: left;
   cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
@@ -627,7 +627,7 @@
 
 .favName {
   font-weight: 700;
-  font-size: 18px;
+  font-size: 19.5px;
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -635,7 +635,7 @@
 }
 
 .favRegion {
-  font-size: 16px;
+  font-size: 17.5px;
   line-height: 1.4;
   color: var(--muted);
   white-space: nowrap;
@@ -644,7 +644,7 @@
 }
 
 .favRatio {
-  font-size: 20px;
+  font-size: 21.5px;
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -653,7 +653,7 @@
 
 .placeholder {
   color: var(--muted);
-  font-size: 18px;
+  font-size: 19.5px;
   margin: 12px 20px;
   line-height: 1.5;
 }
@@ -764,7 +764,7 @@
   border-top: 1px solid var(--border);
   background: var(--panel-solid);
   color: var(--text-3);
-  font-size: 16px;
+  font-size: 17.5px;
   line-height: 1.3;
   display: flex;
   justify-content: space-between;
@@ -825,7 +825,7 @@
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 18px;
+  font-size: 19.5px;
   outline: none;
 }
 .searchInput::placeholder {
@@ -843,7 +843,7 @@
   padding: 24px 20px;
   text-align: center;
   color: var(--muted);
-  font-size: 18px;
+  font-size: 19.5px;
 }
 
 /* 태블릿(641~1279px) */

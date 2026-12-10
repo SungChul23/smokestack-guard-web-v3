@@ -106,7 +106,7 @@ describe("LiveMonitor (monitor wall layout, no mute, upgraded lightbox, unified 
     expect(within(tile2).queryByTestId("live-badge-preview-cam-2")).toBeNull();
     expect(within(tile3).queryByTestId("live-badge-preview-cam-3")).toBeNull();
     expect(await within(tile2).findAllByText("송출 준비 중")).toHaveLength(2);
-    expect(await within(tile3).findByText(/분석 일시 중지 · 마지막/)).toBeInTheDocument();
+    expect(await within(tile3).findByText(/제공자 방송 대기 중 · 마지막/)).toBeInTheDocument();
 
     // 오른쪽 "연기 감지 기록": 회색 건수 표시 + 진행 중 최상단 + 사진 없는 항목은 썸네일 칸 숨김
     const alertList = screen.getByTestId("unified-alert-list");
@@ -433,4 +433,122 @@ describe("LiveMonitor (monitor wall layout, no mute, upgraded lightbox, unified 
       await screen.findByText("아직 감지된 연기가 없습니다 · 세 카메라 모두 분석 중"),
     ).toBeInTheDocument();
   });
+
+  it("LIVE 타일(메인·작은 타일)에 viewers가 1 이상이면 눈 아이콘·숫자·aria-label을 표시하고, 0·없음·비LIVE에는 표시하지 않는다", async () => {
+    vi.spyOn(api, "fetchLiveCameras").mockResolvedValue([
+      { id: "c1", name: "Cam Main" },
+      { id: "c2", name: "Cam Small Live" },
+      { id: "c3", name: "Cam Small Zero" },
+      { id: "c4", name: "Cam Paused" },
+    ]);
+    vi.spyOn(api, "fetchLiveStatus").mockImplementation(async (cam) => {
+      if (cam === "c1") {
+        return {
+          camera: "c1",
+          paused: false,
+          broadcasting: true,
+          lag_seconds: 3,
+          area: 1.2,
+          viewers: 3,
+        };
+      }
+      if (cam === "c2") {
+        return {
+          camera: "c2",
+          paused: false,
+          broadcasting: true,
+          lag_seconds: 2,
+          area: 0.8,
+          viewers: 2,
+        };
+      }
+      if (cam === "c3") {
+        return {
+          camera: "c3",
+          paused: false,
+          broadcasting: true,
+          area: 0.5,
+          viewers: 0,
+        };
+      }
+      return {
+        camera: "c4",
+        paused: true,
+        broadcasting: false,
+        viewers: 4,
+      };
+    });
+    vi.spyOn(api, "fetchLiveEvents").mockResolvedValue([]);
+    vi.spyOn(api, "fetchLiveSeries").mockResolvedValue([]);
+
+    render(<LiveMonitor />);
+
+    // 메인 LIVE 타일: 지연 + 눈 아이콘 + 3 + aria-label/title
+    const badge1 = await screen.findByTestId("live-badge-c1");
+    expect(badge1).toHaveTextContent("지연 3초");
+    const viewers1 = within(badge1).getByTestId("live-viewers-c1");
+    expect(viewers1).toHaveTextContent("3");
+    expect(viewers1).toHaveAttribute("aria-label", "지금 이 카메라를 보는 화면 3개");
+    expect(viewers1).toHaveAttribute("title", "지금 이 카메라를 보는 화면 3개");
+    expect(viewers1.querySelector("svg")).not.toBeNull();
+
+    // 작은 LIVE 타일: 지연 숨김, 눈 아이콘 + 2 표시
+    const badge2 = await screen.findByTestId("live-badge-c2");
+    expect(badge2).not.toHaveTextContent("지연");
+    const viewers2 = within(badge2).getByTestId("live-viewers-c2");
+    expect(viewers2).toHaveTextContent("2");
+    expect(viewers2).toHaveAttribute("aria-label", "지금 이 카메라를 보는 화면 2개");
+    expect(viewers2.querySelector("svg")).not.toBeNull();
+
+    // LIVE지만 viewers: 0 → 표시하지 않음
+    const badge3 = await screen.findByTestId("live-badge-c3");
+    expect(within(badge3).queryByTestId("live-viewers-c3")).toBeNull();
+
+    // LIVE가 아님(paused: true, viewers: 4) → 표시하지 않음
+    expect(screen.queryByTestId("live-viewers-c4")).toBeNull();
+  });
+
+  it("상단 요약 합계: 3대 중 둘만 viewers 값이 있으면 그 둘의 합을 표시하고, 옛 서버(모두 없음)는 시청 수를 표시하지 않는다", async () => {
+    vi.spyOn(api, "fetchLiveCameras").mockResolvedValue([
+      { id: "c1", name: "Cam 1" },
+      { id: "c2", name: "Cam 2" },
+      { id: "c3", name: "Cam 3" },
+    ]);
+    vi.spyOn(api, "fetchLiveStatus").mockImplementation(async (cam) => {
+      if (cam === "c1") {
+        return { camera: "c1", paused: false, broadcasting: true, viewers: 3 };
+      }
+      if (cam === "c2") {
+        return { camera: "c2", paused: false, broadcasting: false, viewers: 2 };
+      }
+      // 3번 카메라는 viewers 없음 (옛 서버 형태)
+      return { camera: "c3", paused: true };
+    });
+    vi.spyOn(api, "fetchLiveEvents").mockResolvedValue([]);
+    vi.spyOn(api, "fetchLiveSeries").mockResolvedValue([]);
+
+    const { unmount } = render(<LiveMonitor />);
+
+    const total = await screen.findByTestId("cctv-total-viewers");
+    expect(total).toHaveTextContent("5");
+    expect(total).toHaveAttribute("title", "카메라별 보는 화면 수의 합");
+    expect(total.querySelector("svg")).not.toBeNull();
+
+    unmount();
+
+    // 옛 서버 응답: 세 카메라 모두 viewers 없음 → 타일·상단 요약 모두 시청 수 미표시
+    vi.spyOn(api, "fetchLiveStatus").mockImplementation(async (cam) => ({
+      camera: cam,
+      paused: false,
+      broadcasting: cam === "c1",
+    }));
+
+    render(<LiveMonitor />);
+
+    const summary = await screen.findByTestId("cctv-live-summary");
+    expect(summary).toHaveTextContent("3대 중 1대 송출 중");
+    expect(screen.queryByTestId("cctv-total-viewers")).toBeNull();
+    expect(screen.queryByTestId("live-viewers-c1")).toBeNull();
+  });
 });
+
