@@ -973,3 +973,99 @@
 .recentActive .recentTitle { font-weight: 600; }
 .recentMeta { flex: none; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
 .recentActive .recentMeta { color: var(--accent); font-weight: 600; }
+
+/* 2단계 글래스 정렬(내부 카드·버튼·입력창은 backdrop-filter 없음) + 태블릿·모바일 타이포 스케일 */
+.panel {
+  border-radius: 20px;
+}
+.panel[data-compact="tablet"] {
+  border-radius: 20px;
+}
+.panel[data-compact="mobile"] {
+  border-radius: 20px 20px 0 0;
+}
+.starter,
+.recent {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+}
+.chip,
+.nextRun,
+.retryBtn,
+.copyBtn {
+  border-radius: 999px;
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+}
+.composerRow textarea {
+  border-radius: 20px;
+  background-color: var(--glass-inset-bg);
+  border-color: var(--glass-surface-border);
+}
+
+@media (max-width: 1024px) {
+  .title strong,
+  .welcome h3 {
+    font-size: var(--t-section-title);
+  }
+  .title span,
+  .btnLabel,
+  .starterText small,
+  .msgTime,
+  .copyBtn,
+  .charCounter,
+  .foot,
+  .path,
+  .more summary,
+  .recentEmpty,
+  .recentMeta,
+  .recentErrorRow p {
+    font-size: var(--t-label);
+  }
+  .msg,
+  .welcome p,
+  .starterText strong,
+  .chip,
+  .nextRun,
+  .unreadPill,
+  .toast,
+  .thinkingText,
+  .recent strong,
+  .recent li button,
+  .retryBtn {
+    font-size: var(--t-body);
+  }
+  .composerRow textarea {
+    font-size: var(--t-input);
+  }
+  .log {
+    padding: 14px 14px;
+  }
+  .inner {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .log {
+    padding: 12px 12px;
+  }
+  .inner {
+    gap: 10px;
+  }
+  .starter {
+    padding: 10px 12px;
+  }
+  .user {
+    padding: 9px 12px;
+  }
+  .composerRow textarea {
+    font-size: var(--t-input);
+    padding: 9px 12px;
+  }
+}
+

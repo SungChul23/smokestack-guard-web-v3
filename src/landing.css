@@ -516,3 +516,87 @@
   0% { background: #ffffff; box-shadow: 0 0 6px 1px #ffffff; }
   50% { background: color-mix(in srgb, var(--accent) 55%, #ffffff); box-shadow: 0 0 6px 1px var(--accent); }
 }
+
+/* 2단계 글래스 표면 + 태블릿·모바일 타이포 스케일 (데스크톱 >1024px 그대로 유지) */
+.preview,
+.feature,
+.landing-facts li {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+}
+.theme-toggle,
+.google-btn {
+  border-radius: 999px;
+}
+.google-btn:active,
+.theme-toggle:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 1024px) {
+  .landing h1 {
+    font-size: var(--t-page-title);
+    line-height: 1.24;
+  }
+  .feature h3,
+  .preview-title {
+    font-size: var(--t-section-title);
+  }
+  .landing-lead,
+  .landing-facts,
+  .feature p,
+  .google-btn,
+  .alert-strip,
+  .landing-brand-name,
+  .live-clock {
+    font-size: var(--t-body);
+  }
+  .landing-eyebrow,
+  .landing-note,
+  .preview-sub,
+  .preview-value small,
+  .state-chip,
+  .mascot-bubble,
+  .landing-foot,
+  .live-tz,
+  .live-pill b,
+  .card-live {
+    font-size: var(--t-label);
+  }
+  .preview-value strong {
+    font-size: var(--t-stat);
+  }
+  .theme-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .landing-top {
+    padding: 14px 14px 0;
+  }
+  .landing-main {
+    padding: 20px 14px 28px;
+    gap: 24px;
+  }
+  .features {
+    padding: 0 14px 32px;
+    gap: 10px;
+  }
+  .preview,
+  .feature {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .google-btn:active,
+  .theme-toggle:active {
+    transform: none !important;
+  }
+}
+

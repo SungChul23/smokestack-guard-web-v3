@@ -67,13 +67,14 @@
   z-index: 1205;
   width: min(550px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
-  border-radius: 26px;
-  border: 1px solid var(--border-pill, rgba(255, 255, 255, 0.18));
-  background: var(--panel-solid, #141820);
+  border-radius: 20px;
+  border: 1px solid var(--glass-border);
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   color: var(--text, #eef2f7);
-  box-shadow:
-    0 32px 72px rgba(0, 0, 0, 0.62),
-    0 0 0 1px rgba(63, 191, 147, 0.32);
+  box-shadow: var(--glass-shadow);
   padding: 30px 32px 24px;
   pointer-events: auto;
   display: flex;
@@ -781,4 +782,95 @@
   animation: none !important;
   transition: none !important;
 }
+
+/* 2단계 글래스 표면 + 태블릿·모바일 타이포 스케일 */
+.mokiBubble {
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+}
+.capBox {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+  border-radius: 20px;
+}
+.skipBtn,
+.prevBtn,
+.nextBtn,
+.mokiStartBtn,
+.mokiLaterBtn {
+  border-radius: 999px;
+}
+.skipBtn,
+.prevBtn,
+.mokiLaterBtn {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+}
+.skipBtn:active,
+.prevBtn:active:not(:disabled),
+.nextBtn:active,
+.mokiStartBtn:active,
+.mokiLaterBtn:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 1024px) {
+  .title {
+    font-size: var(--t-page-title);
+  }
+  .mokiTitle,
+  .capHeading {
+    font-size: var(--t-section-title);
+  }
+  .description,
+  .capList,
+  .prevBtn,
+  .nextBtn,
+  .skipBtn,
+  .mokiBody,
+  .mokiStartBtn,
+  .mokiLaterBtn {
+    font-size: var(--t-body);
+  }
+  .stepBadge,
+  .kbdHintRow,
+  .mokiNameTag {
+    font-size: var(--t-label);
+  }
+  .skipBtn,
+  .prevBtn,
+  .nextBtn,
+  .mokiStartBtn,
+  .mokiLaterBtn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .popover {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  .capBox {
+    padding: 10px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skipBtn:active,
+  .prevBtn:active:not(:disabled),
+  .nextBtn:active,
+  .mokiStartBtn:active,
+  .mokiLaterBtn:active {
+    transform: none !important;
+  }
+}
+
 

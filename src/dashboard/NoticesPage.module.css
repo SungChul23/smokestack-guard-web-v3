@@ -4,9 +4,7 @@
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(6, 7, 10, 0.72);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(6, 7, 10, 0.56);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -15,10 +13,13 @@
 .sheet {
   width: min(1100px, 100%);
   max-height: min(88dvh, 860px);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  border-radius: 28px;
-  box-shadow: var(--shadow-panel);
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
   color: var(--text);
   font-family: var(--font-sans);
   display: flex;
@@ -478,6 +479,102 @@
     font-size: 16.5px;
   }
   .ratioNum {
-    font-size: 18px;
+    font-size: var(--t-stat);
   }
 }
+
+/* 2단계 글래스 표면 (내부 카드·버튼·탭·검색창은 backdrop-filter 없음) + 태블릿·모바일 타이포 */
+.card,
+.empty {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+}
+.closeBtn,
+.tab,
+.searchBox,
+.totalPill,
+.durationChip {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+  border-radius: 999px;
+}
+.closeBtn:active,
+.tab:active,
+.card:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 1024px) {
+  .title {
+    font-size: var(--t-page-title);
+  }
+  .siteName {
+    font-size: var(--t-section-title);
+  }
+  .tab,
+  .empty,
+  .cta,
+  .trendFlow {
+    font-size: var(--t-body);
+  }
+  .subText,
+  .totalPill,
+  .tabCount,
+  .livePill,
+  .stageBadge,
+  .stackChip,
+  .deltaPill,
+  .cardMeta,
+  .durationChip {
+    font-size: var(--t-label);
+  }
+  .ratioNum {
+    font-size: var(--t-stat);
+  }
+  .searchInput {
+    font-size: var(--t-input);
+  }
+  .tab,
+  .searchBox,
+  .closeBtn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .backdrop {
+    padding: 8px;
+    align-items: end;
+  }
+  .sheet {
+    max-height: 90dvh;
+    border-radius: 20px;
+  }
+  .header {
+    padding: 12px 14px;
+  }
+  .toolbar {
+    padding: 10px 14px;
+  }
+  .body {
+    padding: 12px 14px 20px;
+  }
+  .card {
+    padding: 12px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .closeBtn:hover,
+  .closeBtn:active,
+  .tab:active,
+  .card:hover,
+  .card:active {
+    transform: none !important;
+  }
+}
+

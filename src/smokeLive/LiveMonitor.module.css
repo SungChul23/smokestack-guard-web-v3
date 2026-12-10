@@ -467,7 +467,6 @@
   line-height: 1.2;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
   white-space: nowrap;
-  backdrop-filter: blur(6px);
 }
 
 .smallCameraTile .livePill {
@@ -544,7 +543,6 @@
   line-height: 1.25;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   white-space: nowrap;
-  backdrop-filter: blur(6px);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1327,13 +1325,12 @@
   opacity: 1;
 }
 
-/* ── 라이트박스 & 카메라 전체 화면 모달 (85% 어두운 바탕 + 옅은 블러) ── */
+/* ── 라이트박스 & 카메라 전체 화면 모달 (중첩 backdrop-filter 제거) ── */
 .lightboxBackdrop {
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(3px);
+  background: rgba(5, 8, 13, 0.84);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -1346,11 +1343,14 @@
   max-height: 92dvh;
   display: flex;
   flex-direction: column;
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-panel);
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
   overflow: hidden;
-  box-shadow: var(--shadow-panel);
+  box-shadow: var(--glass-shadow);
 }
 
 .expandDialog {
@@ -1359,11 +1359,14 @@
   max-height: 92dvh;
   display: flex;
   flex-direction: column;
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-panel);
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
   overflow: hidden;
-  box-shadow: var(--shadow-panel);
+  box-shadow: var(--glass-shadow);
 }
 
 .expandHeadLeft {
@@ -1771,4 +1774,137 @@
     animation: none;
     transition: none;
   }
+  .helpBtn:active,
+  .retryBtn:active,
+  .mobileLogToggle:active,
+  .viewCameraBtn:active,
+  .modalIconCloseBtn:active {
+    transform: none !important;
+  }
 }
+
+/* 2단계 글래스 표면 + 태블릿·모바일 타이포 스케일 (LIVE 붉은 점·연기 감지 호박색 불투명 유지) */
+.helpPopover {
+  border-radius: 20px;
+}
+.chartStrip,
+.alertLogPanel,
+.stateNoticePanel {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border: 1px solid var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+}
+.mainCameraCard,
+.smallCameraTile {
+  border-radius: 20px;
+}
+.headerLiveSummary,
+.headerViewers,
+.helpBtn,
+.retryBtn,
+.mobileLogToggle,
+.viewCameraBtn,
+.modalIconCloseBtn {
+  border-radius: 999px;
+}
+.headerLiveSummary:not([data-live="true"]),
+.helpBtn,
+.retryBtn,
+.mobileLogToggle,
+.viewCameraBtn,
+.modalIconCloseBtn {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+}
+.helpBtn:active,
+.retryBtn:active,
+.mobileLogToggle:active,
+.viewCameraBtn:active,
+.modalIconCloseBtn:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 1024px) {
+  .monitorSection {
+    font-size: var(--t-body);
+  }
+  .monitorTitle {
+    font-size: var(--t-page-title);
+  }
+  .logHeading,
+  .stateNoticeTitle,
+  .expandTitle,
+  .lightboxMeta strong {
+    font-size: var(--t-section-title);
+  }
+  .headerLiveSummary,
+  .headerLiveWord,
+  .headerLiveCount,
+  .headerStandbyText,
+  .headerViewers,
+  .headerViewersNum,
+  .chartTitle,
+  .chartCurrentVal,
+  .eventCamName,
+  .stageCameraName,
+  .stageSelectBtn,
+  .stageAreaText,
+  .videoStateTitle,
+  .retryBtn,
+  .mobileLogToggle,
+  .viewCameraBtn,
+  .helpLead,
+  .helpBody,
+  .eventsEmpty {
+    font-size: var(--t-body);
+  }
+  .headerViewersLabel,
+  .chartCamLabel,
+  .chartLegend,
+  .chartYAxis,
+  .chartXAxis,
+  .logCountText,
+  .eventClock,
+  .eventDotSep,
+  .eventLine2,
+  .eventLine3,
+  .videoStateSub,
+  .stateNoticeSub,
+  .helpList,
+  .helpModelMeta,
+  .lightboxTime,
+  .lightboxSubRow,
+  .lightboxCounter {
+    font-size: var(--t-label);
+  }
+  .helpBtn,
+  .retryBtn,
+  .mobileLogToggle,
+  .viewCameraBtn,
+  .modalIconCloseBtn,
+  .expandIconBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .monitorTitle {
+    font-size: var(--t-page-title);
+  }
+  .livePill {
+    font-size: var(--t-label);
+    padding: 4px 9px;
+    gap: 6px;
+  }
+  .liveLagText,
+  .liveViewers,
+  .statusNeutralPill,
+  .smokeAlarmBadge {
+    font-size: var(--t-label);
+  }
+}
+

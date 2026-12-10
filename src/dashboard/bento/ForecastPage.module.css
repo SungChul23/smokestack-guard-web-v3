@@ -64,6 +64,13 @@
   background: rgba(76, 154, 255, 0.3);
   color: var(--text);
 }
+:global(:root[data-theme="light"]) .page {
+  --ai: #1d4ed8;
+}
+:global(:root[data-theme="light"]) .toolbar button[aria-pressed="true"] [class*="alertFilterCount"] {
+  background: rgba(29, 78, 216, 0.16);
+  color: #1e3a8a;
+}
 
 .outcomeSummary {
   display: inline-flex;
@@ -301,3 +308,36 @@
     overflow: visible;
   }
 }
+
+/* 2단계 글래스: 표 바깥 컨테이너(.list)에만 적용, 내부 행(.row)은 유리 미적용 */
+.list {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border: 1px solid var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+  padding: 6px 4px;
+}
+
+@media (max-width: 1024px) {
+  .rowMain,
+  .reason,
+  .empty {
+    font-size: var(--t-body);
+  }
+  .listHead,
+  .site small,
+  .staleTag,
+  .outcomeSummaryLabel,
+  .outcome,
+  .foot {
+    font-size: var(--t-label);
+  }
+}
+
+@media (max-width: 767px) {
+  .rowMain {
+    padding: 10px 12px;
+  }
+}
+

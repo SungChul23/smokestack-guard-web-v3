@@ -137,19 +137,59 @@ describe("모바일·태블릿·터치 AI 에이전트 단순화", () => {
   });
 });
 
-describe("애플 리퀴드 글래스 CSS 안전장치", () => {
-  it("tokens.css에 라이트·다크 리퀴드 글래스 토큰과 폴백(@supports not, prefers-reduced-transparency)이 있고 SVG 굴절 필터는 없다", () => {
+describe("애플 리퀴드 글래스 2단계 + 모바일·태블릿 타이포 안전장치", () => {
+  it("tokens.css에 .glass-float(blur)와 .glass-surface(no blur), 폴백, 대각선 반사, 타이포 스케일이 모두 정의돼 있다", () => {
     const tokens = fs.readFileSync("src/theme/tokens.css", "utf8");
+    const indexHtml = fs.readFileSync("index.html", "utf8");
     const agentCss = fs.readFileSync("src/agent/AgentWindow.module.css", "utf8");
     const dockCss = fs.readFileSync("src/agent/AgentDock.module.css", "utf8");
+    const bentoCss = fs.readFileSync("src/dashboard/bento/BentoDashboard.module.css", "utf8");
+    const noticesCss = fs.readFileSync("src/dashboard/NoticesPage.module.css", "utf8");
+    const liveCss = fs.readFileSync("src/smokeLive/LiveMonitor.module.css", "utf8");
 
+    // 2단계 글래스 RGBA 및 블러
     expect(tokens).toContain("rgba(255, 255, 255, 0.55)");
     expect(tokens).toContain("rgba(28, 28, 30, 0.55)");
+    expect(tokens).toContain("rgba(255, 255, 255, 0.65)");
+    expect(tokens).toContain("rgba(44, 44, 46, 0.6)");
     expect(tokens).toContain("blur(20px) saturate(180%)");
+    expect(tokens).toContain("linear-gradient(135deg");
+    expect(tokens).toContain(".glass-float");
+    expect(tokens).toContain(".glass-surface");
+
+    // .glass-surface에는 backdrop-filter가 없다
+    const surfaceRule = tokens.slice(tokens.indexOf(".glass-surface {"), tokens.indexOf("}", tokens.indexOf(".glass-surface {")));
+    expect(surfaceRule).not.toContain("backdrop-filter");
+
+    // 폴백 & 접근성 & SVG 굴절 필터 금지
     expect(tokens).toContain("@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))");
     expect(tokens).toContain("@media (prefers-reduced-transparency: reduce)");
     expect(tokens).toContain("@media (prefers-reduced-motion: reduce)");
-    expect(tokens + agentCss + dockCss).not.toContain("feDisplacementMap");
+    expect(tokens + agentCss + dockCss + bentoCss + noticesCss + liveCss).not.toContain("feDisplacementMap");
+
+    // 중첩 backdrop-filter 방지: 모달 backdrop 자체에 blur 없음
+    const detailBackdrop = bentoCss.slice(bentoCss.indexOf(".detailBackdrop {"), bentoCss.indexOf("}", bentoCss.indexOf(".detailBackdrop {")));
+    const noticesBackdrop = noticesCss.slice(noticesCss.indexOf(".backdrop {"), noticesCss.indexOf("}", noticesCss.indexOf(".backdrop {")));
+    const lightboxBackdrop = liveCss.slice(liveCss.indexOf(".lightboxBackdrop {"), liveCss.indexOf("}", liveCss.indexOf(".lightboxBackdrop {")));
+    expect(detailBackdrop).not.toContain("backdrop-filter");
+    expect(noticesBackdrop).not.toContain("backdrop-filter");
+    expect(lightboxBackdrop).not.toContain("backdrop-filter");
+
+    // 뷰포트 메타 + text-size-adjust + 모바일/태블릿 타이포 토큰
+    expect(indexHtml).toContain('name="viewport" content="width=device-width, initial-scale=1.0"');
+    expect(tokens).toContain("-webkit-text-size-adjust: 100%");
+    expect(tokens).toContain("--t-page-title: 20px");
+    expect(tokens).toContain("--t-section-title: 16px");
+    expect(tokens).toContain("--t-body: 14px");
+    expect(tokens).toContain("--t-label: 12px");
+    expect(tokens).toContain("--t-stat: 24px");
+    expect(tokens).toContain("--t-input: 16px");
+    expect(tokens).toContain("--t-page-title: 24px");
+    expect(tokens).toContain("--t-section-title: 18px");
+    expect(tokens).toContain("--t-body: 15px");
+    expect(tokens).toContain("--t-stat: 28px");
+
+    // 에이전트 창 모바일 하단 시트 + 터치 타깃
     expect(agentCss).toContain("height: 85dvh");
     expect(agentCss).toContain("min-width: 44px");
     expect(agentCss).toContain("min-height: 44px");

@@ -26,11 +26,14 @@
   height: min(90dvh, 900px);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  background: var(--panel-solid);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   color: var(--ink);
-  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.54);
+  box-shadow: var(--glass-shadow);
   font-family: var(--font-sans);
   overflow: hidden;
   outline: none;
@@ -55,8 +58,8 @@
   justify-content: space-between;
   gap: 16px;
   padding: 20px 28px;
-  background: var(--panel-solid);
-  border-bottom: 1px solid var(--border);
+  background: transparent;
+  border-bottom: 1px solid var(--glass-divider);
 }
 
 .headTitle {
@@ -609,3 +612,127 @@
     display: none;
   }
 }
+
+/* 2단계 글래스 표면 + 태블릿·모바일 타이포 스케일 */
+.toolbar,
+.workspace,
+.previewPane,
+.body {
+  background: transparent;
+}
+.card,
+.subCard,
+.previewStage,
+.statusNote {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border: 1px solid var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+}
+.close,
+.btn,
+.btnPrimary,
+.btnDanger,
+.small,
+.previewChip {
+  border-radius: 999px;
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+}
+.btnPrimary {
+  background-color: var(--accent-weak);
+  border-color: var(--accent);
+}
+.paste textarea {
+  background-color: var(--glass-inset-bg);
+  border-color: var(--glass-surface-border);
+  border-radius: 16px;
+}
+
+@media (max-width: 1024px) {
+  .headTitle strong {
+    font-size: var(--t-page-title);
+  }
+  .previewTitleWrap strong,
+  .card h3 {
+    font-size: var(--t-section-title);
+  }
+  .card h4,
+  .row,
+  .colorRow,
+  .toggle,
+  .btn,
+  .btnPrimary,
+  .btnDanger,
+  .small,
+  .previewChip {
+    font-size: var(--t-body);
+  }
+  .statusText,
+  .toolbarHint,
+  .previewBadge,
+  .previewTip,
+  .hint,
+  .hex,
+  .row .value,
+  .statusNote {
+    font-size: var(--t-label);
+  }
+  .paste textarea {
+    font-size: var(--t-input);
+  }
+  .btn,
+  .btnPrimary,
+  .btnDanger,
+  .small,
+  .previewChip {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .backdrop {
+    padding: 0;
+  }
+  .modal {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .head {
+    padding: 12px 14px;
+  }
+  .toolbar {
+    padding: 10px 14px;
+  }
+  .previewPane {
+    padding: 12px 14px;
+  }
+  .body {
+    padding: 12px 14px 24px;
+  }
+  .card {
+    padding: 12px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .close:hover,
+  .close:active,
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled),
+  .btnPrimary:hover:not(:disabled),
+  .btnPrimary:active:not(:disabled),
+  .btnDanger:hover:not(:disabled),
+  .btnDanger:active:not(:disabled),
+  .small:hover:not(:disabled),
+  .small:active:not(:disabled),
+  .previewChip:hover,
+  .previewChip:active {
+    transform: none !important;
+  }
+}
+

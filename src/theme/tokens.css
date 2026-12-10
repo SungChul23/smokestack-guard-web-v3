@@ -84,24 +84,33 @@
   --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.52);
   --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.32);
 
-  /* ── 애플 리퀴드 글래스 토큰 (다크 기본) ── */
+  /* ── 애플 리퀴드 글래스 2단계 토큰 (다크 기본) ── */
   --bg-ambient:
-    radial-gradient(ellipse 75% 52% at 14% -6%, rgba(63, 191, 147, 0.14), transparent 62%),
-    radial-gradient(ellipse 64% 48% at 88% 8%, rgba(76, 154, 255, 0.12), transparent 60%),
-    radial-gradient(ellipse 58% 44% at 52% 106%, rgba(180, 140, 255, 0.08), transparent 58%),
-    #0a0a0b;
-  --glass-bg: rgba(28, 28, 30, 0.55);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-  --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 26%, transparent 58%);
+    radial-gradient(ellipse 78% 54% at 12% -4%, rgba(63, 191, 147, 0.2), transparent 60%),
+    radial-gradient(ellipse 68% 50% at 88% 8%, rgba(76, 154, 255, 0.18), transparent 58%),
+    radial-gradient(ellipse 62% 46% at 50% 104%, rgba(180, 140, 255, 0.14), transparent 58%),
+    linear-gradient(160deg, #0b0d11 0%, #0a0a0c 52%, #0e1016 100%);
+  --glass-float-bg: rgba(28, 28, 30, 0.55);
+  --glass-surface-bg: rgba(44, 44, 46, 0.6);
+  --glass-surface-hover: rgba(58, 58, 62, 0.72);
+  --glass-bg: var(--glass-float-bg);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-surface-border: rgba(255, 255, 255, 0.11);
+  --glass-shadow: 0 10px 32px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --glass-surface-shadow: 0 6px 22px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-specular: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.035) 36%, transparent 68%);
+  --glass-surface-specular: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 38%, transparent 70%);
   --glass-blur: blur(20px) saturate(180%);
   --glass-fallback-bg: #1c1c1e;
-  --glass-pill-bg: rgba(28, 28, 30, 0.68);
-  --glass-pill-hover: rgba(44, 44, 48, 0.84);
-  --glass-inset-bg: rgba(12, 12, 15, 0.54);
+  --glass-surface-fallback-bg: #1f1f22;
+  --glass-pill-bg: rgba(44, 44, 46, 0.6);
+  --glass-pill-hover: rgba(58, 58, 64, 0.76);
+  --glass-inset-bg: rgba(22, 22, 26, 0.64);
   --glass-divider: rgba(255, 255, 255, 0.11);
+  --glass-r-panel: 20px;
+  --glass-r-pill: 999px;
 
-  /* ── 타이포그래피 (Pretendard 우선 + tabular-nums) ── */
+  /* ── 타이포그래피 (Pretendard 우선 + tabular-nums, 데스크톱 기준 유지) ── */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --fs-xs: 14px;
@@ -116,6 +125,16 @@
   --lh-body: 1.55;
   --lh-num: 1.1;
 
+  /* 공용 반응형 타이포 스케일 (데스크톱 기본값 보존, 태블릿/모바일에서만 축소) */
+  --t-page-title: 24px;
+  --t-section-title: 19.5px;
+  --t-body: 16.5px;
+  --t-btn: 16px;
+  --t-label: 14.5px;
+  --t-stat: 48px;
+  --t-hero-stat: 60px;
+  --t-input: 16px;
+
   /* ── 움직임 체계 ── */
   --dur-fast: 150ms;
   --dur: 250ms;
@@ -126,30 +145,66 @@
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-@media (max-width: 640px) {
+/* 태블릿(768px~1024px) 타이포 스케일 */
+@media (max-width: 1024px) {
   :root {
-    --fs-base: 15.5px;
-    --fs-lg: 19.5px;
-    --fs-brand: 18px;
-    --fs-count: 30px;
-    --fs-xl: 36px;
+    --fs-xs: 13px;
+    --fs-sm: 14px;
+    --fs-base: 15px;
+    --fs-md: 18px;
+    --fs-lg: 24px;
+    --fs-brand: 17px;
+    --fs-stat: 28px;
+    --fs-count: 28px;
+    --fs-xl: 28px;
+    --t-page-title: 24px;
+    --t-section-title: 18px;
+    --t-body: 15px;
+    --t-btn: 15px;
+    --t-label: 13px;
+    --t-stat: 28px;
+    --t-hero-stat: 28px;
+    --t-input: 16px;
+  }
+}
+
+/* 모바일(767px 이하) 타이포 스케일 (입력창 16px 유지, 보조 라벨 최소 12px) */
+@media (max-width: 767px) {
+  :root {
+    --fs-xs: 12px;
+    --fs-sm: 12px;
+    --fs-base: 14px;
+    --fs-md: 16px;
+    --fs-lg: 20px;
+    --fs-brand: 15px;
+    --fs-stat: 24px;
+    --fs-count: 24px;
+    --fs-xl: 24px;
+    --t-page-title: 20px;
+    --t-section-title: 16px;
+    --t-body: 14px;
+    --t-btn: 14px;
+    --t-label: 12px;
+    --t-stat: 24px;
+    --t-hero-stat: 24px;
+    --t-input: 16px;
   }
 }
 
 :root[data-theme="light"] {
-  --bg: #f4f5f7;
-  --bg-elevated: #eceef2;
+  --bg: #eef2f6;
+  --bg-elevated: #e5ebf2;
   --panel: rgba(255, 255, 255, 0.94);
   --panel-solid: #ffffff;
   --panel-elevated: #f5f6f8;
   --panel-hover: rgba(15, 23, 42, 0.04);
-  --border: rgba(0, 0, 0, 0.06);
-  --border-strong: rgba(0, 0, 0, 0.12);
-  --border-pill: rgba(0, 0, 0, 0.08);
+  --border: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --border-pill: rgba(15, 23, 42, 0.1);
 
   --text: #0f1115;
-  --text-2: #444954;
-  --text-3: #636976;
+  --text-2: #3b4250;
+  --text-3: #525968;
 
   --accent: #0f7a5c;
   --accent-deep: #0b5d46;
@@ -164,8 +219,8 @@
   --nav-active-bg: #111114;
   --nav-active-ink: #ffffff;
 
-  --nox: #4c9aff;
-  --sox: #b48cff;
+  --nox: #1d5ec4;
+  --sox: #6d44c9;
   --extra-item: #0e7490;
 
   --map-land: #ffffff;
@@ -175,13 +230,13 @@
   --map-ink: #0f1115;
   --map-select: #0f7a5c;
 
-  --lv-ok: #16a34a;
-  --lv-caution: #ca8a04;
-  --lv-warn: #d97706;
-  --lv-risk: #dc2626;
+  --lv-ok: #15803d;
+  --lv-caution: #854d0e;
+  --lv-warn: #a84705;
+  --lv-risk: #c81e1e;
   --lv-exceed: #be123c;
   --lv-exceed-ring: rgba(190, 18, 60, 0.24);
-  --lv-none: #71717a;
+  --lv-none: #52525b;
 
   --ink: var(--text);
   --muted: var(--text-2);
@@ -202,51 +257,75 @@
   --shadow-panel: 0 14px 36px rgba(15, 23, 42, 0.08);
   --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.06);
 
-  /* ── 애플 리퀴드 글래스 토큰 (라이트 모드) ── */
+  /* ── 애플 리퀴드 글래스 2단계 토큰 (라이트 모드) ── */
   --bg-ambient:
-    radial-gradient(ellipse 76% 54% at 14% -6%, rgba(15, 122, 92, 0.11), transparent 62%),
-    radial-gradient(ellipse 66% 50% at 88% 6%, rgba(76, 154, 255, 0.12), transparent 60%),
-    radial-gradient(ellipse 60% 46% at 52% 106%, rgba(180, 140, 255, 0.09), transparent 58%),
-    #f4f5f7;
-  --glass-bg: rgba(255, 255, 255, 0.55);
-  --glass-border: rgba(255, 255, 255, 0.6);
-  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.2) 26%, transparent 58%);
+    radial-gradient(ellipse 80% 56% at 12% -4%, rgba(16, 185, 129, 0.16), transparent 60%),
+    radial-gradient(ellipse 70% 52% at 88% 6%, rgba(59, 130, 246, 0.16), transparent 58%),
+    radial-gradient(ellipse 64% 48% at 50% 106%, rgba(168, 85, 247, 0.12), transparent 58%),
+    linear-gradient(160deg, #e7eef6 0%, #f1f4f9 52%, #ebe9f6 100%);
+  --glass-float-bg: rgba(255, 255, 255, 0.55);
+  --glass-surface-bg: rgba(255, 255, 255, 0.65);
+  --glass-surface-hover: rgba(255, 255, 255, 0.84);
+  --glass-bg: var(--glass-float-bg);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-surface-border: rgba(255, 255, 255, 0.68);
+  --glass-shadow: 0 10px 32px rgba(15, 23, 42, 0.12), 0 0 0 0.5px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --glass-surface-shadow: 0 6px 22px rgba(15, 23, 42, 0.08), 0 0 0 0.5px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.84);
+  --glass-specular: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.24) 36%, transparent 68%);
+  --glass-surface-specular: linear-gradient(135deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.18) 38%, transparent 70%);
   --glass-fallback-bg: #ffffff;
-  --glass-pill-bg: rgba(255, 255, 255, 0.74);
-  --glass-pill-hover: rgba(255, 255, 255, 0.92);
+  --glass-surface-fallback-bg: #ffffff;
+  --glass-pill-bg: rgba(255, 255, 255, 0.65);
+  --glass-pill-hover: rgba(255, 255, 255, 0.86);
   --glass-inset-bg: rgba(255, 255, 255, 0.72);
   --glass-divider: rgba(15, 23, 42, 0.1);
 }
 
-/* 애플 리퀴드 글래스 공용 클래스 (테마 자동 연동) */
-.glass {
-  background-color: var(--glass-bg);
+/* A. .glass-float — 상단바·내비게이션·AI 에이전트 창·팝오버·모달·드롭다운 (실제 backdrop-filter 블러) */
+.glass,
+.glass-float {
+  background-color: var(--glass-float-bg);
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
-  border-radius: 24px;
+  border-radius: var(--glass-r-panel);
+}
+
+/* B. .glass-surface — 패널·카드·통계 박스·표/차트 바깥 컨테이너·버튼·탭·칩·입력창 (backdrop-filter 없음) */
+.glass-surface {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border: 1px solid var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: var(--glass-r-panel);
 }
 
 /* backdrop-filter 미지원 브라우저 폴백: 불투명 단색 면 */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root,
   :root[data-theme="light"] {
+    --glass-float-bg: var(--glass-fallback-bg);
+    --glass-surface-bg: var(--glass-surface-fallback-bg);
     --glass-bg: var(--glass-fallback-bg);
-    --glass-pill-bg: var(--glass-fallback-bg);
+    --glass-pill-bg: var(--glass-surface-fallback-bg);
+    --glass-inset-bg: var(--glass-surface-fallback-bg);
     --glass-blur: none;
   }
 }
 
-/* 투명도 줄이기 설정 폴백: 불투명 단색 면 + 상단 반사 제거 */
+/* 투명도 줄이기 설정 폴백: 불투명 단색 면 + 대각선 반사 제거 */
 @media (prefers-reduced-transparency: reduce) {
   :root,
   :root[data-theme="light"] {
+    --glass-float-bg: var(--glass-fallback-bg);
+    --glass-surface-bg: var(--glass-surface-fallback-bg);
     --glass-bg: var(--glass-fallback-bg);
-    --glass-pill-bg: var(--glass-fallback-bg);
+    --glass-pill-bg: var(--glass-surface-fallback-bg);
+    --glass-inset-bg: var(--glass-surface-fallback-bg);
     --glass-specular: none;
+    --glass-surface-specular: none;
     --glass-blur: none;
   }
 }
@@ -286,6 +365,11 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0ms !important;
   }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {

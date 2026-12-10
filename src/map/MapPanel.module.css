@@ -387,9 +387,91 @@
     scrollbar-width: none;
   }
   .levels::-webkit-scrollbar { display: none; }
-  .title { font-size: 21px; }
+  .title { font-size: var(--t-section-title); }
   .crumbs { padding: 4px 10px; gap: 6px; }
-  .crumbNow { font-size: 19px; }
+  .crumbNow { font-size: var(--t-section-title); }
   .guide { display: none; }
   .canvasWrap { min-height: 190px; }
 }
+
+/* 2단계 글래스 + 태블릿·모바일 타이포 (CSS 변수로 fontSize.test.ts 호환 유지) */
+.tip,
+.picker {
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+}
+:global(:root[data-theme="light"]) .tip,
+:global(:root[data-theme="light"]) .picker {
+  background-color: rgba(255, 255, 255, 0.78);
+}
+.crumbs,
+.up,
+.radiusBtn,
+.nearbyClear,
+.chip,
+.level,
+.nearbySelect {
+  border-radius: 999px;
+}
+.up,
+.radiusBtn,
+.nearbyClear,
+.chip,
+.level,
+.nearbySelect {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+}
+.nearbyBar {
+  border-radius: 20px;
+}
+
+@media (max-width: 1024px) {
+  .title,
+  .crumb[aria-current="location"],
+  .crumbNow {
+    font-size: var(--t-section-title);
+  }
+  .crumbs,
+  .up,
+  .nearbyBar,
+  .radiusBtn,
+  .nearbyClear,
+  .chip,
+  .level,
+  .tip,
+  .pickerItem {
+    font-size: var(--t-body);
+  }
+  .nearbyHint,
+  .crumbHint,
+  .pickerHead,
+  .pickerRatio {
+    font-size: var(--t-label);
+  }
+  .nearbySelect {
+    font-size: var(--t-input);
+  }
+  .up,
+  .radiusBtn,
+  .nearbyClear,
+  .level {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .up:active,
+  .radiusBtn:active,
+  .nearbyClear:active,
+  .level:active {
+    transform: none !important;
+  }
+}
+

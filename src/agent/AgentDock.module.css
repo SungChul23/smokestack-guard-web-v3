@@ -91,6 +91,12 @@
   }
 }
 
+@media (max-width: 1024px) {
+  .launcher {
+    font-size: var(--t-btn);
+  }
+}
+
 @media (max-width: 767px) {
   .hideMobile {
     display: none !important;
@@ -98,10 +104,11 @@
   .launcher {
     right: calc(14px + env(safe-area-inset-right, 0px));
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    min-width: 44px;
     min-height: 44px;
     height: 44px;
     padding: 0 14px 0 10px;
-    font-size: 15px;
+    font-size: var(--t-btn);
     gap: 6px;
   }
 }

@@ -398,22 +398,80 @@
     gap: 5px;
   }
   .stepBtn {
-    min-width: 40px;
-    height: 40px;
+    min-width: 44px;
+    height: 44px;
     padding: 0;
   }
   .mobileTimeBtn {
-    min-height: 40px;
+    min-height: 44px;
     padding: 2px 8px;
     gap: 5px;
-    font-size: 16px;
+    font-size: var(--t-body);
   }
   .mobileHint {
-    font-size: 14px;
+    font-size: var(--t-label);
   }
   .latestBtn {
-    min-height: 40px;
+    min-height: 44px;
     min-width: 44px;
     padding: 0 10px;
   }
 }
+
+/* 2단계 글래스 + 태블릿·모바일 타이포 */
+.bar {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border-color: var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+}
+.stepGroup,
+.mobileTimeBtn {
+  border-radius: 999px;
+  background-color: var(--glass-surface-bg);
+  border-color: var(--glass-surface-border);
+}
+.mobileMenu {
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+}
+
+@media (max-width: 1024px) {
+  .pastBanner,
+  .playBtn,
+  .stepBtn,
+  .timeText,
+  .latestBtn,
+  .mobileTimeBtn,
+  .mobileMenuItem {
+    font-size: var(--t-body);
+  }
+  .scopeNote,
+  .mobileHint {
+    font-size: var(--t-label);
+  }
+  .playBtn,
+  .stepBtn,
+  .latestBtn,
+  .mobileTimeBtn,
+  .mobileMenuItem {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playBtn:active,
+  .stepBtn:active,
+  .latestBtn:active,
+  .mobileTimeBtn:active,
+  .mobileMenuItem:active {
+    transform: none !important;
+  }
+}
+

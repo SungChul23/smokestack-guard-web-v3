@@ -3343,9 +3343,7 @@
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: rgba(5, 8, 13, 0.56);
   display: grid;
   place-items: center;
   padding: 24px;
@@ -3358,10 +3356,13 @@
 .detailOverlayCard {
   width: min(920px, 100%);
   max-height: min(86dvh, 820px);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  border-radius: 28px;
-  box-shadow: var(--shadow-panel);
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -5636,9 +5637,674 @@
     flex-wrap: nowrap;
   }
   .extraChipBtn {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 14px;
-    font-size: 15px;
+    font-size: var(--t-btn);
     flex: none;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   2단계 애플 리퀴드 글래스 전면 적용 (.glass-float / .glass-surface)
+   - A. Float (실제 blur): 내비게이션·모달·팝오버·드롭다운·토스트
+   - B. Surface (blur 없음): 모든 패널·카드·통계 박스·표/차트 외곽·버튼·탭·칩·입력창
+   - 표 행(tr/td), 본문 텍스트에는 적용 금지 · 경고/위험/초과/LIVE 의미색 불투명 유지
+   - 중첩 backdrop-filter 0건 보장
+   ═══════════════════════════════════════════════════════════════ */
+
+/* A. 떠 있는 요소: 실제 backdrop-filter 블러 + 대각선 광택 */
+.searchModalCard,
+.refreshToast {
+  background-color: var(--glass-float-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+}
+
+.refreshToast {
+  border-radius: 999px;
+}
+
+.profileDropdown,
+.basisHelpPopover,
+.aiHelpPopover,
+.aiInlineInfoPopover {
+  border-radius: 20px;
+}
+
+/* B-1. 모든 패널·카드·통계 박스·표/차트 바깥 컨테이너 (backdrop-filter 없음, 모서리 20px) */
+.bentoCard,
+.heroCard,
+.watchlistBar,
+.surfaceChartCard,
+.aiHeroCard,
+.aiEmptyCardBody,
+.alertMobileCard,
+.fullMapCard,
+.trendsMainCard,
+.stageTile,
+.watchItem,
+.gaugeGradesBox,
+.alertsDesktopTable,
+.trendTableWrap,
+.priorityRow,
+.detailDrawerCardBtn,
+.detailMoreBtn,
+.aiSummaryBanner,
+.aiGradeHero,
+.aiOutcomeStrip,
+.extraStateBox,
+.compareTooltip {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border: 1px solid var(--glass-surface-border);
+  box-shadow: var(--glass-surface-shadow);
+  border-radius: 20px;
+}
+
+/* 중첩 카드·안쪽 박스는 살짝 더 맑은 반투명 면으로 계층 구분 (blur 없음) */
+.stageTile,
+.watchItem,
+.priorityRow,
+.gaugeGradesBox,
+.detailDrawerCardBtn,
+.detailMoreBtn,
+.aiSummaryBanner,
+.aiGradeHero,
+.aiOutcomeStrip,
+.extraStateBox,
+.factorRow {
+  background-color: var(--glass-inset-bg);
+  background-image: var(--glass-surface-specular);
+  border: 1px solid var(--glass-surface-border);
+  border-radius: 20px;
+}
+
+/* 표/차트 외곽 컨테이너: 내부 tr·td는 투명 유지(유리 미적용), 외곽만 글래스 */
+.alertsDesktopTable,
+.trendTableWrap {
+  padding: 6px 10px;
+}
+.alertTable,
+.alertTable tr,
+.alertTable td {
+  background: transparent;
+}
+.trendTableWrap thead th {
+  background: var(--glass-surface-fallback-bg);
+}
+
+/* B-2. 모든 버튼·탭·칩·입력창: 캡슐형(999px) 글래스 표면 + 눌림 피드백 */
+.roundIconBtn,
+.basisChip,
+.basisRefreshBtn,
+.basisHelpBtn,
+.pollutantToggle,
+.pollutantBtn,
+.extraChipBtn,
+.periodTab,
+.watchQuickPinBtn,
+.watchPagerBtn,
+.favStarBtn,
+.viewAllBtn,
+.citationChip,
+.searchInputBox,
+.filterPillBtn,
+.mapLevelBtn,
+.mapLevelClear,
+.mapModeSegGroup,
+.alertFilterBar,
+.alertFilterBtn,
+.sitePickerBtn,
+.reportSubBtn,
+.stackChip,
+.stackGroupBtn,
+.profileActionBtn,
+.profileThemeGrid,
+.profileToggleBtn,
+.segGroup,
+.segOption,
+.aiHelpBtn,
+.aiInlineInfoBtn,
+.extraRetryBtn {
+  border-radius: 999px;
+}
+
+.roundIconBtn,
+.basisChip,
+.basisRefreshBtn,
+.basisHelpBtn,
+.extraChipBtn,
+.watchQuickPinBtn,
+.watchPagerBtn,
+.favStarBtn,
+.viewAllBtn,
+.citationChip,
+.searchInputBox,
+.filterPillBtn,
+.mapLevelBtn,
+.mapLevelClear,
+.mapModeSegGroup,
+.alertFilterBar,
+.sitePickerBtn,
+.reportSubBtn,
+.stackChip,
+.stackGroupBtn,
+.profileActionBtn,
+.profileThemeGrid,
+.profileToggleBtn,
+.segGroup,
+.aiHelpBtn,
+.aiInlineInfoBtn,
+.extraRetryBtn {
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  border: 1px solid var(--glass-surface-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+:global(:root[data-theme="light"]) .roundIconBtn,
+:global(:root[data-theme="light"]) .basisChip,
+:global(:root[data-theme="light"]) .basisRefreshBtn,
+:global(:root[data-theme="light"]) .basisHelpBtn,
+:global(:root[data-theme="light"]) .extraChipBtn,
+:global(:root[data-theme="light"]) .watchQuickPinBtn,
+:global(:root[data-theme="light"]) .watchPagerBtn,
+:global(:root[data-theme="light"]) .favStarBtn,
+:global(:root[data-theme="light"]) .viewAllBtn,
+:global(:root[data-theme="light"]) .citationChip,
+:global(:root[data-theme="light"]) .searchInputBox,
+:global(:root[data-theme="light"]) .filterPillBtn,
+:global(:root[data-theme="light"]) .mapLevelBtn,
+:global(:root[data-theme="light"]) .mapLevelClear,
+:global(:root[data-theme="light"]) .mapModeSegGroup,
+:global(:root[data-theme="light"]) .alertFilterBar,
+:global(:root[data-theme="light"]) .sitePickerBtn,
+:global(:root[data-theme="light"]) .reportSubBtn,
+:global(:root[data-theme="light"]) .stackChip,
+:global(:root[data-theme="light"]) .stackGroupBtn,
+:global(:root[data-theme="light"]) .profileActionBtn,
+:global(:root[data-theme="light"]) .profileThemeGrid,
+:global(:root[data-theme="light"]) .profileToggleBtn,
+:global(:root[data-theme="light"]) .segGroup,
+:global(:root[data-theme="light"]) .aiHelpBtn,
+:global(:root[data-theme="light"]) .aiInlineInfoBtn,
+:global(:root[data-theme="light"]) .extraRetryBtn {
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* 활성 상태 강조는 선명하게 유지 */
+.filterPillBtn[aria-pressed="true"],
+.mapLevelBtn[aria-pressed="true"],
+.reportSubBtn[aria-pressed="true"],
+.stackChip[aria-pressed="true"],
+.stackGroupBtn[aria-pressed="true"],
+.profileToggleBtn[aria-pressed="true"],
+.segOption[aria-pressed="true"] {
+  background-color: var(--nav-active-bg);
+  background-image: none;
+  color: var(--nav-active-ink);
+  border-color: transparent;
+}
+
+.extraChipBtn[data-active="true"] {
+  background-color: color-mix(in srgb, var(--extra-item) 22%, var(--glass-surface-fallback-bg));
+  border-color: var(--extra-item);
+}
+
+.sitePickerBtn[aria-pressed="true"] {
+  background-color: var(--accent-weak);
+  border-color: var(--accent);
+}
+
+/* 버튼·칩 눌림 피드백 */
+.roundIconBtn:active,
+.basisRefreshBtn:active:not(:disabled),
+.basisHelpBtn:active,
+.pollutantBtn:active,
+.extraChipBtn:active,
+.periodTab:active,
+.watchQuickPinBtn:active,
+.watchPagerBtn:active:not(:disabled),
+.favStarBtn:active,
+.viewAllBtn:active,
+.citationChip:active,
+.filterPillBtn:active,
+.mapLevelBtn:active,
+.mapLevelClear:active,
+.mapModeSegBtn:active,
+.alertFilterBtn:active,
+.sitePickerBtn:active,
+.reportSubBtn:active,
+.stackChip:active,
+.stackGroupBtn:active,
+.profileSegBtn:active,
+.profileToggleBtn:active,
+.profileActionBtn:active,
+.segOption:active,
+.primaryActionBtn:active,
+.detailDrawerCardBtn:active,
+.detailMoreBtn:active,
+.stageTile:active,
+.watchItem:active,
+.priorityRow:active,
+.aiHelpBtn:active,
+.aiInlineInfoBtn:active,
+.extraRetryBtn:active {
+  transform: scale(0.96);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   태블릿(768px~1024px) · 모바일(767px 이하) 타이포그래피 & 간격 통일
+   - 데스크톱(>1024px) 글자 크기와 여백은 일절 변경하지 않음
+   - 태블릿: 페이지 제목 24 / 섹션 제목 18 / 본문·버튼 15 / 보조 13 / 큰 숫자 28 / 입력 16
+   - 모바일: 페이지 제목 20 / 섹션 제목 16 / 본문·버튼 14 / 보조 12 / 큰 숫자 24 / 입력 16
+   - 터치 버튼 최소 44x44px, 가로 스크롤 0 보장
+   ═══════════════════════════════════════════════════════════════ */
+@media (max-width: 1024px) {
+  .app {
+    font-size: var(--t-body);
+  }
+  .topBar {
+    padding: 8px 14px 6px;
+    gap: 8px 10px;
+  }
+  .pageHost {
+    padding: 6px 14px 14px;
+  }
+  .pageMotion {
+    gap: 12px;
+  }
+  .bentoCard,
+  .heroCard {
+    padding: 16px 18px;
+    gap: 12px;
+  }
+  .cardHead {
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  /* 페이지 제목 (24px) */
+  .heroTitle,
+  .aiHeroTitle {
+    font-size: var(--t-page-title);
+    line-height: 1.25;
+  }
+
+  /* 섹션 제목 (18px) */
+  .cardTitle,
+  .watchHeading,
+  .shapHeading,
+  .detailOverlayHead h2 {
+    font-size: var(--t-section-title);
+    line-height: 1.3;
+  }
+
+  /* 본문 · 버튼 (15px) */
+  .navBtn,
+  .aiAskBtn,
+  .briefingParagraph,
+  .pollutantBtn,
+  .extraChipBtn,
+  .periodTab,
+  .filterPillBtn,
+  .mapLevelBtn,
+  .mapModeSegBtn,
+  .alertFilterBtn,
+  .reportSubBtn,
+  .viewAllBtn,
+  .primaryActionBtn,
+  .profileActionBtn,
+  .profileSegBtn,
+  .profileToggleBtn,
+  .profileLogoutBtn,
+  .profileSettingLabel,
+  .profileUserName,
+  .citationTitle,
+  .priorityName,
+  .priorityRatio,
+  .watchName,
+  .watchMetric,
+  .stageTileLabel,
+  .alertTable td,
+  .alertMobileName,
+  .sitePickerName,
+  .sitePickerRatio,
+  .detailDrawerCardText strong,
+  .detailMoreBtn strong,
+  .stackChip,
+  .stackGroupBtn,
+  .segOption,
+  .aiTabBtn,
+  .factorName,
+  .factorVal {
+    font-size: var(--t-body);
+  }
+
+  /* 보조 캡션 · 라벨 (13px) */
+  .cardSub,
+  .totalLabel,
+  .stageTileMin,
+  .stageTileUnit,
+  .stageGridNote,
+  .basisChip,
+  .basisPrefix,
+  .basisTime,
+  .basisAgo,
+  .freshnessScore,
+  .freshnessText,
+  .deltaPill,
+  .watchDelta,
+  .watchPageText,
+  .watchEmptyText,
+  .watchQuickPinBtn,
+  .priorityMeta,
+  .stageTag,
+  .gradeItem,
+  .gaugeUnit,
+  .gaugeGradesHeading,
+  .gaugeFootLink,
+  .citationTag,
+  .alertTable th,
+  .alertMobileSub,
+  .alertMobileMetricPill,
+  .gradeBadge,
+  .aiBadgePill,
+  .aiStatLabel,
+  .aiBasisClock,
+  .aiGeneratedClock,
+  .aiStaleBanner,
+  .aiOutcomeStrip,
+  .aiRefTag,
+  .aiMiniTag,
+  .shapLegend,
+  .detailDrawerCardText small,
+  .detailMoreBtn small,
+  .profileUserEmail,
+  .profileSectionTitle,
+  .navCountBadge,
+  .kbdHint,
+  .heroCarouselRank,
+  .chartKicker,
+  .chartBigSubstance,
+  .extraLabel,
+  .extraRefNotice,
+  .tooltipMissing {
+    font-size: var(--t-label);
+  }
+
+  /* 큰 통계 숫자 (28px) */
+  .bigHeroNum,
+  .stageTileNum,
+  .chartBigNum,
+  .gaugeBigNum,
+  .aiStatNum {
+    font-size: var(--t-stat);
+    line-height: 1.12;
+  }
+  .bigHeroUnit {
+    font-size: var(--t-section-title);
+  }
+
+  /* 입력창 16px 고정 (iOS 자동 확대 방지) */
+  .searchInputBox input,
+  .app input[type="text"],
+  .app input[type="search"],
+  .app textarea,
+  .app select {
+    font-size: var(--t-input);
+  }
+
+  /* 태블릿·터치 버튼 최소 44×44px */
+  .circleBtn,
+  .searchPill,
+  .profilePill,
+  .aiAskBtn,
+  .roundIconBtn,
+  .navBtn,
+  .basisRefreshBtn,
+  .basisHelpBtn,
+  .heroCarouselNavBtn,
+  .heroCarouselDot,
+  .watchPagerBtn,
+  .favStarBtn,
+  .aiHelpBtn,
+  .chartOpenBtn,
+  .pollutantBtn,
+  .extraChipBtn,
+  .periodTab,
+  .filterPillBtn,
+  .mapLevelBtn,
+  .alertFilterBtn,
+  .reportSubBtn,
+  .stackChip,
+  .stackGroupBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .stageTile {
+    padding: 12px 14px;
+    gap: 6px;
+  }
+  .watchItem {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .priorityRow {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app {
+    font-size: var(--t-body);
+    line-height: 1.46;
+    overflow-x: hidden;
+  }
+  .topBar {
+    padding: 8px 10px 6px;
+    gap: 6px;
+  }
+  .logoPill {
+    height: 44px;
+    padding: 0 11px 0 7px;
+    gap: 6px;
+  }
+  .logoMark {
+    width: 24px;
+    height: 24px;
+  }
+  .logoWord {
+    font-size: 14px;
+  }
+  .topActions {
+    gap: 5px;
+  }
+  .aiAskBtn {
+    height: 44px;
+    padding: 0 12px 0 9px;
+    font-size: var(--t-btn);
+  }
+  .circleBtn,
+  .searchPill {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+  }
+  .profilePill {
+    height: 44px;
+    padding: 3px 8px 3px 4px;
+  }
+  .avatarCircle {
+    width: 30px;
+    height: 30px;
+    font-size: var(--t-label);
+  }
+
+  /* 하단 탭바 라벨·배지: 최소 12px 보장 */
+  .navBtn {
+    min-width: 0;
+    min-height: 48px;
+    height: 50px;
+    font-size: var(--t-label);
+  }
+  .navLabelMobile {
+    font-size: var(--t-label);
+  }
+  .navMobileBadge {
+    font-size: var(--t-label);
+    min-width: 18px;
+    height: 18px;
+    line-height: 18px;
+    padding: 0 5px;
+  }
+
+  /* 카드·컨테이너 여백 비율 축소 */
+  .pageHost {
+    padding: 4px 10px 0;
+  }
+  .pageMotion {
+    gap: 10px;
+    padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  }
+  .bentoCard,
+  .heroCard,
+  .watchlistBar,
+  .surfaceChartCard,
+  .aiHeroCard {
+    padding: 12px 14px;
+    gap: 10px;
+    border-radius: 20px;
+  }
+  .emeraldChartCard {
+    padding: 12px 14px;
+    border-radius: 20px;
+  }
+  .heroCarouselWrap {
+    padding: 12px 12px 10px;
+    border-radius: 20px;
+  }
+  .stageGrid4 {
+    gap: 8px;
+  }
+  .stageTile {
+    padding: 10px 12px;
+    gap: 4px;
+    border-radius: 16px;
+  }
+  .stageStripe {
+    height: 14px;
+  }
+  .bigHeroUnit {
+    font-size: var(--t-section-title);
+  }
+  .stageTileUnit {
+    font-size: var(--t-label);
+  }
+
+  /* 모바일 SVG/보조 텍스트 최소 12px */
+  .watchAvatar,
+  .svgAxisLight,
+  .svgAxisMuted,
+  .svgLabelLight,
+  .svgLabelMuted,
+  .svgRefLight,
+  .svgRefExceed,
+  .svgRefRisk,
+  .svgEndLabel {
+    font-size: var(--t-label);
+  }
+
+  /* 측정 기준 칩 360px에서도 넘치지 않도록 줄바꿈/축소 */
+  .basisChip[data-prominent="true"] {
+    min-height: 40px;
+    padding: 5px 10px;
+    gap: 4px;
+  }
+  .basisChip[data-prominent="true"] .basisTime {
+    font-size: var(--t-body);
+  }
+  .basisChip[data-prominent="true"] .basisPrefix,
+  .basisChip[data-prominent="true"] .basisAgo {
+    font-size: var(--t-label);
+  }
+
+  /* 검색/상세 모달 모바일 여백 */
+  .detailBackdrop {
+    padding: 10px;
+  }
+  .detailOverlayHead {
+    padding: 14px 16px 12px;
+  }
+  .detailOverlayBody {
+    padding: 14px 16px 18px;
+  }
+}
+
+@media (max-width: 375px) {
+  .topBar {
+    padding: 8px 8px 6px;
+    gap: 4px;
+  }
+  .logoPill {
+    padding: 0 9px 0 6px;
+    gap: 5px;
+  }
+  .logoMark {
+    width: 22px;
+    height: 22px;
+  }
+  .logoWord {
+    font-size: 13px;
+  }
+  .topActions {
+    gap: 4px;
+  }
+  .profilePill {
+    padding: 3px 6px 3px 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roundIconBtn:active,
+  .basisRefreshBtn:active:not(:disabled),
+  .basisHelpBtn:active,
+  .pollutantBtn:active,
+  .extraChipBtn:active,
+  .periodTab:active,
+  .watchQuickPinBtn:active,
+  .watchPagerBtn:active:not(:disabled),
+  .favStarBtn:active,
+  .viewAllBtn:active,
+  .citationChip:active,
+  .filterPillBtn:active,
+  .mapLevelBtn:active,
+  .mapLevelClear:active,
+  .mapModeSegBtn:active,
+  .alertFilterBtn:active,
+  .sitePickerBtn:active,
+  .reportSubBtn:active,
+  .stackChip:active,
+  .stackGroupBtn:active,
+  .profileSegBtn:active,
+  .profileToggleBtn:active,
+  .profileActionBtn:active,
+  .segOption:active,
+  .primaryActionBtn:active,
+  .detailDrawerCardBtn:active,
+  .detailMoreBtn:active,
+  .stageTile:active,
+  .watchItem:active,
+  .priorityRow:active,
+  .aiHelpBtn:active,
+  .aiInlineInfoBtn:active,
+  .extraRetryBtn:active {
+    transform: none !important;
+  }
+}
+
