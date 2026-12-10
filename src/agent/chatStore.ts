@@ -139,10 +139,10 @@ export const SESSION_KEY = "moki.chat.v1";
 const SESSION_MAX = 40;
 let boundSub: string | null | undefined; // 아직 사용자를 모르면 undefined(보관하지 않는다)
 
-/** 큰 칸(그래프 시계열)을 빼고 보관할 모양으로 */
-function slim(m: Msg): Msg {
+/** 큰 칸(그래프 시계열)을 빼고 보관할 모양으로. 리포트는 PDF가 그 자료로 그래프를 그리므로 남긴다(새로고침 뒤 PDF 그래프가 비던 것). */
+function slim(m: Msg, keepReport: boolean): Msg {
   const strip = (r: ToolResultView | undefined) => {
-    if (!r?.summary) return r;
+    if (!r?.summary || (keepReport && r.tool === "period_report")) return r;
     const rest = { ...(r.summary as Record<string, unknown>) };
     delete rest.series;
     const chart = rest.chart;
@@ -160,7 +160,13 @@ function saveSession() {
       sessionStorage.removeItem(SESSION_KEY);
       return;
     }
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ sub: boundSub, conversationId: s.conversationId, messages: s.messages.slice(-SESSION_MAX).map(slim) }));
+    const save = (keepReport: boolean) =>
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ sub: boundSub, conversationId: s.conversationId, messages: s.messages.slice(-SESSION_MAX).map((m) => slim(m, keepReport)) }));
+    try {
+      save(true);
+    } catch {
+      save(false); // 용량이 모자라면 리포트 그래프 자료를 빼고 대화라도 남긴다
+    }
   } catch {
     // 보관이 안 되는 환경(용량·사생활 모드)이어도 대화는 계속한다
   }
