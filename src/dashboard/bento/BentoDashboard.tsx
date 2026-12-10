@@ -42,6 +42,7 @@ import { useActiveStyle } from "../../state/chartStyle";
 import { useSelection } from "../../state/selection";
 import { useTheme } from "../../theme/theme";
 import CoachTour from "../../tour/CoachTour";
+import { useDraggableDialog } from "./useDraggableDialog";
 import { OverviewSkeleton, PageSkeleton } from "./OverviewSkeleton";
 import FirstVisitBanner from "../../tour/FirstVisitBanner";
 import { hasSeenTourPrompt, markTourPromptSeen } from "../../tour/tourLogic";
@@ -390,6 +391,10 @@ export default function BentoDashboard({
     dy: 28,
     seq: 0,
   });
+  // 굴뚝 상세 창 끌어 옮기기(데스크톱). 새로 열 때마다 가운데로
+  const detailDrag = useDraggableDialog(detailOrigin.seq);
+  // 창을 끌거나 크기를 바꾸다 바깥에서 손을 떼도 닫히지 않게: 바깥에서 누르기 시작했을 때만 닫는다
+  const backdropDownRef = useRef(false);
   const [agentPrefill, setAgentPrefill] = useState<AgentPrefill | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [showFirstVisit, setShowFirstVisit] = useState(() => !hasSeenTourPrompt());
@@ -2373,29 +2378,34 @@ export default function BentoDashboard({
           <div
             key={`detail-backdrop-${selectedSite.id}-${detailOrigin.seq}`}
             className={`${styles.detailBackdrop} ${reduced ? "" : styles.detailBackdropIn}`}
+            onPointerDown={(e) => {
+              backdropDownRef.current = e.target === e.currentTarget;
+            }}
             onClick={(e) => {
-              if (e.target === e.currentTarget) clearSelection();
+              if (e.target === e.currentTarget && backdropDownRef.current) clearSelection();
+              backdropDownRef.current = false;
             }}
           >
             <aside
               id="trend"
-              style={
-                reduced
-                  ? undefined
+              style={{
+                ...(reduced
+                  ? null
                   : ({
                       "--origin-x": `${Math.round(detailOrigin.dx * 0.4)}px`,
                       "--origin-y": `${Math.round(detailOrigin.dy * 0.4)}px`,
-                    } as React.CSSProperties)
-              }
+                    } as React.CSSProperties)),
+                ...detailDrag.style,
+              }}
               className={`${styles.detailOverlayCard} ${reduced ? "" : styles.detailCardPopIn}`}
               role="dialog"
               aria-modal="true"
               aria-label={`${selectedSite.name} 상세 분석`}
             >
-                <div className={styles.detailOverlayHead}>
+                <div className={styles.detailOverlayHead} {...detailDrag.handleProps}>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{selectedSite.name}</h2>
+                      <h2 className={styles.detailSiteName}>{selectedSite.name}</h2>
                       {(() => {
                         const detailPrimaryFc = primaryForecastForSite(
                           forecasts,
