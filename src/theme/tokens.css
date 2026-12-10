@@ -84,6 +84,23 @@
   --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.52);
   --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.32);
 
+  /* ── 애플 리퀴드 글래스 토큰 (다크 기본) ── */
+  --bg-ambient:
+    radial-gradient(ellipse 75% 52% at 14% -6%, rgba(63, 191, 147, 0.14), transparent 62%),
+    radial-gradient(ellipse 64% 48% at 88% 8%, rgba(76, 154, 255, 0.12), transparent 60%),
+    radial-gradient(ellipse 58% 44% at 52% 106%, rgba(180, 140, 255, 0.08), transparent 58%),
+    #0a0a0b;
+  --glass-bg: rgba(28, 28, 30, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 26%, transparent 58%);
+  --glass-blur: blur(20px) saturate(180%);
+  --glass-fallback-bg: #1c1c1e;
+  --glass-pill-bg: rgba(28, 28, 30, 0.68);
+  --glass-pill-hover: rgba(44, 44, 48, 0.84);
+  --glass-inset-bg: rgba(12, 12, 15, 0.54);
+  --glass-divider: rgba(255, 255, 255, 0.11);
+
   /* ── 타이포그래피 (Pretendard 우선 + tabular-nums) ── */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -184,6 +201,54 @@
 
   --shadow-panel: 0 14px 36px rgba(15, 23, 42, 0.08);
   --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.06);
+
+  /* ── 애플 리퀴드 글래스 토큰 (라이트 모드) ── */
+  --bg-ambient:
+    radial-gradient(ellipse 76% 54% at 14% -6%, rgba(15, 122, 92, 0.11), transparent 62%),
+    radial-gradient(ellipse 66% 50% at 88% 6%, rgba(76, 154, 255, 0.12), transparent 60%),
+    radial-gradient(ellipse 60% 46% at 52% 106%, rgba(180, 140, 255, 0.09), transparent 58%),
+    #f4f5f7;
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.2) 26%, transparent 58%);
+  --glass-fallback-bg: #ffffff;
+  --glass-pill-bg: rgba(255, 255, 255, 0.74);
+  --glass-pill-hover: rgba(255, 255, 255, 0.92);
+  --glass-inset-bg: rgba(255, 255, 255, 0.72);
+  --glass-divider: rgba(15, 23, 42, 0.1);
+}
+
+/* 애플 리퀴드 글래스 공용 클래스 (테마 자동 연동) */
+.glass {
+  background-color: var(--glass-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 24px;
+}
+
+/* backdrop-filter 미지원 브라우저 폴백: 불투명 단색 면 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  :root[data-theme="light"] {
+    --glass-bg: var(--glass-fallback-bg);
+    --glass-pill-bg: var(--glass-fallback-bg);
+    --glass-blur: none;
+  }
+}
+
+/* 투명도 줄이기 설정 폴백: 불투명 단색 면 + 상단 반사 제거 */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="light"] {
+    --glass-bg: var(--glass-fallback-bg);
+    --glass-pill-bg: var(--glass-fallback-bg);
+    --glass-specular: none;
+    --glass-blur: none;
+  }
 }
 
 /* 화면 효과 끄기 · 탭 숨김 · OS 움직임 줄이기 */
@@ -224,7 +289,7 @@
 }
 
 body {
-  background: var(--bg);
+  background: var(--bg-ambient);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--fs-base);

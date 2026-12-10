@@ -42,7 +42,13 @@ import * as G from "./frameGeometry";
 import { readMode, readRect, writeMode, writeRect, type FrameMode } from "./prefs";
 import { downloadCsv, printReport } from "./reportExport";
 import { chooseStarters, useScene } from "./starters";
-import { REDUCED_QUERY, WIDE_QUERY, useMediaQuery } from "./useMediaQuery";
+import {
+  COMPACT_AGENT_QUERY,
+  MOBILE_SHEET_QUERY,
+  REDUCED_QUERY,
+  WIDE_QUERY,
+  useMediaQuery,
+} from "./useMediaQuery";
 import styles from "./AgentWindow.module.css";
 
 /** 입력창 안내 문구: 예시 질문을 돌려 가며 보여 준다(무엇을 물을 수 있는지 알리는 도움말 역할) */
@@ -184,7 +190,14 @@ export default function AgentWindow({
   onScrollTopChange,
 }: Props) {
   const wide = useMediaQuery(WIDE_QUERY);
-  const mobileKeyboardScope = useMediaQuery("(max-width: 760px)");
+  const compactQuery = useMediaQuery(COMPACT_AGENT_QUERY);
+  const mobileSheet = useMediaQuery(MOBILE_SHEET_QUERY);
+  const simplified = compactQuery || !wide;
+  const compactKind: "mobile" | "tablet" | undefined = simplified
+    ? mobileSheet
+      ? "mobile"
+      : "tablet"
+    : undefined;
   const reduced = useMediaQuery(REDUCED_QUERY);
   const [mode, setModeState] = useState<FrameMode>(() => readMode());
   const [rect, setRectState] = useState<G.Rect | null>(() => readRect(vp()));
@@ -207,7 +220,9 @@ export default function AgentWindow({
   rectRef.current = rect;
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const active = wide && mode === "side"; // 이동·크기 조절이 켜지는 조건
+  const simplifiedRef = useRef(simplified);
+  simplifiedRef.current = simplified;
+  const active = !simplified && wide && mode === "side"; // 이동·크기 조절이 켜지는 조건(데스크톱 전용)
   const activeRef = useRef(active);
   activeRef.current = active;
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -388,23 +403,37 @@ export default function AgentWindow({
   };
 
   // ── 환경 변화·정리 ───────────────────────────────────────────
+  // 모바일·태블릿 단순화 모드로 전환되면 진행 중이던 끌기·최근 대화 서랍을 즉시 정리한다
   useEffect(() => {
+    if (!simplified) return;
+    cleanupRef.current?.();
+    setDragging(false);
+    if (recentOpenRef.current) closeRecent();
+  }, [simplified, closeRecent]);
+
+  // 데스크톱 자유 이동/크기 조절이 활성일 때만 창 크기 보정 리스너를 붙인다
+  useEffect(() => {
+    if (!active) return;
     const onResize = () => { if (rectRef.current) commit(G.clampRect(rectRef.current, vp())); };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
+      if (simplifiedRef.current) { onCloseRef.current(); return; }
       if (recentOpenRef.current) { closeRecent(); return; }
       if (modeRef.current === "full") setMode("side"); else onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
-    // 모바일(≤640px)에서는 열자마자 키보드가 자동으로 올라오지 않게 초점을 주지 않는다
-    const isDesktop = typeof window !== "undefined" && !!window.matchMedia?.(WIDE_QUERY).matches;
+    // 모바일·태블릿·터치 환경에서는 열자마자 가상 키보드가 자동으로 올라오지 않게 초점을 주지 않는다
+    const isDesktop =
+      typeof window !== "undefined" &&
+      !!window.matchMedia?.(WIDE_QUERY).matches &&
+      !window.matchMedia?.(COMPACT_AGENT_QUERY).matches;
     if (isDesktop) inputRef.current?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener("keydown", onKey);
@@ -474,9 +503,9 @@ export default function AgentWindow({
     setUnreadAgentId(null);
   };
 
-  // 모바일(≤760px) 가상 키보드 대응: visualViewport 높이와 오프셋을 따라 입력창·마지막 메시지가 가리지 않게 맞춘다
+  // 모바일·태블릿 가상 키보드 대응: visualViewport 높이와 오프셋을 따라 입력창·마지막 메시지가 가리지 않게 맞춘다
   useEffect(() => {
-    if (!mobileKeyboardScope || typeof window === "undefined" || !window.visualViewport) {
+    if (!simplified || typeof window === "undefined" || !window.visualViewport) {
       setMobileViewportStyle(null);
       return;
     }
@@ -484,11 +513,21 @@ export default function AgentWindow({
     const sync = () => {
       const keyboardVisible = window.innerHeight - vv.height > 80 || vv.offsetTop > 0;
       if (keyboardVisible) {
-        setMobileViewportStyle({
-          top: `${Math.max(0, vv.offsetTop)}px`,
-          height: `${vv.height}px`,
-          bottom: "auto",
-        });
+        if (mobileSheet) {
+          setMobileViewportStyle({
+            top: `${Math.max(0, vv.offsetTop)}px`,
+            height: `${vv.height}px`,
+            maxHeight: `${vv.height}px`,
+            bottom: "auto",
+          });
+        } else {
+          setMobileViewportStyle({
+            top: `${Math.max(12, vv.offsetTop + 12)}px`,
+            height: `${Math.max(240, vv.height - 24)}px`,
+            maxHeight: `${Math.max(240, vv.height - 24)}px`,
+            bottom: "auto",
+          });
+        }
         requestAnimationFrame(() => follow());
       } else {
         setMobileViewportStyle(null);
@@ -502,7 +541,7 @@ export default function AgentWindow({
       vv.removeEventListener("scroll", sync);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mobileKeyboardScope]);
+  }, [simplified, mobileSheet]);
 
   useEffect(() => {
     if (messages.length === 0) {
@@ -654,12 +693,13 @@ export default function AgentWindow({
   const starters = chooseStarters(scene, new Date().getHours());
   const [starterError, setStarterError] = useState<string | null>(null);
 
-  // 입력창 안내 문구를 몇 초마다 바꾼다(입력 중에는 보이지 않는다)
+  // 입력창 안내 문구를 몇 초마다 바꾼다(단순화 모드에서는 불필요한 타이머를 돌리지 않는다)
   const [ph, setPh] = useState(0);
   useEffect(() => {
+    if (simplified) return;
     const id = window.setInterval(() => setPh((i) => (i + 1) % PLACEHOLDERS.length), 4500);
     return () => window.clearInterval(id);
-  }, []);
+  }, [simplified]);
 
   // '다르게 묻기': 폼을 띄운 답 바로 앞의 내 질문을 입력칸에 되돌린다(값을 고치지 않고 다시 묻는다)
   const rephrase = (agentMsgId: number) => {
@@ -695,29 +735,42 @@ export default function AgentWindow({
   const moved = active && rect;
   const style: CSSProperties | undefined = moved
     ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, right: "auto", bottom: "auto" }
-    : mobileKeyboardScope && mobileViewportStyle
+    : simplified && mobileViewportStyle
       ? mobileViewportStyle
       : undefined;
-  const full = mode === "full";
+  const full = !simplified && mode === "full";
+  const showBackdrop = full || compactKind === "mobile";
 
   return (
     <>
-      {full && <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ""}`} aria-hidden="true" />}
+      {showBackdrop && (
+        <div
+          className={`${styles.backdrop} ${compactKind === "mobile" ? styles.sheetBackdrop : ""} ${closing ? styles.backdropClosing : ""}`}
+          aria-hidden="true"
+          onClick={compactKind === "mobile" ? onClose : undefined}
+        />
+      )}
       <section
         ref={panelRef}
         id="agent-window"
         role="dialog"
         aria-label="에이전트 대화"
         className={`${styles.panel} ${dragging ? styles.dragging : ""} ${closing ? styles.panelClosing : ""}`}
-        data-mode={mode}
+        data-mode={simplified ? "compact" : mode}
+        data-compact={compactKind}
         data-moved={moved ? "1" : undefined}
         data-closing={closing ? "1" : undefined}
         style={style}
       >
+        {compactKind === "mobile" && (
+          <div className={styles.sheetGrabberRow} aria-hidden="true">
+            <span className={styles.sheetGrabber} />
+          </div>
+        )}
         <div
           className={styles.header}
           data-draggable={active || undefined}
-          onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button, input, textarea, a")) begin(e, "move"); }}
+          onPointerDown={active ? (e) => { if (!(e.target as HTMLElement).closest("button, input, textarea, a")) begin(e, "move"); } : undefined}
         >
           {active && (
             <button
@@ -742,58 +795,64 @@ export default function AgentWindow({
               </span>
             )}
           </span>
-          <div className={styles.title} />
-          {/* 화면 돌아다니기(마스코트) 스위치: 한 줄을 차지하지 않도록 머리에 둔다. 설명은 마우스를 올리면 보인다 */}
-          <label className={styles.roam} title="화면 돌아다니기: 켜면 창을 닫았을 때 마스코트가 화면 가장자리를 돌아다닙니다. 끄면 우하단에 고정됩니다.">
-            <span className={styles.roamText}>돌아다니기</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={mascotOn}
-              aria-label="화면 돌아다니기"
-              className={`${styles.switch} ${mascotOn ? styles.switchOn : ""}`}
-              onClick={() => onMascotChange(!mascotOn)}
-            >
-              <span className={styles.thumb} />
-            </button>
-          </label>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.toggle} ${styles.headerAction}`}
-            aria-label={full ? "사이드 창으로 줄이기" : "전체 창으로 넓히기"}
-            title={full ? "사이드 창으로 줄이기" : "전체 창으로 넓히기"}
-            onClick={() => setMode(full ? "side" : "full")}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17l-5-5 5-5" /><path d="M18 17l-5-5 5-5" /></svg>
-            <span className={styles.mobileBtnLabel}>{full ? "좁게" : "넓게"}</span>
-          </button>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.headerAction}`}
-            aria-label="최근 대화"
-            aria-expanded={recentOpen}
-            title="최근 대화: 서버에 남은 내 대화를 골라 이어 갑니다(보존 1달)"
-            disabled={!CARD_URL || pending}
-            onClick={toggleRecent}
-          >
-            {/* 시계 모양: 지난 대화 */}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-            <span className={styles.btnLabel}>최근 대화</span>
-            <span className={styles.mobileBtnLabel}>최근</span>
-          </button>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.headerAction}`}
-            aria-label="새 대화 시작"
-            title="새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다('최근 대화'에서 다시 열 수 있습니다)."
-            disabled={messages.length === 0 && !pending}
-            onClick={handleNewChat}
-          >
-            {/* 새 글(종이+연필) 모양: 새로고침(↻)과 헷갈리지 않게 */}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></svg>
-            <span className={styles.btnLabel}>새 대화</span>
-            <span className={styles.mobileBtnLabel}>새 대화</span>
-          </button>
+          <div className={styles.title}>
+            {simplified && <strong>AI 관제 도우미</strong>}
+          </div>
+          {!simplified && (
+            <>
+              {/* 화면 돌아다니기(마스코트) 스위치: 한 줄을 차지하지 않도록 머리에 둔다. 설명은 마우스를 올리면 보인다 */}
+              <label className={styles.roam} title="화면 돌아다니기: 켜면 창을 닫았을 때 마스코트가 화면 가장자리를 돌아다닙니다. 끄면 우하단에 고정됩니다.">
+                <span className={styles.roamText}>돌아다니기</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={mascotOn}
+                  aria-label="화면 돌아다니기"
+                  className={`${styles.switch} ${mascotOn ? styles.switchOn : ""}`}
+                  onClick={() => onMascotChange(!mascotOn)}
+                >
+                  <span className={styles.thumb} />
+                </button>
+              </label>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.toggle} ${styles.headerAction}`}
+                aria-label={full ? "사이드 창으로 줄이기" : "전체 창으로 넓히기"}
+                title={full ? "사이드 창으로 줄이기" : "전체 창으로 넓히기"}
+                onClick={() => setMode(full ? "side" : "full")}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17l-5-5 5-5" /><path d="M18 17l-5-5 5-5" /></svg>
+                <span className={styles.mobileBtnLabel}>{full ? "좁게" : "넓게"}</span>
+              </button>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.headerAction}`}
+                aria-label="최근 대화"
+                aria-expanded={recentOpen}
+                title="최근 대화: 서버에 남은 내 대화를 골라 이어 갑니다(보존 1달)"
+                disabled={!CARD_URL || pending}
+                onClick={toggleRecent}
+              >
+                {/* 시계 모양: 지난 대화 */}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+                <span className={styles.btnLabel}>최근 대화</span>
+                <span className={styles.mobileBtnLabel}>최근</span>
+              </button>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.headerAction}`}
+                aria-label="새 대화 시작"
+                title="새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다('최근 대화'에서 다시 열 수 있습니다)."
+                disabled={messages.length === 0 && !pending}
+                onClick={handleNewChat}
+              >
+                {/* 새 글(종이+연필) 모양: 새로고침(↻)과 헷갈리지 않게 */}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></svg>
+                <span className={styles.btnLabel}>새 대화</span>
+                <span className={styles.mobileBtnLabel}>새 대화</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             className={`${styles.btn} ${styles.minimizeBtn}`}
@@ -801,12 +860,15 @@ export default function AgentWindow({
             title="창 내리기 (대화는 그대로 남아요)"
             onClick={onClose}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
-            <span className={styles.mobileBtnLabel}>내리기</span>
+            {simplified ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6l-12 12" /></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+            )}
           </button>
         </div>
 
-        {recentMounted && (
+        {!simplified && recentMounted && (
           <div
             className={`${styles.recent} ${recentClosing ? styles.recentClosing : ""}`}
             role="dialog"
@@ -1027,10 +1089,12 @@ export default function AgentWindow({
           )}
         </div>
 
-        <CardLauncher
-          picked={picked}
-          onRun={(summary, plan) => postPlan(summary, plan, "help")}
-        />
+        {!simplified && (
+          <CardLauncher
+            picked={picked}
+            onRun={(summary, plan) => postPlan(summary, plan, "help")}
+          />
+        )}
 
         <form className={styles.composer} onSubmit={(e) => { e.preventDefault(); submit(); }}>
           {ghost && !text && (
@@ -1046,15 +1110,17 @@ export default function AgentWindow({
             </div>
           )}
           <div className={styles.composerRow}>
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.help}`}
-              aria-label="무엇을 물어볼 수 있나요"
-              title="무엇을 물어볼 수 있나요"
-              onClick={() => showCards(!useChat.getState().cardsOpen)}
-            >
-              ?
-            </button>
+            {!simplified && (
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.help}`}
+                aria-label="무엇을 물어볼 수 있나요"
+                title="무엇을 물어볼 수 있나요"
+                onClick={() => showCards(!useChat.getState().cardsOpen)}
+              >
+                ?
+              </button>
+            )}
             <label className={styles.sr} htmlFor="agent-window-input">질문 입력</label>
             <div className={styles.inputWrap}>
               <textarea

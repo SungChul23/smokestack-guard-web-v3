@@ -100,10 +100,13 @@
   z-index: 60;
   width: min(460px, calc(100vw - 32px));
   padding: 18px 20px;
-  border-radius: var(--r-panel);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-panel);
+  border-radius: 24px;
+  background-color: var(--glass-bg);
+  background-image: var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
   color: var(--text);
   font-size: 16px;
   line-height: 1.55;

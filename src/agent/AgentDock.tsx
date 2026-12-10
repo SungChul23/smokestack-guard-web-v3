@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import AgentWindow, { type AgentPrefill, type AgentSiteContext } from "./AgentWindow";
 import Mascot from "./Mascot";
 import { mascotWanted, writeMascot } from "./prefs";
-import { NARROW_QUERY, REDUCED_QUERY, useMediaQuery } from "./useMediaQuery";
+import { COMPACT_AGENT_QUERY, NARROW_QUERY, REDUCED_QUERY, useMediaQuery } from "./useMediaQuery";
 import styles from "./AgentDock.module.css";
 
 const WINDOW_CLOSE_MS = 180;
@@ -50,6 +50,7 @@ export default function AgentDock({
   };
   const [mascotOn, setMascotOn] = useState(() => mascotWanted());
   const narrow = useMediaQuery(NARROW_QUERY);
+  const compact = useMediaQuery(COMPACT_AGENT_QUERY);
   const reduced = useMediaQuery(REDUCED_QUERY);
   const launcherRef = useRef<HTMLButtonElement>(null);
 
@@ -97,7 +98,8 @@ export default function AgentDock({
     };
   }, []);
 
-  const roaming = mascotOn && !narrow; // 마스코트가 돌아다니는 상태(좁은 화면에서는 고정 버튼)
+  // 모바일·태블릿·터치 환경에서는 마스코트 돌아다니기 기능을 아예 마운트하지 않는다(타이머·애니메이션·리스너 미실행)
+  const roaming = mascotOn && !narrow && !compact;
   // 내리기 애니메이션이 끝난 뒤 런처(또는 마스코트)가 다시 나타난다
   const showLauncher = !mounted && !roaming && !hideLauncher;
 
@@ -139,7 +141,7 @@ export default function AgentDock({
           <span className={styles.launcherText}>AI에게 묻기</span>
         </button>
       )}
-      <Mascot visible={roaming && !mounted} onOpen={() => setOpen(true)} />
+      {roaming && !mounted && <Mascot visible onOpen={() => setOpen(true)} />}
       {mounted && (
         <AgentWindow
           closing={closing}
