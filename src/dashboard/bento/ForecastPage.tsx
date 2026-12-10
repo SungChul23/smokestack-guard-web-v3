@@ -26,7 +26,8 @@ const FILTERS: ReadonlyArray<{ key: ForecastPageFilter; label: string; hint: str
 
 const ITEM_LABEL = { nox: "NOx", sox: "SOx" } as const;
 
-const OUTCOME_FILTERS: ReadonlyArray<OutcomeFilter> = ["맞춤", "놓침", "헛경보"];
+// 12-10: 맞춤은 뺐다. 확인할 건 틀린 예측(놓침·오경보)이다
+const OUTCOME_FILTERS: ReadonlyArray<OutcomeFilter> = ["놓침", "헛경보"];
 const OUTCOME_EMPTY: Record<OutcomeFilter, string> = {
   맞춤: "60분 전 예측이 맞은 굴뚝이 없습니다.",
   놓침: "60분 전 예측이 놓친 굴뚝이 없습니다.",
