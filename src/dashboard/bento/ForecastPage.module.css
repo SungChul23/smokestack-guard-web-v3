@@ -53,6 +53,7 @@
 }
 
 .activeBg {
+  border-radius: 999px;
   background: rgba(76, 154, 255, 0.18);
   box-shadow: inset 0 0 0 1px rgba(76, 154, 255, 0.55);
 }
