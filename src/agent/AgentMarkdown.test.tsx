@@ -30,6 +30,20 @@ const SAMPLE_RAG_RESPONSE = `# NOx(질소산화물) 초과 부과금 기준
 `;
 
 describe("AgentMarkdown", () => {
+  it("시간 범위의 물결표는 취소선이 되지 않고, 들여 쓴 목록은 단계를 지킨다", () => {
+    const { container } = render(<AgentMarkdown content={"06:00~07:30, 08:00~09:00에 넘음 ~~지움~~\n\n- 초과\n  - NOx  208.6 ppm\n- 값 없음"} />);
+    expect([...container.querySelectorAll("del")].map((d) => d.textContent)).toEqual(["지움"]);
+    expect(container.textContent).toContain("06:00~07:30, 08:00~09:00");
+    expect(container.querySelector("li li")?.textContent).toBe("NOx 208.6 ppm");
+  });
+
+  it("괄호로 끝난 굵은 글씨 뒤에 한글이 붙어도 별표 없이 굵게 그린다(코드 안의 별표는 그대로)", () => {
+    const { container } = render(<AgentMarkdown content={"굴뚝은 **104곳(사업장 82곳)**이고 값은**(최근)** `a**(b)**c` **보통** 글"} />);
+    const bold = [...container.querySelectorAll("strong")].map((b) => b.textContent?.replace(/\u2060/g, ""));
+    expect(bold).toEqual(["104곳(사업장 82곳)", "(최근)", "보통"]);
+    expect(container.querySelector("code")?.textContent).toBe("a**(b)**c");
+  });
+
   it("renders headings, GFM pipe tables, TSV citation tables, and citation badges cleanly without HTML comments", () => {
     const { container } = render(<AgentMarkdown content={SAMPLE_RAG_RESPONSE} />);
 

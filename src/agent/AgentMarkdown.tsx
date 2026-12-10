@@ -1,6 +1,6 @@
 // 에이전트 RAG 마크다운 렌더러 (react-markdown + remark-gfm 기반, XSS 안전)
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { isSafeHref, preprocessRagMarkdown, splitInlineCitations } from "./ragMarkdown";
 import styles from "./AgentMarkdown.module.css";
@@ -49,6 +49,9 @@ const COMPONENTS: Components = {
     ),
 };
 
+// 물결표 하나는 범위(06:00~07:30)로 쓴다: 취소선은 ~~두 개~~일 때만
+const REMARK: Options["remarkPlugins"] = [[remarkGfm, { singleTilde: false }]];
+
 interface AgentMarkdownProps {
   content: string;
 }
@@ -57,7 +60,7 @@ export default function AgentMarkdown({ content }: AgentMarkdownProps) {
   const prepared = preprocessRagMarkdown(content);
   return (
     <div className={styles.md}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={REMARK} components={COMPONENTS}>
         {prepared}
       </ReactMarkdown>
     </div>

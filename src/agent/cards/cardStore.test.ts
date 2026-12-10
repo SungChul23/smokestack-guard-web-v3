@@ -43,6 +43,21 @@ describe("카드 요청 보내기(postPlan)", () => {
     expect(useChat.getState().pending).toBe(false);
   });
 
+  it("폼 체이닝: 폼을 채운 답에 더 조회한 표·다음 폼·응답 흐름이 오면 함께 싣는다", async () => {
+    const { postPlan, useChat } = await load("http://card.test");
+    const result = { tool: "stack_value", status: "ok", title: "값", columns: [], rows: [], summary: {}, meta: {}, notices: [] };
+    const trend = { ...result, tool: "data", title: "추이" };
+    const steps = [{ kind: "bedrock", stage: "모델 1", detail: "data_query(metric=avg_ratio)" }];
+    const form = { card: "value", args: {}, missing: ["name"], message: "골라 주십시오." };
+    vi.mocked(fetch).mockReturnValueOnce(ok({ result, text: "값과 추이입니다.", results: [result, trend], form, pick: null, trace: { steps } }) as never);
+    postPlan("최근 값", plan, "model");
+    await flush();
+    const last = lastMsg(useChat.getState().messages);
+    expect(last.extra?.map((r) => r.title)).toEqual(["추이"]);
+    expect(last.form).toEqual({ card: "value", args: {}, missing: ["name"] });
+    expect(last.path).toEqual(steps);
+  });
+
   it("꼬리물기: 어디서 눌렀는지(source)와 이번 대화에서 본 계획 키(seen)를 보내고, 서버가 고른 다음 카드를 답에 싣는다", async () => {
     const { postPlan, resetChat, seenPlans, useChat } = await load("http://card.test");
     const result = { tool: "attention", status: "ok", title: "t", columns: [], rows: [], summary: {}, meta: {}, notices: [] };
