@@ -841,7 +841,7 @@
     gap: 4px;
   }
   .panel[data-compact="mobile"] .headerAction .mobileBtnLabel {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 .panel[data-compact] .msgActions {
