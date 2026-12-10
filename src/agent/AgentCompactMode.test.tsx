@@ -27,8 +27,16 @@ describe("모바일·태블릿·터치 AI 에이전트 단순화", () => {
     expect(rafSpy).not.toHaveBeenCalled();
   });
 
-  it("모바일(<=767px)에서는 하단 시트(data-compact=mobile)로 열리고 닫기·대화목록·입력창·전송 버튼만 남긴다", () => {
+  it("모바일(<=767px)에서는 하단 시트(data-compact=mobile)로 열리고 최근 대화·새 대화·닫기·대화목록·입력창·전송 버튼만 남긴다", async () => {
     installMedia({ [WIDE_QUERY]: false, [COMPACT_AGENT_QUERY]: true, [MOBILE_SHEET_QUERY]: true });
+    act(() =>
+      useChat.setState({
+        messages: [
+          { id: 1, who: "user", text: "지금 초과한 굴뚝 있어?" },
+          { id: 2, who: "agent", text: "현재 초과 굴뚝은 2곳입니다.", live: true, restored: true },
+        ],
+      }),
+    );
     const onClose = vi.fn();
     render(<AgentWindow onClose={onClose} mascotOn={false} onMascotChange={vi.fn()} />);
 
@@ -40,20 +48,26 @@ describe("모바일·태블릿·터치 AI 에이전트 단순화", () => {
     expect(screen.queryByRole("switch", { name: "화면 돌아다니기" })).toBeNull();
     expect(screen.queryByRole("button", { name: /창 이동 손잡이/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /전체 창으로 넓히기|사이드 창으로 줄이기/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "최근 대화" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "새 대화 시작" })).toBeNull();
     expect(screen.queryByRole("button", { name: "무엇을 물어볼 수 있나요" })).toBeNull();
     expect(dialog.querySelectorAll("[data-edge]")).toHaveLength(0);
 
-    // 남길 요소는 그대로 동작한다
+    // 남길 요소(최근 대화·새 대화·닫기·대화목록·입력창·전송)는 그대로 동작한다
+    expect(screen.getByRole("button", { name: "최근 대화" })).toBeInTheDocument();
+    const newChatBtn = screen.getByRole("button", { name: "새 대화 시작" });
+    expect(newChatBtn).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "창 내리기 (대화는 그대로 남아요)" })).toBeInTheDocument();
     expect(screen.getByRole("log")).toBeInTheDocument();
     expect(screen.getByLabelText("질문 입력")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "보내기" })).toBeInTheDocument();
     expect(screen.getByLabelText("질문 입력")).not.toHaveFocus();
+
+    // 모바일에서 새 대화 버튼이 정상 동작한다
+    await userEvent.click(newChatBtn);
+    expect(useChat.getState().messages).toHaveLength(0);
+    expect(screen.getByText(/이전 대화는 '최근 대화'에서 열 수 있어요/)).toBeInTheDocument();
   });
 
-  it("태블릿(768px~1024px 또는 터치 1180px)에서는 오른쪽 패널(data-compact=tablet)로 고정되고 끌기 이동이 막힌다", () => {
+  it("태블릿(768px~1024px 또는 터치 1180px)에서는 오른쪽 패널(data-compact=tablet)로 고정되고 최근 대화·새 대화는 유지되며 끌기 이동은 막힌다", () => {
     installMedia({ [WIDE_QUERY]: true, [COMPACT_AGENT_QUERY]: true, [MOBILE_SHEET_QUERY]: false });
     window.localStorage.setItem(KEYS.rect, JSON.stringify({ x: 100, y: 60, w: 500, h: 600 }));
     render(<AgentWindow onClose={vi.fn()} mascotOn={false} onMascotChange={vi.fn()} />);
@@ -62,6 +76,8 @@ describe("모바일·태블릿·터치 AI 에이전트 단순화", () => {
     expect(dialog.dataset.compact).toBe("tablet");
     expect(dialog.style.left).toBe("");
     expect(dialog.querySelectorAll("[data-edge]")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "최근 대화" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "새 대화 시작" })).toBeInTheDocument();
 
     const header = dialog.firstElementChild as HTMLElement;
     fireEvent.pointerDown(header, { button: 0, clientX: 700, clientY: 30, pointerId: 1 });

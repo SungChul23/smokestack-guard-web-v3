@@ -752,7 +752,16 @@
 }
 
 .panel[data-compact="mobile"] .header {
-  padding: 6px calc(14px + env(safe-area-inset-right, 0px)) 10px calc(14px + env(safe-area-inset-left, 0px));
+  gap: 5px;
+  padding: 6px calc(12px + env(safe-area-inset-right, 0px)) 10px calc(12px + env(safe-area-inset-left, 0px));
+}
+.panel[data-compact="mobile"] .headMascot {
+  width: 30px;
+  height: 30px;
+}
+.panel[data-compact="mobile"] .headIcon {
+  width: 30px;
+  height: 30px;
 }
 .panel[data-compact="mobile"] .composer {
   padding: 10px calc(14px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
@@ -766,6 +775,74 @@
   width: 44px;
   height: 44px;
   padding: 0;
+}
+.panel[data-compact] .headerAction {
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 11px;
+  gap: 5px;
+}
+.panel[data-compact] .headerAction svg {
+  width: 16px;
+  height: 16px;
+}
+.panel[data-compact] .headerAction[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--glass-pill-bg));
+  color: var(--accent);
+}
+.panel[data-compact] .headerAction .btnLabel {
+  display: none;
+}
+.panel[data-compact] .headerAction .mobileBtnLabel {
+  display: inline;
+  font-size: var(--t-btn, 13px);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.panel[data-compact="tablet"] .header {
+  gap: 5px;
+  padding: 10px 10px 10px 12px;
+}
+.panel[data-compact="tablet"] .headMascot,
+.panel[data-compact="tablet"] .headIcon {
+  width: 32px;
+  height: 32px;
+}
+.panel[data-compact="tablet"] .title strong {
+  font-size: 16px;
+}
+.panel[data-compact="tablet"] .headerAction {
+  padding: 0 9px;
+  gap: 4px;
+}
+.panel[data-compact="tablet"] .headerAction .btnLabel {
+  display: inline;
+  font-size: 13px;
+  font-weight: 600;
+}
+.panel[data-compact="tablet"] .headerAction .mobileBtnLabel {
+  display: none;
+}
+@media (max-width: 375px) {
+  .panel[data-compact="mobile"] .header {
+    gap: 4px;
+    padding-left: calc(10px + env(safe-area-inset-left, 0px));
+    padding-right: calc(10px + env(safe-area-inset-right, 0px));
+  }
+  .panel[data-compact="mobile"] .title strong {
+    font-size: 14px;
+  }
+  .panel[data-compact="mobile"] .headerAction {
+    padding: 0 9px;
+    gap: 4px;
+  }
+  .panel[data-compact="mobile"] .headerAction .mobileBtnLabel {
+    font-size: 12px;
+  }
 }
 .panel[data-compact] .msgActions {
   position: static;
@@ -784,7 +861,9 @@
   border-radius: 999px;
 }
 .panel[data-compact] .chip,
-.panel[data-compact] .unreadPill {
+.panel[data-compact] .unreadPill,
+.panel[data-compact] .recent li button,
+.panel[data-compact] .retryBtn {
   min-height: 44px;
 }
 

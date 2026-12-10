@@ -403,13 +403,12 @@ export default function AgentWindow({
   };
 
   // ── 환경 변화·정리 ───────────────────────────────────────────
-  // 모바일·태블릿 단순화 모드로 전환되면 진행 중이던 끌기·최근 대화 서랍을 즉시 정리한다
+  // 모바일·태블릿 단순화 모드로 전환되면 진행 중이던 끌기만 즉시 정리한다
   useEffect(() => {
     if (!simplified) return;
     cleanupRef.current?.();
     setDragging(false);
-    if (recentOpenRef.current) closeRecent();
-  }, [simplified, closeRecent]);
+  }, [simplified]);
 
   // 데스크톱 자유 이동/크기 조절이 활성일 때만 창 크기 보정 리스너를 붙인다
   useEffect(() => {
@@ -424,8 +423,8 @@ export default function AgentWindow({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      if (simplifiedRef.current) { onCloseRef.current(); return; }
       if (recentOpenRef.current) { closeRecent(); return; }
+      if (simplifiedRef.current) { onCloseRef.current(); return; }
       if (modeRef.current === "full") setMode("side"); else onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
@@ -824,35 +823,35 @@ export default function AgentWindow({
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17l-5-5 5-5" /><path d="M18 17l-5-5 5-5" /></svg>
                 <span className={styles.mobileBtnLabel}>{full ? "좁게" : "넓게"}</span>
               </button>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.headerAction}`}
-                aria-label="최근 대화"
-                aria-expanded={recentOpen}
-                title="최근 대화: 서버에 남은 내 대화를 골라 이어 갑니다(보존 1달)"
-                disabled={!CARD_URL || pending}
-                onClick={toggleRecent}
-              >
-                {/* 시계 모양: 지난 대화 */}
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-                <span className={styles.btnLabel}>최근 대화</span>
-                <span className={styles.mobileBtnLabel}>최근</span>
-              </button>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.headerAction}`}
-                aria-label="새 대화 시작"
-                title="새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다('최근 대화'에서 다시 열 수 있습니다)."
-                disabled={messages.length === 0 && !pending}
-                onClick={handleNewChat}
-              >
-                {/* 새 글(종이+연필) 모양: 새로고침(↻)과 헷갈리지 않게 */}
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></svg>
-                <span className={styles.btnLabel}>새 대화</span>
-                <span className={styles.mobileBtnLabel}>새 대화</span>
-              </button>
             </>
           )}
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.headerAction}`}
+            aria-label="최근 대화"
+            aria-expanded={recentOpen}
+            title="최근 대화: 서버에 남은 내 대화를 골라 이어 갑니다(보존 1달)"
+            disabled={!CARD_URL || pending}
+            onClick={toggleRecent}
+          >
+            {/* 시계 모양: 지난 대화 */}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+            <span className={styles.btnLabel}>최근 대화</span>
+            <span className={styles.mobileBtnLabel}>최근</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.headerAction}`}
+            aria-label="새 대화 시작"
+            title="새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다('최근 대화'에서 다시 열 수 있습니다)."
+            disabled={messages.length === 0 && !pending}
+            onClick={handleNewChat}
+          >
+            {/* 새 글(종이+연필) 모양: 새로고침(↻)과 헷갈리지 않게 */}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></svg>
+            <span className={styles.btnLabel}>새 대화</span>
+            <span className={styles.mobileBtnLabel}>새 대화</span>
+          </button>
           <button
             type="button"
             className={`${styles.btn} ${styles.minimizeBtn}`}
@@ -868,7 +867,7 @@ export default function AgentWindow({
           </button>
         </div>
 
-        {!simplified && recentMounted && (
+        {recentMounted && (
           <div
             className={`${styles.recent} ${recentClosing ? styles.recentClosing : ""}`}
             role="dialog"
