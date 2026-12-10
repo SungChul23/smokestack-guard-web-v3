@@ -397,7 +397,7 @@
 /* 2단계 글래스 + 태블릿·모바일 타이포 (CSS 변수로 fontSize.test.ts 호환 유지) */
 .tip,
 .picker {
-  background-color: var(--glass-float-bg);
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent); /* 블러가 풀려도 뒤가 비치지 않게 (크롬 backdrop-filter 누락 대비) */
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);

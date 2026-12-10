@@ -534,7 +534,7 @@
   padding: 16px;
   border-radius: 24px;
   border: 1px solid var(--glass-border);
-  background-color: var(--glass-bg);
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent); /* 블러가 풀려도 뒤가 비치지 않게 (크롬 backdrop-filter 누락 대비) */
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -1212,7 +1212,7 @@
   width: min(340px, calc(100vw - 24px));
   padding: 14px 16px;
   border-radius: 24px;
-  background-color: var(--glass-bg);
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent); /* 블러가 풀려도 뒤가 비치지 않게 (크롬 backdrop-filter 누락 대비) */
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -3462,7 +3462,9 @@
 .detailOverlayCard {
   width: min(920px, 100%);
   max-height: min(86dvh, 820px);
-  background-color: var(--glass-float-bg);
+  /* 블러가 풀려도 뒤가 비치지 않게 거의 불투명하게 둔다.
+     크롬은 안쪽 그래프가 호버로 다시 그려질 때 backdrop-filter를 가끔 빼먹는다(55%면 뒤 카드가 그대로 보임). */
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent);
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -3475,7 +3477,8 @@
 }
 
 .detailCardPopIn {
-  animation: detailCardPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* backwards: 끝난 뒤 transform을 남기지 않는다(남아 있으면 backdrop-filter가 깨지기 쉬움) */
+  animation: detailCardPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .detailOverlayHead {
@@ -3685,7 +3688,7 @@
   width: min(320px, calc(100vw - 24px));
   padding: 14px 16px;
   border-radius: 24px;
-  background-color: var(--glass-bg);
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent); /* 블러가 풀려도 뒤가 비치지 않게 (크롬 backdrop-filter 누락 대비) */
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -3836,7 +3839,7 @@
   max-width: min(290px, calc(100vw - 24px));
   padding: 12px 14px;
   border-radius: 20px;
-  background-color: var(--glass-bg);
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent); /* 블러가 풀려도 뒤가 비치지 않게 (크롬 backdrop-filter 누락 대비) */
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -5779,6 +5782,11 @@
 
 .refreshToast {
   border-radius: 999px;
+}
+
+/* 검색 모달은 내용이 겹쳐 뜨므로 블러가 풀려도 비치지 않게 거의 불투명 */
+.searchModalCard {
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent);
 }
 
 .profileDropdown,

@@ -69,7 +69,7 @@
   max-height: calc(100dvh - 32px);
   border-radius: 20px;
   border: 1px solid var(--glass-border);
-  background-color: var(--glass-float-bg);
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent); /* 블러가 풀려도 뒤가 비치지 않게 (크롬 backdrop-filter 누락 대비) */
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -785,7 +785,7 @@
 
 /* 2단계 글래스 표면 + 태블릿·모바일 타이포 스케일 */
 .mokiBubble {
-  background-color: var(--glass-float-bg);
+  background-color: color-mix(in srgb, var(--glass-fallback-bg) 94%, transparent); /* 블러가 풀려도 뒤가 비치지 않게 (크롬 backdrop-filter 누락 대비) */
   background-image: var(--glass-specular);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
