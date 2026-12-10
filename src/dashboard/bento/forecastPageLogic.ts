@@ -88,6 +88,41 @@ export function compareForecastRows(a: ForecastStackRow, b: ForecastStackRow): n
 }
 
 /** 필터: 진입 예상(모델이 경고로 올림) / 가능성 높음·보통(진입 예상 포함) */
+/** 채점 칩으로 거를 수 있는 결과 ("채점 불가"는 칩이 없다) */
+export type OutcomeFilter = "맞춤" | "놓침" | "헛경보";
+
+function matchesQuery(r: ForecastStackRow, q: string): boolean {
+  if (!q) return true;
+  return (
+    r.name.toLowerCase().includes(q) ||
+    r.region.toLowerCase().includes(q) ||
+    r.siteId.toLowerCase().includes(q)
+  );
+}
+
+/**
+ * 직전 예측 채점 결과로 거른다. 채점 칩 숫자(summarizeLastOutcomes)가 물질 단위라
+ * 목록도 물질 단위로 펼친다: 같은 굴뚝에서 NOx·SOx가 둘 다 맞으면 두 줄이고, 각 줄의 primary가 그 물질이다.
+ * 진입 예상·가능성 필터와는 따로 동작한다(놓침은 대개 진입 예상 목록에 없다).
+ */
+export function filterRowsByOutcome(
+  rows: readonly ForecastStackRow[],
+  result: OutcomeFilter,
+  query: string,
+): ForecastStackRow[] {
+  const q = query.trim().toLowerCase();
+  const out: ForecastStackRow[] = [];
+  for (const r of rows) {
+    if (!matchesQuery(r, q)) continue;
+    for (const fc of [r.nox, r.sox]) {
+      if (fc && fc.last_outcome?.result === result) {
+        out.push({ ...r, key: `${r.key}:${fc.item}`, primary: fc });
+      }
+    }
+  }
+  return out;
+}
+
 export function filterForecastRows(
   rows: readonly ForecastStackRow[],
   filter: ForecastPageFilter,
@@ -96,12 +131,7 @@ export function filterForecastRows(
   const q = query.trim().toLowerCase();
   return rows.filter((r) => {
     if (filter === "entry" ? !r.entry : !(r.entry || r.grade === "높음" || r.grade === "보통")) return false;
-    if (!q) return true;
-    return (
-      r.name.toLowerCase().includes(q) ||
-      r.region.toLowerCase().includes(q) ||
-      r.siteId.toLowerCase().includes(q)
-    );
+    return matchesQuery(r, q);
   });
 }
 

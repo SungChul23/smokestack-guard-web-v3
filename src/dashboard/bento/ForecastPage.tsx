@@ -10,8 +10,10 @@ import {
   buildForecastStackRows,
   countForecastFilters,
   filterForecastRows,
+  filterRowsByOutcome,
   summarizeLastOutcomes,
   type ForecastPageFilter,
+  type OutcomeFilter,
   type ForecastStackRow,
 } from "./forecastPageLogic";
 import styles from "./BentoDashboard.module.css";
@@ -23,6 +25,13 @@ const FILTERS: ReadonlyArray<{ key: ForecastPageFilter; label: string; hint: str
 ];
 
 const ITEM_LABEL = { nox: "NOx", sox: "SOx" } as const;
+
+const OUTCOME_FILTERS: ReadonlyArray<OutcomeFilter> = ["맞춤", "놓침", "헛경보"];
+const OUTCOME_EMPTY: Record<OutcomeFilter, string> = {
+  맞춤: "60분 전 예측이 맞은 굴뚝이 없습니다.",
+  놓침: "60분 전 예측이 놓친 굴뚝이 없습니다.",
+  헛경보: "60분 전 예측이 오경보였던 굴뚝이 없습니다.",
+};
 
 export interface ForecastPageProps {
   forecasts: readonly StackForecast[];
@@ -91,11 +100,16 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
   const skipMotion = Boolean(reduced) || (theme ? !theme.effectsEnabled : false);
   const [filter, setFilter] = useState<ForecastPageFilter>("entry");
   const [query, setQuery] = useState("");
+  // 채점 칩을 누르면 그 결과만 본다. 다시 누르거나 위 필터를 누르면 풀린다
+  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter | null>(null);
 
   const rows = useMemo(() => buildForecastStackRows(forecasts), [forecasts]);
   const counts = useMemo(() => countForecastFilters(rows), [rows]);
   const outcomes = useMemo(() => summarizeLastOutcomes(forecasts), [forecasts]);
-  const visible = useMemo(() => filterForecastRows(rows, filter, query), [rows, filter, query]);
+  const visible = useMemo(
+    () => (outcomeFilter ? filterRowsByOutcome(rows, outcomeFilter, query) : filterForecastRows(rows, filter, query)),
+    [rows, filter, query, outcomeFilter],
+  );
   const windowText = forecasts[0] ? formatForecastWindow(forecasts[0].measured_at) : null;
   const scored = outcomes.맞춤 + outcomes.놓침 + outcomes.헛경보;
 
@@ -118,11 +132,25 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
         </div>
 
         {scored > 0 && (
-          <div className={fp.outcomeSummary} aria-label="60분 전 예측 채점">
+          <div className={fp.outcomeSummary} role="group" aria-label="60분 전 예측 채점 (누르면 걸러 봄)">
             <span className={fp.outcomeSummaryLabel}>60분 전 예측 채점</span>
-            <span className={fp.outcome} data-result="맞춤">{OUTCOME_LABEL["맞춤"]} {outcomes.맞춤}</span>
-            <span className={fp.outcome} data-result="놓침">{OUTCOME_LABEL["놓침"]} {outcomes.놓침}</span>
-            <span className={fp.outcome} data-result="헛경보">{OUTCOME_LABEL["헛경보"]} {outcomes.헛경보}</span>
+            {OUTCOME_FILTERS.map((r) => {
+              const active = outcomeFilter === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  className={fp.outcome}
+                  data-result={r}
+                  aria-pressed={active}
+                  title={active ? "다시 누르면 필터를 풉니다" : `${OUTCOME_LABEL[r]}인 예측만 보기`}
+                  onClick={() => setOutcomeFilter(active ? null : r)}
+                >
+                  <span>{OUTCOME_LABEL[r]}</span>{" "}
+                  <span className={fp.outcomeCount}>{outcomes[r]}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -130,7 +158,7 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
       <div className={fp.toolbar}>
         <div className={styles.alertFilterBar} role="group" aria-label="AI 예측 필터">
           {FILTERS.map((f) => {
-            const active = filter === f.key;
+            const active = outcomeFilter === null && filter === f.key;
             return (
               <motion.button
                 key={f.key}
@@ -140,7 +168,10 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
                 title={f.hint}
                 whileHover={skipMotion ? undefined : { y: -1 }}
                 whileTap={skipMotion ? undefined : { scale: 0.97 }}
-                onClick={() => setFilter(f.key)}
+                onClick={() => {
+                  setFilter(f.key);
+                  setOutcomeFilter(null);
+                }}
               >
                 {active && (
                   <motion.span
@@ -181,7 +212,7 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
-          key={`forecast-list-${filter}`}
+          key={`forecast-list-${outcomeFilter ?? filter}`}
           className={fp.listMotion}
           initial={skipMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
@@ -196,7 +227,9 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
             <p className={fp.empty} role="status">
               {query.trim()
                 ? `'${query.trim()}'에 맞는 굴뚝이 없습니다. 다른 사업장은 추세 분석에서 볼 수 있습니다.`
-                : filter === "entry"
+                : outcomeFilter
+                  ? OUTCOME_EMPTY[outcomeFilter]
+                  : filter === "entry"
                   ? "지금은 60분 안 진입이 예상되는 굴뚝이 없습니다."
                   : "지금은 진입 가능성이 높거나 보통인 굴뚝이 없습니다."}
             </p>

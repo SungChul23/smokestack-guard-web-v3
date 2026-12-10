@@ -17,8 +17,9 @@ describe("ForecastPage outcome labels", () => {
     );
 
     expect(OUTCOME_LABEL["헛경보"]).toBe("오경보");
-    expect(screen.getByText("오경보 1")).toBeInTheDocument();
-    expect(screen.getByText("오경보")).toBeInTheDocument();
+    // 채점 칩은 버튼(이름 "오경보 1"), 행 태그는 글자 "오경보"
+    expect(screen.getByRole("button", { name: "오경보 1" })).toBeInTheDocument();
+    expect(screen.getAllByText("오경보").length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/헛경보/)).not.toBeInTheDocument();
 
     const falseAlarmNodes = container.querySelectorAll('[data-result="헛경보"]');

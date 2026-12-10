@@ -342,3 +342,54 @@
   }
 }
 
+
+/* 채점 칩은 누르면 그 결과인 예측만 걸러 본다. 눌리는 게 보이게 버튼 모양으로 (12-10) */
+.outcomeSummary {
+  gap: 10px;
+}
+button.outcome {
+  font: inherit;
+  min-height: 44px;
+  padding: 8px 18px;
+  gap: 8px;
+  border-radius: 14px;
+  border-width: 1.5px;
+  font-size: 17px;
+  font-weight: 700;
+  background: var(--panel-elevated);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 2px 6px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  transition: background 150ms, border-color 150ms, transform 120ms, box-shadow 150ms;
+}
+button.outcome .outcomeCount {
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+}
+button.outcome:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, currentColor 10%, var(--panel-elevated));
+  border-color: currentColor;
+}
+button.outcome:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+button.outcome:focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+button.outcome[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 22%, var(--panel-elevated));
+  border-color: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
+}
+@media (max-width: 1024px) {
+  button.outcome {
+    min-height: 40px;
+    padding: 6px 14px;
+    font-size: 15px;
+  }
+  button.outcome .outcomeCount {
+    font-size: 16px;
+  }
+}
