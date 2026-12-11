@@ -1253,7 +1253,9 @@ export default function BentoDashboard({
                           <div className={styles.stageGrid4} role="region" aria-label="단계별 사업장 수">
                             {ALERT_LEVELS.map((lv, idx) => {
                               const nextMin = ALERT_LEVELS[idx + 1]?.min;
-                              const range = nextMin !== undefined ? `${lv.min}~${nextMin}%` : `${lv.min}% 이상`;
+                              const range = nextMin !== undefined ? `${lv.min}~${nextMin - 1}%` : `${lv.min}% 이상`;
+                              const rangeDetail =
+                                nextMin !== undefined ? `${lv.min}% 이상 ${nextMin}% 미만` : `${lv.min}% 이상`;
                               const count = latestCounts ? latestCounts[lv.key as keyof typeof latestCounts] : 0;
                               const active = statusFilter.includes(lv.key);
                               return (
@@ -1264,7 +1266,7 @@ export default function BentoDashboard({
                                   data-level={lv.key}
                                   aria-pressed={active}
                                   onClick={() => toggleStatus(lv.key)}
-                                  title={`지금 가장 높은 굴뚝이 기준의 ${range}인 사업장 수 · 누르면 지도·목록을 이 단계로 거름`}
+                                  title={`지금 가장 높은 굴뚝이 기준의 ${rangeDetail}인 사업장 수 · 누르면 지도·목록을 이 단계로 거름`}
                                 >
                                   <div className={styles.stageTileHead}>
                                     <span className={styles.stageStripe} style={{ background: LEVEL_COLORS[lv.key] }} />

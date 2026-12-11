@@ -6461,3 +6461,404 @@
   }
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   관제 히어로 상단 바(.heroTopBar) 강조 스케일 · 계층 강화
+   - 제목·측정 기준 칩·새로고침 버튼·도움말·이동 버튼이 주요 관제 영역답게
+     다른 일반 카드/객체와 확실히 구분되도록 크기·대비·액센트 강조
+   ═══════════════════════════════════════════════════════════════ */
+.heroCard > .heroTopBar {
+  gap: 14px 18px;
+  min-height: 54px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-strong) 75%, transparent);
+}
+
+.heroCard > .heroTopBar .heroTitle {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.028em;
+  line-height: 1.2;
+}
+
+.heroCard > .heroTopBar .heroBasisSlot {
+  gap: 10px;
+}
+
+.heroCard > .heroTopBar .basisGroup {
+  gap: 10px;
+}
+
+.heroCard > .heroTopBar .basisChip[data-prominent="true"] {
+  min-height: 48px;
+  padding: 9px 20px;
+  gap: 10px;
+  background-color: color-mix(in srgb, var(--accent) 16%, var(--glass-surface-fallback-bg));
+  background-image: var(--glass-surface-specular);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 52%, var(--glass-surface-border));
+  box-shadow:
+    0 4px 18px color-mix(in srgb, var(--accent) 16%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+:global(:root[data-theme="light"]) .heroCard > .heroTopBar .basisChip[data-prominent="true"] {
+  background-color: color-mix(in srgb, var(--accent) 13%, rgba(255, 255, 255, 0.92));
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow:
+    0 4px 16px color-mix(in srgb, var(--accent) 14%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.heroCard > .heroTopBar .basisChip[data-prominent="true"][data-stale="true"] {
+  background-color: color-mix(in srgb, var(--lv-warn) 18%, var(--glass-surface-fallback-bg));
+  border-color: color-mix(in srgb, var(--lv-warn) 64%, var(--border-strong));
+  box-shadow:
+    0 4px 16px color-mix(in srgb, var(--lv-warn) 18%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisPrefix {
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisTime {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisAgo {
+  font-size: 16.5px;
+  font-weight: 700;
+}
+
+.heroCard > .heroTopBar .basisActions {
+  gap: 8px;
+}
+
+.heroCard > .heroTopBar .refreshRingWrap[data-prominent="true"] {
+  width: 32px;
+  height: 32px;
+}
+
+.heroCard > .heroTopBar .refreshRingWrap[data-prominent="true"] .refreshRingSvg {
+  width: 30px;
+  height: 30px;
+}
+
+.heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-width: 48px;
+  height: 48px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 46%, var(--glass-surface-border));
+  background-color: color-mix(in srgb, var(--accent) 12%, var(--glass-surface-fallback-bg));
+  background-image: var(--glass-surface-specular);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow:
+    0 3px 14px color-mix(in srgb, var(--accent) 14%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+:global(:root[data-theme="light"]) .heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"] {
+  background-color: color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, 0.92));
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  color: var(--text);
+  box-shadow:
+    0 3px 12px color-mix(in srgb, var(--accent) 12%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"]::before,
+.heroCard > .heroTopBar .basisHelpBtn[data-prominent="true"]::before {
+  content: none;
+}
+
+.heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"] .basisRefreshIcon {
+  color: var(--accent);
+}
+
+.heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"]:hover:not(:disabled) {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 22%, var(--glass-surface-fallback-bg));
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"]:disabled {
+  background-color: color-mix(in srgb, var(--accent) 14%, var(--glass-surface-fallback-bg));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.basisRefreshLabel {
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.heroCard > .heroTopBar .basisHelpBtn[data-prominent="true"] {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  margin: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--glass-surface-bg);
+  background-image: var(--glass-surface-specular);
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.heroCard > .heroTopBar .basisHelpBtn[data-prominent="true"]:hover,
+.heroCard > .heroTopBar .basisHelpBtn[data-prominent="true"][aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background-color: var(--accent-weak);
+}
+
+.heroCard > .heroTopBar .partialSlotNote {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 15.5px;
+}
+
+.heroCard > .heroTopBar .roundIconBtn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  font-size: 21px;
+}
+
+@media (max-width: 1024px) {
+  .heroCard > .heroTopBar {
+    gap: 10px 14px;
+    padding-bottom: 12px;
+  }
+  .heroCard > .heroTopBar .heroTitle {
+    font-size: 24px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] {
+    min-height: 44px;
+    padding: 8px 16px;
+    gap: 8px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisPrefix,
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisAgo {
+    font-size: 15px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisTime {
+    font-size: 17.5px;
+  }
+  .heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"] {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 15px;
+    font-size: 15px;
+  }
+  .heroCard > .heroTopBar .basisHelpBtn[data-prominent="true"],
+  .heroCard > .heroTopBar .roundIconBtn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .heroCard > .heroTopBar {
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+  .heroCard > .heroTopBar .heroTitle {
+    font-size: 21px;
+  }
+  .heroCard > .heroTopBar .basisGroup {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] {
+    min-height: 44px;
+    padding: 7px 13px;
+    gap: 6px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisPrefix,
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisAgo {
+    font-size: 14px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisTime {
+    font-size: 16.5px;
+  }
+  .heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"] {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 14px;
+    gap: 6px;
+    font-size: 14px;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   지도 섹션 상단 컨트롤(.fullMapCard) 크기 확대 + 선택 시 숫자 대비 보정
+   - 주의·경고·위험·초과 버튼 및 기본·일반·위성 버튼 가독성·클릭성 강화
+   - 선택(aria-pressed="true") 시 .mapLevelCount가 --panel-solid와 --nav-active-ink
+     충돌로 안 보이던 문제(다크: 검정/검정, 라이트: 흰색/흰색) 해소
+   ═══════════════════════════════════════════════════════════════ */
+.fullMapCard .mapHeadControls {
+  gap: 12px;
+}
+
+.fullMapCard .mapLevelGroup {
+  gap: 8px;
+}
+
+.fullMapCard .mapLevelBtn {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 18px;
+  gap: 8px;
+  font-size: 17.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.fullMapCard .mapLevelBtn .stageDot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+
+.fullMapCard .mapLevelCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.fullMapCard .mapLevelBtn[aria-pressed="true"] {
+  background-color: var(--nav-active-bg);
+  background-image: none;
+  color: var(--nav-active-ink);
+  border-color: transparent;
+}
+
+.fullMapCard .mapLevelBtn[aria-pressed="true"] .mapLevelCount {
+  background: color-mix(in srgb, var(--nav-active-ink) 16%, transparent);
+  color: var(--nav-active-ink);
+}
+
+.fullMapCard .mapLevelClear {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.fullMapCard .mapLevelClear:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.fullMapCard .mapModeSegGroup {
+  gap: 5px;
+  padding: 5px;
+}
+
+.fullMapCard .mapModeSegBtn {
+  height: 46px;
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: 17.5px;
+  font-weight: 700;
+}
+
+@media (max-width: 1024px) {
+  .fullMapCard .mapLevelBtn {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 15px;
+    gap: 7px;
+    font-size: 16px;
+  }
+  .fullMapCard .mapLevelCount {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    font-size: 14px;
+  }
+  .fullMapCard .mapLevelClear {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14.5px;
+  }
+  .fullMapCard .mapModeSegBtn {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 767px) {
+  .fullMapCard > .cardHead {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .fullMapCard .mapHeadControls {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .fullMapCard .mapLevelGroup {
+    gap: 6px;
+  }
+  .fullMapCard .mapLevelBtn {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 13px;
+    gap: 6px;
+    font-size: 15px;
+  }
+  .fullMapCard .mapLevelCount {
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    font-size: 13.5px;
+  }
+  .fullMapCard .mapModeSegBtn {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+}
+
+
+

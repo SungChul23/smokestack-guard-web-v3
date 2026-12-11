@@ -120,6 +120,35 @@ describe("DataBasisTimestamp", () => {
     expect(screen.getByTestId("data-basis-chip").getAttribute("data-flash")).toBeNull();
   });
 
+  it("prominent 모드에서는 새로고침 버튼에 보이는 라벨(새로고침/갱신 중)을 함께 표시한다", () => {
+    const measured = Date.UTC(2026, 11, 7, 1, 0);
+    const onRefreshNow = vi.fn();
+    const { rerender } = render(
+      <DataBasisTimestamp
+        measuredMs={measured}
+        nowMs={measured + 5 * 60_000}
+        prominent
+        onRefreshNow={onRefreshNow}
+      />,
+    );
+    const btn = screen.getByRole("button", { name: "지금 새로고침" });
+    expect(btn.textContent).toContain("새로고침");
+    fireEvent.click(btn);
+    expect(onRefreshNow).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <DataBasisTimestamp
+        measuredMs={measured}
+        nowMs={measured + 5 * 60_000}
+        prominent
+        refreshing
+        onRefreshNow={onRefreshNow}
+      />,
+    );
+    const busyBtn = screen.getByRole("button", { name: "새로고침 중" });
+    expect(busyBtn.textContent).toContain("갱신 중");
+  });
+
   it("도움말 버튼 클릭·재클릭·바깥 클릭·ESC 키로 팝오버를 열고 닫으며 정확한 문구를 표시한다", () => {
     const measured = Date.UTC(2026, 11, 7, 7, 30);
     render(<DataBasisTimestamp measuredMs={measured} nowMs={measured + 114 * 60_000} />);

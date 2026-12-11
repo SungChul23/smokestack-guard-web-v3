@@ -245,8 +245,8 @@ export default function DataBasisTimestamp({
         data-flash={flashing ? "true" : undefined}
       >
         <svg
-          width="15"
-          height="15"
+          width={prominent ? "19" : "15"}
+          height={prominent ? "19" : "15"}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -280,12 +280,19 @@ export default function DataBasisTimestamp({
         {nextRefreshClock && ringProgress !== null && (
           <span
             className={styles.refreshRingWrap}
+            data-prominent={prominent ? "true" : undefined}
             role="img"
             aria-label={`다음 갱신 ${nextRefreshClock}`}
             title={`다음 갱신 ${nextRefreshClock}`}
             data-testid="next-refresh-ring"
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" className={styles.refreshRingSvg} aria-hidden="true">
+            <svg
+              width={prominent ? "30" : "24"}
+              height={prominent ? "30" : "24"}
+              viewBox="0 0 24 24"
+              className={styles.refreshRingSvg}
+              aria-hidden="true"
+            >
               <circle
                 cx="12"
                 cy="12"
@@ -315,6 +322,7 @@ export default function DataBasisTimestamp({
           <button
             type="button"
             className={styles.basisRefreshBtn}
+            data-prominent={prominent ? "true" : undefined}
             disabled={refreshing}
             aria-label={refreshing ? "새로고침 중" : "지금 새로고침"}
             title={refreshing ? "새로고침 중" : "지금 새로고침"}
@@ -325,12 +333,12 @@ export default function DataBasisTimestamp({
             }}
           >
             <svg
-              width="15"
-              height="15"
+              width={prominent ? "18" : "15"}
+              height={prominent ? "18" : "15"}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.2"
+              strokeWidth="2.3"
               strokeLinecap="round"
               strokeLinejoin="round"
               className={styles.basisRefreshIcon}
@@ -339,6 +347,11 @@ export default function DataBasisTimestamp({
               <path d="M21 12a9 9 0 1 1-2.64-6.36" />
               <path d="M21 3v6h-6" />
             </svg>
+            {prominent && (
+              <span className={styles.basisRefreshLabel}>
+                {refreshing ? "갱신 중" : "새로고침"}
+              </span>
+            )}
           </button>
         )}
 
@@ -346,6 +359,7 @@ export default function DataBasisTimestamp({
           ref={btnRef}
           type="button"
           className={styles.basisHelpBtn}
+          data-prominent={prominent ? "true" : undefined}
           aria-label="데이터 기준 시각 설명"
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
