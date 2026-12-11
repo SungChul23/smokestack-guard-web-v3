@@ -36,6 +36,8 @@ const MINI_STEPS: readonly TourStep[] = [
     id: "step-map-box",
     nav: "map",
     selectors: ['[data-tour="box-map"]'],
+    extraSelectors: ['[data-tour="nav-map"]'],
+    autoOpen: "profile",
     title: "지도 화면",
     description: "지도로 자동 이동해 보여줍니다.",
     capabilities: ["지역 탐색"],
@@ -74,9 +76,15 @@ function TourHarness({ initialNav = "alerts" as TourNavKey }: { initialNav?: Tou
     setShowBanner(false);
   };
 
+  const [activeTourStepId, setActiveTourStepId] = useState<string>("none");
+
   return (
     <div>
       <div data-testid="active-nav">{nav}</div>
+      <div data-testid="active-tour-step">{activeTourStepId}</div>
+      <button type="button" data-tour="nav-map" onClick={() => setNav("map")}>
+        지도
+      </button>
       <button type="button" onClick={start}>
         튜토리얼 보기
       </button>
@@ -88,6 +96,7 @@ function TourHarness({ initialNav = "alerts" as TourNavKey }: { initialNav?: Tou
         steps={MINI_STEPS}
         currentNav={nav}
         onNavigate={setNav}
+        onStepChange={(s) => setActiveTourStepId(s?.id ?? "none")}
         onClose={close}
       />
     </div>
@@ -164,10 +173,13 @@ describe("CoachTour & FirstVisitBanner", () => {
     expect(screen.getByTestId("active-nav")).toHaveTextContent("overview");
     expect(screen.getByRole("heading", { name: "관제 카드" })).toBeInTheDocument();
 
-    // 키보드 → 로 지도 단계로 이동(탭 자동 전환)
+    // 키보드 → 로 지도 단계로 이동(탭 자동 전환 + 주/보조 다중 스포트라이트 + onStepChange 호출)
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(screen.getByTestId("active-nav")).toHaveTextContent("map");
     expect(screen.getByRole("heading", { name: "지도 화면" })).toBeInTheDocument();
+    expect(screen.getByTestId("active-tour-step")).toHaveTextContent("step-map-box");
+    expect(document.querySelectorAll('[data-tour-spotlight="primary"]').length).toBe(1);
+    expect(document.querySelectorAll('[data-tour-spotlight="extra"]').length).toBe(1);
 
     // 키보드 ← 로 관제 카드 단계로 되돌아가기
     fireEvent.keyDown(window, { key: "ArrowLeft" });
@@ -184,9 +196,10 @@ describe("CoachTour & FirstVisitBanner", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(screen.getByTestId("active-nav")).toHaveTextContent("alerts");
+    expect(screen.getByTestId("active-tour-step")).toHaveTextContent("none");
   });
 
-  it("Esc 또는 건너뛰기 클릭으로 즉시 종료하고 원래 탭으로 돌아간다", async () => {
+  it("Esc 또는 닫기 클릭으로 즉시 종료하고 원래 탭으로 돌아간다", async () => {
     window.localStorage.setItem(TOUR_PROMPT_SEEN_KEY, "1");
     render(<TourHarness initialNav="trends" />);
     fireEvent.click(screen.getByRole("button", { name: "튜토리얼 보기" }));
@@ -196,9 +209,9 @@ describe("CoachTour & FirstVisitBanner", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("active-nav")).toHaveTextContent("trends");
 
-    // 다시 열고 건너뛰기 버튼 클릭
+    // 다시 열고 닫기 버튼 클릭
     fireEvent.click(screen.getByRole("button", { name: "튜토리얼 보기" }));
-    fireEvent.click(screen.getByRole("button", { name: "건너뛰기" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("active-nav")).toHaveTextContent("trends");
   });

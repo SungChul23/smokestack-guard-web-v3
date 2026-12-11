@@ -1,5 +1,5 @@
 // 옵시디언 벤토 관제 대시보드 (6개 상단 메뉴 + 공유 layoutId 굴뚝 상세 오버레이 + framer-motion)
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import AgentDock from "../../agent/AgentDock";
 import type { AgentPrefill, AgentSiteContext } from "../../agent/AgentWindow";
@@ -42,6 +42,7 @@ import { useActiveStyle } from "../../state/chartStyle";
 import { useSelection } from "../../state/selection";
 import { useTheme } from "../../theme/theme";
 import CoachTour from "../../tour/CoachTour";
+import type { TourStep } from "../../tour/steps";
 import { useDraggableDialog } from "./useDraggableDialog";
 import { OverviewSkeleton, PageSkeleton } from "./OverviewSkeleton";
 import FirstVisitBanner from "../../tour/FirstVisitBanner";
@@ -403,6 +404,7 @@ export default function BentoDashboard({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const prefillSeqRef = useRef<number>(0);
   const tourReturnNavRef = useRef<BentoNavKey>("overview");
+  const tourOpenedPanelRef = useRef<"agent" | "profile" | null>(null);
 
   const selectedSiteId = useSelection((s) => s.selectedSiteId);
   const selectedStackCode = useSelection((s) => s.selectedStackCode);
@@ -423,6 +425,7 @@ export default function BentoDashboard({
 
   const startTour = () => {
     tourReturnNavRef.current = nav;
+    tourOpenedPanelRef.current = null;
     markTourPromptSeen();
     setShowFirstVisit(false);
     setProfileOpen(false);
@@ -432,7 +435,40 @@ export default function BentoDashboard({
     setTourOpen(true);
   };
 
+  const handleTourStepChange = useCallback(
+    (step: TourStep | null) => {
+      const target = step?.autoOpen ?? null;
+      if (target === "agent") {
+        if (tourOpenedPanelRef.current === "profile") setProfileOpen(false);
+        // 데스크톱에서는 AI 에이전트 창을 직접 펼쳐 보여주고, 모바일(≤760px)은 하단 시트 충돌 방지를 위해 버튼만 강조
+        if (typeof window === "undefined" || window.innerWidth > 760) {
+          onAgentOpenChange(true);
+          tourOpenedPanelRef.current = "agent";
+        } else {
+          tourOpenedPanelRef.current = null;
+        }
+        return;
+      }
+      if (target === "profile") {
+        if (tourOpenedPanelRef.current === "agent") onAgentOpenChange(false);
+        setProfileOpen(true);
+        tourOpenedPanelRef.current = "profile";
+        return;
+      }
+      if (tourOpenedPanelRef.current === "agent") {
+        onAgentOpenChange(false);
+      } else if (tourOpenedPanelRef.current === "profile") {
+        setProfileOpen(false);
+      }
+      tourOpenedPanelRef.current = null;
+    },
+    [onAgentOpenChange],
+  );
+
   const closeTour = () => {
+    if (tourOpenedPanelRef.current === "agent") onAgentOpenChange(false);
+    if (tourOpenedPanelRef.current === "profile") setProfileOpen(false);
+    tourOpenedPanelRef.current = null;
     setTourOpen(false);
     setNav(tourReturnNavRef.current);
   };
@@ -468,15 +504,15 @@ export default function BentoDashboard({
     }
   }, [searchOpen]);
 
-  // 프로필 바깥 클릭 닫기
+  // 프로필 바깥 클릭 닫기 (튜토리얼이 프로필 메뉴를 펼쳐 설명하는 동안은 유지)
   useEffect(() => {
-    if (!profileOpen) return;
+    if (!profileOpen || tourOpen) return;
     const onDown = (e: MouseEvent) => {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [profileOpen]);
+  }, [profileOpen, tourOpen]);
 
   // 지도 종류 설정 동기화
   const handleMapModeChange = (next: MapMode) => {
@@ -938,6 +974,7 @@ export default function BentoDashboard({
                   key={item.key}
                   type="button"
                   className={styles.navBtn}
+                  data-tour={`nav-${item.key}`}
                   aria-current={active ? "page" : undefined}
                   aria-label={item.label}
                   onClick={() => setNav(item.key)}
@@ -1051,6 +1088,7 @@ export default function BentoDashboard({
                   <motion.div
                     key="profile-dropdown"
                     className={styles.profileDropdown}
+                    data-tour="profile-dropdown"
                     role="menu"
                     aria-label="프로필 및 설정"
                     style={{ transformOrigin: "top right" }}
@@ -1842,7 +1880,7 @@ export default function BentoDashboard({
                           지역을 누르면 확대, 굴뚝을 누르면 상세가 열립니다
                         </span>
                       </div>
-                      <div className={styles.mapHeadControls}>
+                      <div className={styles.mapHeadControls} data-tour="map-head-controls">
                         {/* 12-08: 첫 화면 단계 4칸과 같은 필터(statusFilter) — 어느 쪽에서 눌러도 양쪽이 같이 바뀐다 */}
                         <div className={styles.mapLevelGroup} role="group" aria-label="지도에 보일 단계">
                           {ALERT_LEVELS.map((lv) => {
@@ -2645,7 +2683,7 @@ export default function BentoDashboard({
           onExternalOpenChange={onAgentOpenChange}
           hideFloatingOnMobile
           hideLauncher
-          returnFocusRef={headerAiBtnRef}
+          returnFocusRef={tourOpen ? undefined : headerAiBtnRef}
           drawerOpen={Boolean(selectedSite)}
           siteContext={agentContext}
           prefill={agentPrefill}
@@ -2682,6 +2720,7 @@ export default function BentoDashboard({
           open={tourOpen}
           currentNav={nav}
           onNavigate={setNav}
+          onStepChange={handleTourStepChange}
           onClose={closeTour}
         />
       </div>

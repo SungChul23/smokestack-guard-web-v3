@@ -4,9 +4,11 @@ import {
   clampMobileSpotlight,
   computeMobileDock,
   computePopoverPosition,
+  computeSmartScrollDelta,
   computeSpotlightRect,
   findNextReachableStepIndex,
   hasSeenTourPrompt,
+  intersectionArea,
   markTourPromptSeen,
   TOUR_PROMPT_SEEN_KEY,
 } from "./tourLogic";
@@ -38,6 +40,44 @@ describe("tourLogic — 스포트라이트 · 말풍선 배치 · 단계 건너�
     expect(flipped.placement).toBe("top");
     expect(flipped.left + 360).toBeLessThanOrEqual(vp.width - 14);
     expect(flipped.top).toBeGreaterThanOrEqual(14);
+  });
+
+  it("가로로 넓은 바가 화면 정중앙이나 위쪽에 가려질 때 computeSmartScrollDelta가 겹치지 않는 상단 대역으로 스크롤량을 계산한다", () => {
+    const vp = { width: 1440, height: 900 };
+    const popover = { width: 550, height: 450 };
+    // 6번(하단)에서 7번(즐겨찾기 바)으로 올라올 때: 바가 화면 위로 벗어나 있음
+    const offscreenBar = { top: -120, left: 40, width: 1360, height: 64 };
+    const delta = computeSmartScrollDelta(offscreenBar, popover, vp, "bottom");
+    const newTop = offscreenBar.top - delta;
+    expect(newTop).toBeGreaterThanOrEqual(96);
+    expect(newTop).toBeLessThanOrEqual(180);
+    // 이동 후 말풍선 배치 시 스포트라이트와 전혀 겹치지 않아야 한다
+    const spot = computeSpotlightRect({ ...offscreenBar, top: newTop }, vp, 8);
+    const pos = computePopoverPosition(spot, popover, vp, "bottom");
+    expect(
+      intersectionArea(
+        { top: pos.top, left: pos.left, width: popover.width, height: popover.height },
+        spot,
+      ),
+    ).toBe(0);
+  });
+
+  it("보조 스포트라이트(avoidRects)가 있을 때 말풍선이 주·보조 스포트라이트를 모두 피하는 방향을 선택한다", () => {
+    const vp = { width: 1440, height: 900 };
+    const primary = { top: 100, left: 820, width: 560, height: 56 };
+    const navMenu = { top: 14, left: 540, width: 96, height: 42 };
+    const pos = computePopoverPosition(
+      primary,
+      { width: 520, height: 420 },
+      vp,
+      "bottom",
+      16,
+      14,
+      [navMenu],
+    );
+    const popBox = { top: pos.top, left: pos.left, width: 520, height: 420 };
+    expect(intersectionArea(popBox, primary)).toBe(0);
+    expect(intersectionArea(popBox, navMenu)).toBe(0);
   });
 
   it("스포트라이트가 없으면 화면 정중앙에 배치한다", () => {
@@ -89,18 +129,28 @@ describe("tourLogic — 스포트라이트 · 말풍선 배치 · 단계 건너�
     expect(hasSeenTourPrompt(storage)).toBe(true);
   });
 
-  it("실제 튜토리얼 단계 정의가 환영으로 시작해 완료로 끝나며 CCTV 시연 안내를 포함한다", () => {
+  it("실제 튜토리얼 단계 정의가 환영으로 시작해 완료로 끝나며 탭별 다중 하이라이트와 자동 펼침 설정을 포함한다", () => {
     expect(TOUR_STEPS.length).toBeGreaterThanOrEqual(14);
     expect(TOUR_STEPS[0].id).toBe("welcome");
     expect(TOUR_STEPS[TOUR_STEPS.length - 1].isFinal).toBe(true);
     expect(TOUR_STEPS[TOUR_STEPS.length - 1].title).toBe("이제 시작해 보세요!");
 
+    expect(TOUR_STEPS.find((s) => s.id === "map-view")?.extraSelectors).toContain('[data-tour="nav-map"]');
+    expect(TOUR_STEPS.find((s) => s.id === "alerts-view")?.extraSelectors).toContain('[data-tour="nav-alerts"]');
+    expect(TOUR_STEPS.find((s) => s.id === "trends-view")?.extraSelectors).toContain('[data-tour="nav-trends"]');
+
     const cctv = TOUR_STEPS.find((s) => s.nav === "cctv");
     expect(cctv?.description).toContain("지금은 시연용 화면이에요");
+    expect(cctv?.selectors?.[0]).toBe('[data-tour="cctv-main-video"]');
+    expect(cctv?.extraSelectors).toContain('[data-tour="nav-cctv"]');
 
     const ai = TOUR_STEPS.find((s) => s.id === "agent-button");
+    expect(ai?.autoOpen).toBe("agent");
     expect(ai?.capabilities.join(" ")).toContain("지금 위험한 곳 알려줘");
     expect(ai?.capabilities.join(" ")).toContain("○○ 사업장 오늘 추세 보여줘");
+
+    const profile = TOUR_STEPS.find((s) => s.id === "profile-menu");
+    expect(profile?.autoOpen).toBe("profile");
   });
 
   it("모바일 도킹은 하단 탭바 강조 시 상단(top), 상단/중단 대상 시 하단(bottom), 대상 없을 시 중앙(center)을 반환하고 큰 카드 스포트라이트를 클램프한다", () => {

@@ -697,7 +697,12 @@ export default function LiveMonitor() {
 
       {/* ── 503 시연 준비 중 / 카메라 목록 로드 실패 / 로딩 상태 ── */}
       {camerasState === "not_configured" && (
-        <div className={styles.stateNoticePanel} data-state="not-configured" role="status">
+        <div
+          className={styles.stateNoticePanel}
+          data-state="not-configured"
+          data-tour="cctv-main-video"
+          role="status"
+        >
           <p className={styles.stateNoticeTitle}>시연 준비 중</p>
           <p className={styles.stateNoticeSub}>
             실시간 연기 분석 카메라가 아직 연결되지 않았습니다. 환경 구성이 끝나면 자동으로
@@ -707,7 +712,12 @@ export default function LiveMonitor() {
       )}
 
       {camerasState === "error" && (
-        <div className={styles.stateNoticePanel} data-state="error" role="alert">
+        <div
+          className={styles.stateNoticePanel}
+          data-state="error"
+          data-tour="cctv-main-video"
+          role="alert"
+        >
           <p className={styles.stateNoticeTitle}>카메라 목록을 불러오지 못했습니다</p>
           <p className={styles.stateNoticeSub}>잠시 뒤 다시 시도해 주세요.</p>
           <button type="button" className={styles.retryBtn} onClick={() => void loadCameras()}>
@@ -717,7 +727,12 @@ export default function LiveMonitor() {
       )}
 
       {camerasState === "loading" && (
-        <div className={styles.stateNoticePanel} data-state="loading" role="status">
+        <div
+          className={styles.stateNoticePanel}
+          data-state="loading"
+          data-tour="cctv-main-video"
+          role="status"
+        >
           <div className={styles.preparingBarTrack} aria-hidden="true">
             <div className={styles.preparingBarFill} />
           </div>
@@ -730,12 +745,16 @@ export default function LiveMonitor() {
         <div className={styles.wallLayout} data-testid="cctv-wall-layout">
           <div className={styles.wallMainCol}>
             {!mainCamera ? (
-              <div className={styles.stateNoticePanel} role="status">
+              <div className={styles.stateNoticePanel} data-tour="cctv-main-video" role="status">
                 <p className={styles.stateNoticeTitle}>표시할 카메라가 없습니다</p>
               </div>
             ) : (
               <>
-                <div className={styles.mainStageWrap} data-testid="main-camera-slot">
+                <div
+                  className={styles.mainStageWrap}
+                  data-testid="main-camera-slot"
+                  data-tour="cctv-main-video"
+                >
                   <CameraTile
                     key={mainCamera.id}
                     camera={mainCamera}

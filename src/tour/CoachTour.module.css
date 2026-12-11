@@ -26,38 +26,39 @@
   transition: opacity 260ms ease;
 }
 
-/* 스포트라이트 컷아웃: 큰 box-shadow로 바깥만 70% 어둡게 덮고 안쪽은 밝게 뚫는다 */
-.spotlight {
+/* 다중 스포트라이트 컷아웃 SVG 배경 */
+.backdropSvg {
   position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 1202;
-  border-radius: 16px;
   pointer-events: none;
-  box-shadow:
-    0 0 0 9999px rgba(5, 8, 13, 0.72),
-    0 0 0 2px var(--accent, #3fbf93),
-    0 0 22px 2px rgba(63, 191, 147, 0.45);
-  transition:
-    top 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    left 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 220ms ease;
-  animation: tourSpotPulse 2.4s ease-in-out infinite;
 }
 
-@keyframes tourSpotPulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 9999px rgba(5, 8, 13, 0.72),
-      0 0 0 2px var(--accent, #3fbf93),
-      0 0 18px 1px rgba(63, 191, 147, 0.38);
+/* 주/보조 스포트라이트 강조 테두리 링 (어두운 배경은 SVG 마스크가 담당) */
+.spotlightRing,
+.spotlightRingExtra {
+  position: fixed;
+  z-index: 1203;
+  border-radius: 16px;
+  pointer-events: none;
+  border: 2px solid var(--accent, #3fbf93);
+  box-shadow: 0 0 20px 2px rgba(63, 191, 147, 0.48);
+  animation: tourRingIn 160ms ease-out both;
+}
+
+.spotlightRingExtra {
+  border-color: color-mix(in srgb, var(--accent, #3fbf93) 88%, white);
+  box-shadow: 0 0 16px 1px rgba(63, 191, 147, 0.42);
+}
+
+@keyframes tourRingIn {
+  from {
+    opacity: 0;
   }
-  50% {
-    box-shadow:
-      0 0 0 9999px rgba(5, 8, 13, 0.72),
-      0 0 0 2.5px var(--accent, #3fbf93),
-      0 0 30px 4px rgba(63, 191, 147, 0.62);
+  to {
+    opacity: 1;
   }
 }
 
@@ -80,28 +81,67 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  transition:
-    top 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    left 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 220ms ease,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  animation: tourCardFade 240ms ease-out;
+  animation: tourCardFade 160ms ease-out both;
   outline: none;
 }
 
 @keyframes tourCardFade {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
 .popoverCenter {
   width: min(620px, calc(100vw - 32px));
+}
+
+/* CCTV 메인 영상 옆 오른쪽 여백에 겹치지 않고 쏙 들어가는 컴팩트 카드 */
+.popoverCompact {
+  width: min(344px, calc(100vw - 32px));
+  padding: 22px 22px 18px;
+  gap: 13px;
+}
+
+.popoverCompact .title {
+  font-size: 21px;
+}
+
+.popoverCompact .description {
+  font-size: 16px;
+  line-height: 1.56;
+}
+
+.popoverCompact .capBox {
+  padding: 13px 15px;
+  gap: 7px;
+}
+
+.popoverCompact .capHeading,
+.popoverCompact .capList {
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+
+.popoverCompact .dots {
+  display: none;
+}
+
+.popoverCompact .footerRow {
+  justify-content: flex-end;
+}
+
+.popoverCompact .prevBtn,
+.popoverCompact .nextBtn {
+  padding: 9px 18px;
+  font-size: 16px;
+}
+
+.popoverCompact .kbdHintRow {
+  font-size: 14px;
+  padding-top: 9px;
 }
 
 /* 대상을 가리키는 방향 화살표 */
@@ -766,7 +806,8 @@
 
 /* 동작 줄이기 환경 및 화면 애니메이션 꺼짐 시 즉시 전환 */
 @media (prefers-reduced-motion: reduce) {
-  .spotlight,
+  .spotlightRing,
+  .spotlightRingExtra,
   .popover,
   .backdropDim,
   .mokiCaret {
@@ -775,7 +816,8 @@
   }
 }
 
-:global([data-effects="off"]) .spotlight,
+:global([data-effects="off"]) .spotlightRing,
+:global([data-effects="off"]) .spotlightRingExtra,
 :global([data-effects="off"]) .popover,
 :global([data-effects="off"]) .backdropDim,
 :global([data-effects="off"]) .mokiCaret {

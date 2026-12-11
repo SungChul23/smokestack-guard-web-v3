@@ -9,6 +9,10 @@ export interface TourStep {
   id: string;
   /** 강조할 대상 요소의 CSS 선택자 목록(앞에서부터 화면에 보이는 첫 요소 사용). 없으면 중앙 카드 표시 */
   selectors?: readonly string[];
+  /** 주 대상과 함께 동시에 밝힐 보조 요소 선택자 목록(예: 상단 주 메뉴 항목, 트리거 버튼) */
+  extraSelectors?: readonly string[];
+  /** 이 단계가 활성화되어 있는 동안 자동으로 펼쳐 둘 UI 패널 */
+  autoOpen?: "agent" | "profile";
   /** 이 단계가 속한 주 메뉴 탭(필요 시 자동으로 전환) */
   nav?: TourNavKey;
   /** 단계 제목 */
@@ -118,12 +122,13 @@ export const TOUR_STEPS: readonly TourStep[] = [
       "60분 뒤 위험 구간 진입 확률과 판단 근거 TOP 3 보기",
       "'추세 분석에서 더 보기'로 7일·30일 추이로 이어 보기",
     ],
-    placement: "top",
+    placement: "bottom",
   },
   {
     id: "map-view",
     nav: "map",
-    selectors: ['[data-tour="map-mode"]', '[data-tour="map-view"]'],
+    selectors: ['[data-tour="map-head-controls"]', '[data-tour="map-mode"]', '[data-tour="map-view"]'],
+    extraSelectors: ['[data-tour="nav-map"]'],
     title: "지도",
     description:
       "전국 지도에서 시도·시군·사업장 단위로 확대해 탐색할 수 있어요. 위쪽 버튼으로 기본·일반·위성 지도 배경을 바꾸면 관제 화면 지도에도 함께 반영돼요.",
@@ -138,6 +143,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "alerts-view",
     nav: "alerts",
     selectors: ['[data-tour="alerts-toolbar"]', '[data-tour="alerts-view"]'],
+    extraSelectors: ['[data-tour="nav-alerts"]'],
     title: "경고 — 측정이 말하는 지금",
     description:
       "지금 측정값이 허용기준의 70% 이상인 사업장만 모아요. 단계는 측정값으로만 정하고, AI 예측이 함께 있는 곳은 이름 옆에 작은 파란 AI 표시만 붙어요.",
@@ -152,6 +158,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "forecast-view",
     nav: "forecast",
     selectors: ['[data-tour="forecast-toolbar"]', '[data-tour="forecast-view"]'],
+    extraSelectors: ['[data-tour="nav-forecast"]'],
     title: "AI 사전 예측 — 모델이 본 60분 뒤",
     description:
       "아직 기준의 90%가 아니지만 60분 안에 들어설 것으로 모델이 본 굴뚝을 확률 순으로 모아요. 판단 근거 1위와 60분 전 예측이 맞았는지도 함께 보여 줘요.",
@@ -166,6 +173,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "trends-view",
     nav: "trends",
     selectors: ['[data-tour="trends-picker"]', '[data-tour="trends-view"]'],
+    extraSelectors: ['[data-tour="nav-trends"]'],
     title: "추세 분석",
     description:
       "전국 모든 사업장을 가나다순으로 골라 굴뚝 하나를 길게 봐요. 6시간부터 30일까지 NOx·SOx 추이와 시각별 측정값 전체를 볼 수 있고, 별표로 즐겨찾기에도 넣을 수 있어요. 굴뚝이 다른 물질도 재면 칩으로 골라 볼 수 있어요(참고용).",
@@ -179,7 +187,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "cctv-view",
     nav: "cctv",
-    selectors: ['[data-tour="cctv-live-monitor"]', '[data-tour="cctv-view"]'],
+    selectors: ['[data-tour="cctv-main-video"]', '[data-tour="cctv-live-monitor"]', '[data-tour="cctv-view"]'],
+    extraSelectors: ['[data-tour="nav-cctv"]'],
     title: "CCTV",
     description:
       "굴뚝 카메라 실시간 영상을 가운데 크게 보고, 연기 면적 변화와 경보를 확인하는 화면이에요. 지금은 시연용 화면이에요.",
@@ -188,7 +197,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       "최근 5분 연기 면적 그래프와 경보 구간",
       "경보 목록에서 지속 시간·최대 면적·사진 확인",
     ],
-    placement: "bottom",
+    placement: "right",
   },
   {
     id: "top-search",
@@ -207,7 +216,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "agent-button",
     nav: "overview",
-    selectors: ['[data-tour="agent-fab"]', '[data-tour="mobile-agent-btn"]'],
+    selectors: ['#agent-window', '[data-tour="agent-fab"]', '[data-tour="mobile-agent-btn"]'],
+    extraSelectors: ['[data-tour="mobile-agent-btn"]', '[data-tour="agent-fab"]'],
+    autoOpen: "agent",
     title: "AI에게 묻기",
     description:
       "오른쪽 위 버튼으로 AI 에이전트 창을 열어요. 질문을 입력하면 실시간 데이터 기반의 요약 카드와 표로 답해주고, 필요하면 보고서를 PDF로 저장할 수도 있어요.",
@@ -216,12 +227,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
       '예시 질문: "○○ 사업장 오늘 추세 보여줘"',
       "요약 카드·표 확인 및 분석 보고서 PDF 저장",
     ],
-    placement: "bottom",
+    placement: "left",
   },
   {
     id: "profile-menu",
     nav: "overview",
-    selectors: ['[data-tour="profile-menu"]'],
+    selectors: ['[data-tour="profile-dropdown"]', '[data-tour="profile-menu"]'],
+    extraSelectors: ['[data-tour="profile-menu"]'],
+    autoOpen: "profile",
     title: "프로필 · 화면 설정",
     description:
       "테마(다크·라이트·시스템)와 화면 애니메이션, 세부 그래프 스타일을 바꿀 수 있어요. 사용법을 다시 보고 싶을 때도 이 메뉴에서 튜토리얼을 열 수 있어요.",
@@ -230,7 +243,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       "세부 그래프 스타일 설정 화면으로 이동",
       "'튜토리얼 보기'로 언제든 사용 안내 다시 실행",
     ],
-    placement: "bottom",
+    placement: "left",
   },
   {
     id: "finish",

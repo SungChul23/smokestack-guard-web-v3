@@ -1,12 +1,14 @@
 // 외부 라이브러리 없는 커스텀 코치마크 튜토리얼 오버레이
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TOUR_STEPS, type TourNavKey, type TourStep } from "./steps";
 import {
   clampMobileSpotlight,
   computeMobileDock,
   computePopoverPosition,
+  computeSmartScrollDelta,
   computeSpotlightRect,
+  findExtraVisibleTargetElements,
   findNextReachableStepIndex,
   findVisibleTargetElement,
   type MobileDock,
@@ -20,6 +22,7 @@ interface Props {
   steps?: readonly TourStep[];
   currentNav: TourNavKey;
   onNavigate: (nav: TourNavKey) => void;
+  onStepChange?: (step: TourStep | null) => void;
   onClose: () => void;
 }
 
@@ -29,15 +32,30 @@ function prefersReducedMotion(): boolean {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 }
 
+function findVerticalScrollContainer(el: HTMLElement): HTMLElement | null {
+  let cur = el.parentElement;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const st = window.getComputedStyle(cur);
+    if (/(auto|scroll|overlay)/.test(st.overflowY) && cur.scrollHeight > cur.clientHeight + 2) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
 export default function CoachTour({
   open,
   steps = TOUR_STEPS,
   currentNav,
   onNavigate,
+  onStepChange,
   onClose,
 }: Props) {
+  const maskId = useId();
   const [stepIndex, setStepIndex] = useState(0);
   const [spotlight, setSpotlight] = useState<RectBox | null>(null);
+  const [extraSpotlights, setExtraSpotlights] = useState<RectBox[]>([]);
   const [mobileDock, setMobileDock] = useState<MobileDock>("center");
   const [layout, setLayout] = useState<PopoverLayout>({
     placement: "center",
@@ -45,12 +63,21 @@ export default function CoachTour({
     left: 80,
     arrowOffset: 0,
   });
+  const [positionedStepId, setPositionedStepId] = useState<string | null>(null);
 
   const popoverRef = useRef<HTMLDivElement>(null);
   const travelDirRef = useRef<1 | -1>(1);
   const lastScrolledStepRef = useRef<string | null>(null);
   const currentNavRef = useRef<TourNavKey>(currentNav);
   currentNavRef.current = currentNav;
+
+  // 상위 콜백 레퍼런스가 렌더마다 바뀌어도 locate/onStepChange 효과가 불필요하게 재실행되지 않도록 ref로 유지
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
+  const onStepChangeRef = useRef(onStepChange);
+  onStepChangeRef.current = onStepChange;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const step = steps[stepIndex] ?? steps[0];
   const total = steps.length;
@@ -60,9 +87,28 @@ export default function CoachTour({
     if (!open) return;
     setStepIndex(0);
     setSpotlight(null);
+    setExtraSpotlights([]);
+    setPositionedStepId(null);
     travelDirRef.current = 1;
     lastScrolledStepRef.current = null;
   }, [open]);
+
+  // 현재 단계 변경을 상위 대시보드에 알려 필요 시 AI 창/프로필 메뉴 등을 펼치고 닫는다
+  useEffect(() => {
+    if (!open) {
+      onStepChangeRef.current?.(null);
+      return;
+    }
+    if (!step) return;
+    if (step.nav && step.nav !== currentNav) return;
+    onStepChangeRef.current?.(step);
+  }, [open, step, currentNav]);
+
+  useEffect(() => {
+    return () => {
+      onStepChangeRef.current?.(null);
+    };
+  }, []);
 
   const measureAndPosition = useCallback(
     (targetEl: HTMLElement | null) => {
@@ -71,20 +117,31 @@ export default function CoachTour({
       const vh = window.innerHeight;
       const vp = { width: vw, height: vh };
       const isMobile = vw <= 760;
+      const pad = isMobile ? 6 : 8;
 
       const rawSpot = targetEl
-        ? computeSpotlightRect(targetEl.getBoundingClientRect(), vp, isMobile ? 6 : 8)
+        ? computeSpotlightRect(targetEl.getBoundingClientRect(), vp, pad)
         : null;
       const dock = computeMobileDock(rawSpot, vp);
       const spot = isMobile && rawSpot ? clampMobileSpotlight(rawSpot, vp, dock) : rawSpot;
 
+      const extraEls =
+        targetEl && step?.extraSelectors
+          ? findExtraVisibleTargetElements(step.extraSelectors, targetEl)
+          : [];
+      const extraRects = extraEls.map((el) =>
+        computeSpotlightRect(el.getBoundingClientRect(), vp, isMobile ? 4 : 6),
+      );
+
       setMobileDock(dock);
       setSpotlight(spot);
+      setExtraSpotlights(extraRects);
 
       const popRect = popoverRef.current?.getBoundingClientRect();
+      const defaultW = step?.id === "cctv-view" && !isMobile ? 344 : spot ? 550 : 620;
       const popSize = {
-        width: popRect && popRect.width > 0 ? popRect.width : spot ? 550 : 620,
-        height: popRect && popRect.height > 0 ? popRect.height : 440,
+        width: popRect && popRect.width > 0 ? popRect.width : defaultW,
+        height: popRect && popRect.height > 0 ? popRect.height : 450,
       };
       setLayout(
         computePopoverPosition(
@@ -92,19 +149,26 @@ export default function CoachTour({
           popSize,
           vp,
           step?.placement ?? "auto",
+          16,
+          14,
+          extraRects,
         ),
       );
+      setPositionedStepId(step?.id ?? null);
     },
-    [step?.placement],
+    [step?.id, step?.placement, step?.extraSelectors],
   );
 
   // 탭 전환 + 대상 요소 찾기 + 자동 스크롤 + 없는 요소 자동 건너뛰기
   useEffect(() => {
     if (!open || !step) return;
 
-    // 다른 탭에 있는 단계라면 먼저 탭 전환
+    // 다른 탭에 있는 단계라면 이전 탭 스포트라이트를 먼저 비우고 탭 전환
     if (step.nav && step.nav !== currentNav) {
-      onNavigate(step.nav);
+      setSpotlight(null);
+      setExtraSpotlights([]);
+      setPositionedStepId(null);
+      onNavigateRef.current(step.nav);
       return;
     }
 
@@ -116,12 +180,24 @@ export default function CoachTour({
 
     let cancelled = false;
     let attempts = 0;
-    const maxAttempts = 12; // AnimatePresence mode="wait"(~250ms) 완료 대기
+    const maxAttempts = 14; // AnimatePresence mode="wait"(~250ms) 및 펼침 패널 마운트 대기(~560ms)
     let timerId = 0;
     const settleTimers: number[] = [];
 
     const locate = () => {
       if (cancelled) return;
+      const isMobile = typeof window !== "undefined" && window.innerWidth <= 760;
+
+      // autoOpen 단계(AI 창·프로필 메뉴)는 데스크톱에서 펼쳐진 패널(첫 번째 선택자)이 마운트될 때까지 잠시 대기
+      if (step.autoOpen && !isMobile && step.selectors && step.selectors.length > 1 && attempts < 12) {
+        const primaryOpenedEl = findVisibleTargetElement([step.selectors[0]]);
+        if (!primaryOpenedEl) {
+          attempts += 1;
+          timerId = window.setTimeout(locate, 40);
+          return;
+        }
+      }
+
       const el = findVisibleTargetElement(step.selectors);
       if (el) {
         if (lastScrolledStepRef.current !== step.id) {
@@ -130,7 +206,6 @@ export default function CoachTour({
             const r = el.getBoundingClientRect();
             const vw = window.innerWidth;
             const vh = window.innerHeight;
-            const isMobile = vw <= 760;
             const pos = window.getComputedStyle(el).position;
 
             if (pos !== "fixed") {
@@ -145,13 +220,25 @@ export default function CoachTour({
                   });
                 }
               } else {
-                const outOfView = r.top < 72 || r.bottom > vh - 24;
-                if (outOfView) {
-                  el.scrollIntoView({
-                    behavior: "auto",
-                    block: "center",
-                    inline: "nearest",
-                  });
+                const popRect = popoverRef.current?.getBoundingClientRect();
+                const popSize = {
+                  width: popRect && popRect.width > 0 ? popRect.width : 550,
+                  height: popRect && popRect.height > 0 ? popRect.height : 460,
+                };
+                const deltaY = computeSmartScrollDelta(
+                  { top: r.top, left: r.left, width: r.width, height: r.height },
+                  popSize,
+                  { width: vw, height: vh },
+                  step.placement ?? "auto",
+                );
+                if (Math.abs(deltaY) > 4) {
+                  const scroller = findVerticalScrollContainer(el);
+                  const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+                  if (scroller) {
+                    scroller.scrollTop += deltaY;
+                  } else if (!isJsdom && typeof window.scrollBy === "function") {
+                    window.scrollBy({ top: deltaY, behavior: "auto" });
+                  }
                 }
               }
             }
@@ -160,8 +247,14 @@ export default function CoachTour({
           }
         }
         measureAndPosition(el);
-        // 탭 전환·레이아웃 정착 직후 위치 보정
-        const delays = prefersReducedMotion() ? [0] : [120, 340];
+        // 탭 전환·레이아웃 정착·자동 펼침 패널 애니메이션 직후 위치 보정
+        const delays = prefersReducedMotion()
+          ? step.autoOpen
+            ? [0, 60]
+            : [0]
+          : step.autoOpen
+            ? [80, 240, 420]
+            : [120, 340];
         for (const ms of delays) {
           settleTimers.push(
             window.setTimeout(() => {
@@ -193,7 +286,7 @@ export default function CoachTour({
       if (fallbackIdx >= 0) {
         setStepIndex(fallbackIdx);
       } else {
-        onClose();
+        onCloseRef.current();
       }
     };
 
@@ -203,12 +296,16 @@ export default function CoachTour({
       window.clearTimeout(timerId);
       for (const id of settleTimers) window.clearTimeout(id);
     };
-  }, [open, step, stepIndex, steps, currentNav, onNavigate, measureAndPosition, onClose]);
+  }, [open, step, stepIndex, steps, currentNav, measureAndPosition]);
 
   // 말풍선 크기가 렌더링된 뒤 위치 정밀 보정
   useLayoutEffect(() => {
     if (!open || !step) return;
     if (step.nav && step.nav !== currentNav) return;
+    if (step.autoOpen && typeof window !== "undefined" && window.innerWidth > 760 && step.selectors?.[0]) {
+      const openedEl = findVisibleTargetElement([step.selectors[0]]);
+      if (!openedEl) return;
+    }
     const el = step.selectors ? findVisibleTargetElement(step.selectors) : null;
     if (step.selectors && !el) return;
     measureAndPosition(el);
@@ -239,7 +336,7 @@ export default function CoachTour({
     (direction: 1 | -1) => {
       travelDirRef.current = direction;
       if (direction === 1 && stepIndex >= total - 1) {
-        onClose();
+        onCloseRef.current();
         return;
       }
       const nextIdx = findNextReachableStepIndex(
@@ -252,10 +349,10 @@ export default function CoachTour({
       if (nextIdx >= 0) {
         setStepIndex(nextIdx);
       } else if (direction === 1) {
-        onClose();
+        onCloseRef.current();
       }
     },
-    [stepIndex, total, steps, onClose],
+    [stepIndex, total, steps],
   );
 
   // 열리거나 단계가 바뀔 때 말풍선에 포커스 이동
@@ -274,7 +371,7 @@ export default function CoachTour({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "ArrowRight") {
@@ -319,13 +416,15 @@ export default function CoachTour({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, goStep, onClose]);
+  }, [open, goStep]);
 
   if (!open || !step || typeof document === "undefined") return null;
 
   const isFirst = stepIndex === 0;
   const isLast = Boolean(step.isFinal) || stepIndex === total - 1;
   const showArrow = Boolean(spotlight) && layout.placement !== "center";
+  const allSpotlights = spotlight ? [spotlight, ...extraSpotlights] : [];
+  const isCompactStep = step.id === "cctv-view";
 
   const arrowStyle: React.CSSProperties | undefined =
     layout.placement === "bottom" || layout.placement === "top"
@@ -346,18 +445,55 @@ export default function CoachTour({
         }}
       />
 
-      {/* 스포트라이트 컷아웃 또는 중앙 어두운 배경 */}
-      {spotlight ? (
-        <div
-          className={styles.spotlight}
-          aria-hidden="true"
-          style={{
-            top: spotlight.top,
-            left: spotlight.left,
-            width: spotlight.width,
-            height: spotlight.height,
-          }}
-        />
+      {/* 다중 스포트라이트 SVG 마스크 배경 + 강조 테두리 링, 또는 중앙 어두운 배경 */}
+      {allSpotlights.length > 0 ? (
+        <>
+          <svg
+            className={styles.backdropSvg}
+            aria-hidden="true"
+            data-testid="tour-spotlight-mask"
+          >
+            <defs>
+              <mask id={maskId}>
+                <rect x="0" y="0" width="100%" height="100%" fill="white" />
+                {allSpotlights.map((rect, idx) => (
+                  <rect
+                    key={idx}
+                    x={rect.left}
+                    y={rect.top}
+                    width={rect.width}
+                    height={rect.height}
+                    rx={16}
+                    ry={16}
+                    fill="black"
+                  />
+                ))}
+              </mask>
+            </defs>
+            <rect
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              fill="rgba(5, 8, 13, 0.72)"
+              mask={`url(#${maskId})`}
+            />
+          </svg>
+          {allSpotlights.map((rect, idx) => (
+            <div
+              key={`${step.id}-${idx}`}
+              className={idx === 0 ? styles.spotlightRing : styles.spotlightRingExtra}
+              data-tour-spotlight={idx === 0 ? "primary" : "extra"}
+              aria-hidden="true"
+              style={{
+                top: rect.top,
+                left: rect.left,
+                width: rect.width,
+                height: rect.height,
+              }}
+            />
+          ))}
+        </>
       ) : (
         <div className={styles.backdropDim} aria-hidden="true" />
       )}
@@ -377,8 +513,12 @@ export default function CoachTour({
         aria-describedby="coach-tour-desc"
         tabIndex={-1}
         data-mobile-dock={mobileDock}
-        className={`${styles.popover} ${layout.placement === "center" ? styles.popoverCenter : ""}`}
-        style={{ top: layout.top, left: layout.left }}
+        className={`${styles.popover} ${layout.placement === "center" ? styles.popoverCenter : ""} ${isCompactStep ? styles.popoverCompact : ""}`}
+        style={{
+          top: layout.top,
+          left: layout.left,
+          visibility: positionedStepId === step.id ? "visible" : "hidden",
+        }}
       >
         {showArrow && (
           <span
@@ -415,11 +555,11 @@ export default function CoachTour({
           <button
             type="button"
             className={styles.skipBtn}
-            data-tour-action="skip"
-            aria-label="건너뛰기"
+            data-tour-action="close"
+            aria-label="닫기"
             onClick={onClose}
           >
-            건너뛰기 ✕
+            닫기 ✕
           </button>
         </div>
 
