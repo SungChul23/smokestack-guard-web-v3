@@ -2294,6 +2294,7 @@
   position: relative;
   display: flex;
   min-width: 0;
+  container-type: inline-size;
 }
 .watchItemWrap > .watchItem {
   flex: 1 1 auto;
@@ -2348,6 +2349,7 @@
   flex-direction: column;
   min-width: 0;
   flex: 1 1 0;
+  overflow: hidden;
 }
 
 .watchName {
@@ -2365,15 +2367,50 @@
   gap: 6px;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .watchDelta {
   font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .watchSpark {
   flex: none;
+}
+
+@container (max-width: 268px) {
+  .watchItem {
+    gap: 7px;
+    padding: 7px 30px 7px 9px;
+  }
+  .watchAvatar {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+  .watchName {
+    font-size: 14.5px;
+  }
+  .watchMetric {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .watchDelta {
+    font-size: 12.5px;
+  }
+  .watchSpark {
+    width: 44px;
+    height: 20px;
+  }
+}
+
+@container (max-width: 248px) {
+  .watchSpark {
+    display: none;
+  }
 }
 
 /* 즐겨찾기 별표 버튼 + 버스트 애니메이션 */
@@ -2634,6 +2671,9 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .gaugeGradesHeading {
@@ -2641,12 +2681,18 @@
   font-weight: 600;
   color: var(--text-2);
   padding: 0 2px;
+  word-break: keep-all;
 }
 
 .gaugeGrades {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 9px 11px;
   border-radius: 12px;
   background: var(--panel-elevated);
@@ -2659,15 +2705,54 @@
   align-items: center;
   gap: 5px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  word-break: keep-all;
+  flex-shrink: 0;
 }
+
+.gradeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
 .gradeItem strong {
   color: var(--text);
+  white-space: nowrap;
 }
 
 .gradeDot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  flex: none;
+}
+
+/* 카드가 좁아질 때 높음·보통·낮음 글자가 세로로 깨지지 않도록 3열 상하 스택으로 자동 전환 */
+@container (max-width: 245px) {
+  .gaugeGrades {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+  .gradeItem {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+  }
+  .gradeLabel {
+    gap: 4px;
+  }
+  .gradeItem strong {
+    font-size: 14.5px;
+    line-height: 1.15;
+  }
 }
 
 .gaugeFootLink {
@@ -3956,6 +4041,7 @@
 
 /* 현재 -> 60분 뒤 예측 임팩트 배너: 상단 3열 균등 배치 + 하단 진입 가능성 요약 줄 */
 .aiSummaryBanner {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -3969,8 +4055,8 @@
 .aiFlowMetric {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 16px;
+  align-items: stretch;
+  gap: 14px 16px;
   width: 100%;
 }
 
@@ -3978,7 +4064,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 6px;
   min-width: 0;
 }
 .aiStatBlock:last-child {
@@ -3993,10 +4080,12 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
-  font-size: 15px;
+  gap: 4px 5px;
+  font-size: 14.5px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text-2);
+  word-break: keep-all;
 }
 
 .aiRefTag {
@@ -4006,19 +4095,23 @@
   border-radius: 999px;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-2);
   line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .aiWarnStageChip {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .aiStatNum {
@@ -4028,6 +4121,7 @@
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .aiArrowBadge {
@@ -4035,15 +4129,64 @@
   flex-direction: column;
   align-items: center;
   justify-self: center;
+  align-self: center;
   gap: 3px;
   padding: 8px 14px;
   border-radius: 12px;
   background: var(--panel-elevated);
   border: 1px solid var(--border);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--accent);
   white-space: nowrap;
+}
+
+@container (max-width: 500px) {
+  .aiFlowMetric {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: stretch;
+  }
+  .aiStatBlock {
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--panel-elevated) 70%, transparent);
+    border: 1px solid var(--border);
+    gap: 8px;
+  }
+  .aiStatBlock:last-child {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .aiStatBlock:last-child .aiStatLabel {
+    justify-content: flex-start;
+  }
+  .aiStatLabel {
+    font-size: 12.5px;
+    gap: 4px 5px;
+  }
+  .aiWarnStageChip {
+    padding: 1px 7px;
+    font-size: 11.5px;
+  }
+  .aiRefTag {
+    padding: 1px 6px;
+    font-size: 11.5px;
+  }
+  .aiStatNum {
+    font-size: 25px;
+  }
+  .aiArrowBadge {
+    order: 3;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    font-size: 13px;
+    border-radius: 12px;
+  }
 }
 
 .aiGradeHero {
@@ -4052,15 +4195,17 @@
   align-items: center;
   justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: 8px 12px;
   width: 100%;
-  padding-top: 14px;
+  padding: 14px 0 0;
   border-top: 1px solid var(--border);
+  word-break: keep-all;
 }
 .aiGradeHero .cardSub {
   flex: 1 1 220px;
-  line-height: 1.45;
+  line-height: 1.48;
   color: var(--text-2);
+  word-break: keep-all;
 }
 
 .aiGradeHeroPill {
@@ -5059,32 +5204,18 @@
     padding: 14px 13px;
     gap: 12px;
   }
-  .aiFlowMetric {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 8px;
-  }
-  .aiStatLabel {
-    font-size: 12.5px;
-  }
-  .aiStatNum {
-    font-size: 23px;
-  }
-  .aiArrowBadge {
-    padding: 5px 9px;
-    font-size: 12.5px;
-  }
   .aiGradeHero {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-    padding-top: 10px;
+    padding: 12px 0 0;
   }
   .aiGradeHero .cardSub {
     flex: none;
   }
   .aiGradeHeroPill {
     padding: 6px 12px;
-    font-size: 14.5px;
+    font-size: 14px;
   }
   .shapHeading {
     font-size: 15px;
@@ -5848,7 +5979,6 @@
 .detailDrawerCardBtn,
 .detailMoreBtn,
 .aiSummaryBanner,
-.aiGradeHero,
 .aiOutcomeStrip,
 .extraStateBox {
   background-color: var(--glass-surface-bg);
@@ -5866,7 +5996,6 @@
 .detailDrawerCardBtn,
 .detailMoreBtn,
 .aiSummaryBanner,
-.aiGradeHero,
 .aiOutcomeStrip,
 .extraStateBox,
 .factorRow {
@@ -5909,7 +6038,6 @@
 .mapLevelBtn,
 .mapLevelClear,
 .mapModeSegGroup,
-.alertFilterBar,
 .alertFilterBtn,
 .sitePickerBtn,
 .reportSubBtn,
@@ -6830,35 +6958,484 @@
   .fullMapCard > .cardHead {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 8px;
   }
   .fullMapCard .mapHeadControls {
     justify-content: flex-start;
-    gap: 8px;
+    gap: 6px;
   }
   .fullMapCard .mapLevelGroup {
-    gap: 6px;
+    gap: 5px;
   }
   .fullMapCard .mapLevelBtn {
-    height: 44px;
-    min-height: 44px;
-    padding: 0 13px;
-    gap: 6px;
-    font-size: 15px;
-  }
-  .fullMapCard .mapLevelCount {
-    min-width: 22px;
-    height: 22px;
-    padding: 0 6px;
+    height: 36px;
+    min-height: 36px;
+    min-width: 0;
+    padding: 0 11px;
+    gap: 5px;
     font-size: 13.5px;
   }
+  .fullMapCard .mapLevelCount {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    font-size: 12px;
+  }
   .fullMapCard .mapModeSegBtn {
-    height: 44px;
-    min-height: 44px;
-    padding: 0 16px;
-    font-size: 15px;
+    height: 36px;
+    min-height: 36px;
+    min-width: 0;
+    padding: 0 13px;
+    font-size: 13.5px;
   }
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   중간 데스크톱(1181px~1420px) & 모바일(<=767px) 축소 깨짐 방지 통합 보정
+   - 1280~1400px 상단바 가로 넘침 해소 + 하단 4열 카드 여백 최적화
+   - 모바일: 캐러셀 헤더 1줄 정돈, 차트/히어로 컨트롤 비율 축소, 한글 단어 깨짐 방지
+   ═══════════════════════════════════════════════════════════════ */
+@media (max-width: 1420px) and (min-width: 1181px) {
+  .topBar {
+    gap: 10px;
+    padding: 10px 18px 8px;
+  }
+  .logoPill {
+    height: 50px;
+    padding: 0 14px 0 10px;
+    gap: 8px;
+  }
+  .logoMark {
+    width: 28px;
+    height: 28px;
+  }
+  .logoWord {
+    font-size: 17px;
+  }
+  .navPillGroup {
+    height: 50px;
+    gap: 2px;
+    padding: 4px 5px;
+  }
+  .navBtn {
+    height: 40px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+  .topActions {
+    gap: 7px;
+  }
+  .aiAskBtn {
+    height: 44px;
+    padding: 0 14px 0 10px;
+    font-size: 15px;
+  }
+  .searchPill {
+    width: 140px;
+    height: 44px;
+    padding: 0 12px;
+    font-size: 14.5px;
+  }
+  .searchPillKbd {
+    display: none;
+  }
+  .circleBtn {
+    width: 44px;
+    height: 44px;
+  }
+  .profilePill {
+    height: 44px;
+    padding: 3px 10px 3px 4px;
+  }
+  .avatarCircle {
+    width: 34px;
+    height: 34px;
+    font-size: 14.5px;
+  }
+  .bottomRow {
+    gap: 16px;
+    grid-template-columns: minmax(320px, 1.42fr) minmax(260px, 1.04fr) minmax(215px, 0.86fr) minmax(225px, 0.88fr);
+  }
+  .bottomRow > .bentoCard {
+    padding: 18px 18px;
+  }
+}
 
+@media (max-width: 1279px) and (min-width: 1181px) {
+  .searchPill {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .searchPillText,
+  .searchPillKbd {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* 한글 단어 세로 쪼개짐 전역 차단 */
+  .bentoCard,
+  .heroCard,
+  .watchlistBar,
+  .cardTitle,
+  .cardSub,
+  .heroTitle,
+  .stageTileLabel,
+  .stageTileMin,
+  .priorityName,
+  .stageTag,
+  .briefingParagraph,
+  .gaugeGradesHeading {
+    word-break: keep-all;
+  }
+
+  /* 히어로 상단 기준시각·새로고침 칩 비율 축소 (모바일 첫 화면 밀도 개선) */
+  .heroCard > .heroTopBar {
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+  .heroCard > .heroTopBar .heroTitle {
+    font-size: 19px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] {
+    min-height: 36px;
+    padding: 5px 11px;
+    gap: 5px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisPrefix,
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisAgo {
+    font-size: 12.5px;
+  }
+  .heroCard > .heroTopBar .basisChip[data-prominent="true"] .basisTime {
+    font-size: 14.5px;
+  }
+  .heroCard > .heroTopBar .basisRefreshBtn[data-prominent="true"] {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .heroCard > .heroTopBar .basisHelpBtn[data-prominent="true"],
+  .heroCard > .heroTopBar .roundIconBtn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 15px;
+  }
+
+  /* 4단계 KPI 타일 텍스트 한 줄 유지 + 균형 잡힌 크기 */
+  .stageTile {
+    padding: 10px 11px;
+    gap: 5px;
+  }
+  .stageTileHead {
+    gap: 5px;
+  }
+  .stageTileLabel {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .stageTileMin {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .stageTileNum {
+    font-size: 24px;
+  }
+  .stageTileUnit {
+    font-size: 12.5px;
+  }
+
+  /* 5초 캐러셀 헤더: 인디케이터 5개가 44px씩 커져 2줄로 밀리거나 겹치던 문제 해소 */
+  .heroCarouselBar {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 6px;
+    padding-bottom: 7px;
+  }
+  .heroCarouselRank {
+    font-size: 12.5px;
+    padding: 3px 8px;
+  }
+  .heroCarouselControls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .heroCarouselDots {
+    order: 0;
+    flex-basis: auto;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+  .heroCarouselDot {
+    min-width: 16px;
+    width: 16px;
+    min-height: 28px;
+    height: 28px;
+  }
+  .heroCarouselDot[aria-current="true"] {
+    min-width: 24px;
+    width: 24px;
+  }
+  .heroCarouselDotTrack {
+    width: 10px;
+    height: 4px;
+  }
+  .heroCarouselDot[aria-current="true"] .heroCarouselDotTrack {
+    width: 20px;
+  }
+  .heroCarouselNav {
+    order: 0;
+    margin-left: 0;
+    gap: 4px;
+  }
+  .heroCarouselNavBtn {
+    min-width: 30px;
+    width: 30px;
+    min-height: 30px;
+    height: 30px;
+    margin: 0;
+    font-size: 15px;
+  }
+  .heroCarouselNavBtn::before {
+    inset: 2px;
+  }
+
+  /* 차트 상단 물질·기간 토글 버튼 컴팩트화 (모바일에서 거대해지지 않게) */
+  .chartKicker {
+    font-size: 13.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chartOpenBtn {
+    min-height: 32px;
+    min-width: 0;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .chartOpenBtn::before {
+    inset: 3px 0;
+  }
+  .chartBigNum {
+    font-size: 26px;
+  }
+  .pollutantBtn {
+    min-width: 0;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 11px;
+    font-size: 13px;
+  }
+  .periodTab {
+    min-width: 0;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .extraChipBtn {
+    min-width: 0;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  /* 즐겨찾기 가로 스와이프 카드: 스파크라인과 변화량(+9.0%p) 겹침 방지 */
+  .watchItemWrap {
+    flex: 0 0 264px;
+  }
+  .watchItemWrap > .watchItem {
+    padding: 9px 38px 9px 10px;
+    gap: 8px;
+  }
+
+  /* 우선 확인 상위 5곳 & AI 브리핑 모바일 정돈 */
+  .priorityRow {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .priorityName {
+    font-size: 14px;
+  }
+  .priorityMeta {
+    font-size: 12px;
+  }
+  .stageTag {
+    font-size: 12.5px;
+  }
+  .priorityRatio {
+    font-size: 14px;
+    min-width: 38px;
+  }
+  .favStarBtn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .citationSlot {
+    height: 38px;
+  }
+  .citationChip {
+    font-size: 13px;
+    padding: 0 11px;
+  }
+}
+
+@media (max-width: 420px) {
+  .topBar {
+    padding: 8px 8px 6px;
+    gap: 4px;
+  }
+  .logoPill {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 9px 0 6px;
+    gap: 5px;
+  }
+  .logoMark {
+    width: 22px;
+    height: 22px;
+  }
+  .logoWord {
+    font-size: 13.5px;
+  }
+  .topActions {
+    gap: 4px;
+  }
+  .aiAskBtn {
+    height: 38px;
+    min-height: 38px;
+    min-width: 0;
+    padding: 0 10px 0 7px;
+    font-size: 13px;
+  }
+  .circleBtn,
+  .searchPill {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+  .profilePill {
+    height: 38px;
+    min-height: 38px;
+    min-width: 0;
+    padding: 3px 6px 3px 4px;
+  }
+  .avatarCircle {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   경고/예측 필터 바(.alertFilterBar) & AI 사전 예측 카드 정돈
+   - 줄바꿈 시 외곽 999px 캡슐 때문에 버튼이 삐져나오던 현상 해소(동심 모서리)
+   - 모바일 5개 필터는 1+2+2 균등 그리드로 정렬, ? 버튼 이중 테두리 제거
+   ═══════════════════════════════════════════════════════════════ */
+.alertFilterBar {
+  border-radius: 22px;
+  padding: 6px;
+  gap: 6px;
+}
+.alertFilterBtn {
+  height: 44px;
+  padding: 0 15px;
+  font-size: 15.5px;
+  border-radius: 16px;
+}
+.alertFilterActiveBg {
+  border-radius: 16px;
+}
+
+@media (max-width: 1024px) {
+  .alertFilterBar {
+    border-radius: 20px;
+    padding: 5px;
+    gap: 5px;
+  }
+  .alertFilterBtn {
+    height: 38px;
+    min-height: 38px;
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 14px;
+    border-radius: 15px;
+  }
+  .alertFilterActiveBg {
+    border-radius: 15px;
+  }
+  .alertFilterInner {
+    gap: 6px;
+  }
+  .alertFilterCount {
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+
+  /* AI 카드 ? 도움말 버튼: glass 테두리와 ::before 이중 링 충돌 해소 */
+  .aiHelpBtn {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .aiHelpBtn::before {
+    content: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .alertFilterBar {
+    border-radius: 18px;
+    padding: 5px;
+    gap: 5px;
+  }
+  /* 5개 단계 필터: 첫 번째(전체 경고) 상단 전체 폭 + 하위 4개 2×2 균등 정렬 */
+  .alertFilterBar:has(> :nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .alertFilterBar:has(> :nth-child(5)) > .alertFilterBtn:first-child {
+    grid-column: 1 / -1;
+  }
+  .alertFilterBar:has(> :nth-child(5)) > .alertFilterBtn {
+    width: 100%;
+    padding: 0 10px;
+  }
+  .alertFilterBtn {
+    height: 38px;
+    min-height: 38px;
+    font-size: 13.5px;
+    border-radius: 13px;
+  }
+  .alertFilterActiveBg {
+    border-radius: 13px;
+  }
+  .alertFilterInner {
+    gap: 6px;
+  }
+  .aiHeroTop {
+    gap: 8px;
+  }
+  .aiHeroTitle {
+    font-size: 17px;
+  }
+  .aiHeroTopRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 

@@ -452,16 +452,25 @@ export function ImminentRiskGauge({
         <div className={styles.gaugeGradesHeading}>진입 가능성 등급</div>
         <div className={styles.gaugeGrades}>
           <span className={styles.gradeItem}>
-            <span className={styles.gradeDot} style={{ background: "var(--lv-risk)" }} />
-            높음 <strong><AnimatedNumber value={highCount} fromZero delay={0.34} duration={0.75} /></strong>
+            <span className={styles.gradeLabel}>
+              <span className={styles.gradeDot} style={{ background: "var(--lv-risk)" }} />
+              높음
+            </span>
+            <strong><AnimatedNumber value={highCount} fromZero delay={0.34} duration={0.75} /></strong>
           </span>
           <span className={styles.gradeItem}>
-            <span className={styles.gradeDot} style={{ background: "var(--lv-warn)" }} />
-            보통 <strong><AnimatedNumber value={midCount} fromZero delay={0.42} duration={0.75} /></strong>
+            <span className={styles.gradeLabel}>
+              <span className={styles.gradeDot} style={{ background: "var(--lv-warn)" }} />
+              보통
+            </span>
+            <strong><AnimatedNumber value={midCount} fromZero delay={0.42} duration={0.75} /></strong>
           </span>
           <span className={styles.gradeItem}>
-            <span className={styles.gradeDot} style={{ background: "var(--accent)" }} />
-            낮음 <strong><AnimatedNumber value={lowCount} fromZero delay={0.5} duration={0.75} /></strong>
+            <span className={styles.gradeLabel}>
+              <span className={styles.gradeDot} style={{ background: "var(--accent)" }} />
+              낮음
+            </span>
+            <strong><AnimatedNumber value={lowCount} fromZero delay={0.5} duration={0.75} /></strong>
           </span>
         </div>
       </div>
