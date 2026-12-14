@@ -130,3 +130,16 @@
 .choiceRow { display: contents; }
 .choiceGroup { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; align-items: center; }
 .groupLabel { width: 100%; color: var(--muted); font-size: 15px; font-weight: 700; }
+
+/* 사업장·굴뚝 고르기(12-14): 적으면 목록이 뜨고 골라야 채워진다 */
+.picker { position: relative; display: grid; gap: 4px; }
+.pickedInput { border-color: var(--accent); }
+.pickList {
+  list-style: none; margin: 0; padding: 4px; max-height: 260px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+.pickItem { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+.pickItem small { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.pickItem[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pickNote { padding: 7px 10px; color: var(--muted); font-size: 14px; }

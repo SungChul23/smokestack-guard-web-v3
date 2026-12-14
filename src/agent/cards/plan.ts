@@ -1,5 +1,6 @@
 // 카드 폼의 규칙(순수 로직): 보이는 칸, 기본값, 검증, 그리고 폼을 "요청 계획(Query Plan)"으로 바꾸는 일.
 // 화면(CardLauncher)은 이 함수들만 부른다. 같은 규칙을 서버(app/tools/catalog.py)가 같은 cards.json으로 다시 검사한다.
+import { TARGET_OF, type PlaceOption } from "./places";
 import { CATALOG_VERSION, cardById, resolveAlias, slotDef, time30Choices, type CardDef, type CardSlot, type Choice, type Engine, type OutputShape, type PresetDef, type Readiness } from "./catalog";
 
 export type Value = string | number;
@@ -9,6 +10,8 @@ export type Source = "default" | "screen" | "user" | "preset" | "model";
 export interface FormState {
   values: Record<string, Value | undefined>;
   sources: Record<string, Source>;
+  /** 이름 칸(name·name_b)에서 목록으로 고른 대상의 식별자. 글자를 고치면 지운다(12-14) */
+  targets?: Record<string, string>;
 }
 
 /** 지도에서 고른 것. 없으면 null */
@@ -38,7 +41,7 @@ export function choicesOf(cs: CardSlot): Choice[] {
   return all;
 }
 
-const isEnum = (cs: CardSlot) => ["enum", "time30"].includes(slotDef(cs).type);
+const isEnum = (cs: CardSlot) => ["enum", "time30"].includes(slotDef(cs).type) || !!slotDef(cs).choices; // 고르는 숫자(몇 곳·몇 %)도 고른다(12-14)
 
 /** visibleWhen의 모든 조건이 맞아야 보인다 */
 export function isVisible(cs: CardSlot, values: FormState["values"]): boolean {
@@ -95,7 +98,20 @@ export function prefillForm(cardId: string, picked: Picked | null, args: Record<
 }
 
 export function setValue(form: FormState, slot: string, value: Value | undefined): FormState {
-  return { values: { ...form.values, [slot]: value }, sources: { ...form.sources, [slot]: fromScreen(slot, value) ? "screen" : "user" } };
+  const targets = { ...form.targets };
+  delete targets[slot]; // 이름을 고쳐 적으면 고른 대상이 아니다
+  if (slot === "scope") delete targets.name; // 굴뚝 ↔ 사업장: 고를 것이 바뀐다
+  return { values: { ...form.values, [slot]: value }, sources: { ...form.sources, [slot]: fromScreen(slot, value) ? "screen" : "user" }, targets };
+}
+
+/** 이름 칸에서 목록의 사업장·굴뚝을 골랐다: 이름은 보여 주기용, 식별자는 계획에 싣는다 */
+export function pickPlace(form: FormState, slot: string, opt: PlaceOption): FormState {
+  return { values: { ...form.values, [slot]: opt.label }, sources: { ...form.sources, [slot]: "user" }, targets: { ...form.targets, [slot]: opt.target } };
+}
+
+/** 이 칸은 목록에서 골라야 하는데 아직 고르지 않았나(에이전트가 질문에서 읽어 채운 이름은 서버가 찾는다) */
+export function needsPick(cs: CardSlot, form: FormState): boolean {
+  return cs.slot in TARGET_OF && !empty(form.values[cs.slot]) && !form.targets?.[cs.slot] && form.sources[cs.slot] !== "model";
 }
 
 const empty = (v: Value | undefined) => v === undefined || v === "" || (typeof v === "number" && Number.isNaN(v));
@@ -119,7 +135,11 @@ export function validate(card: CardDef, form: FormState, picked: Picked | null):
     const def = slotDef(cs);
     const v = form.values[cs.slot];
     if (empty(v)) {
-      if (cs.required) out.push(`${def.label}${josa(def.label, "을를")} ${isEnum(cs) ? "선택" : "입력"}해 주십시오.`);
+      if (cs.required) out.push(`${def.label}${josa(def.label, "을를")} ${isEnum(cs) || cs.slot in TARGET_OF ? "선택" : "입력"}해 주십시오.`);
+      continue;
+    }
+    if (needsPick(cs, form)) {
+      out.push(`${def.label}${josa(def.label, "은는")} 목록에서 골라 주십시오.`);
       continue;
     }
     if (isEnum(cs)) {
@@ -155,6 +175,11 @@ export function buildPlan(card: CardDef, form: FormState, picked: Picked | null)
     if (empty(v)) continue;
     args[cs.slot] = typeof v === "string" && slotDef(cs).type === "number" ? Number(v) : (v as Value);
     sources[cs.slot] = form.sources[cs.slot] ?? "default";
+  }
+  // 이름 칸에서 목록으로 고른 대상도 식별자로 싣는다(서버가 이름을 다시 찾지 않는다, 12-14)
+  for (const cs of visibleSlots(card, form.values)) {
+    const t = form.targets?.[cs.slot];
+    if (t && cs.slot in args) args[TARGET_OF[cs.slot]] = t;
   }
   // 지도에서 고른 대상은 이름이 아니라 식별자로 계획에 싣는다
   if (args.scope === "stack_selected" && picked?.siteId && picked.stackCode) args.target = `${picked.siteId}:${picked.stackCode}`;

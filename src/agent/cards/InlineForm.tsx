@@ -5,7 +5,8 @@
 import { useId, useState } from "react";
 import { slotDef, type CardSlot } from "./catalog";
 import { Field } from "./CardLauncher";
-import { buildPlan, choicesOf, prefillForm, setValue, summarize, validate, visibleSlots, type Picked, type QueryPlan, type Value } from "./plan";
+import type { PlaceOption } from "./places";
+import { buildPlan, choicesOf, pickPlace, prefillForm, setValue, summarize, validate, visibleSlots, type Picked, type QueryPlan, type Value } from "./plan";
 import styles from "./CardLauncher.module.css";
 
 interface Props {
@@ -48,6 +49,10 @@ export default function InlineForm({ card: cardId, args, missing, picked, onRun,
     setForm(setValue(form, slot, value));
     setErrors([]);
   };
+  const pick = (slot: string, opt: PlaceOption) => {
+    setForm(pickPlace(form, slot, opt));
+    setErrors([]);
+  };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const problems = validate(card, form, picked);
@@ -74,7 +79,7 @@ export default function InlineForm({ card: cardId, args, missing, picked, onRun,
         </ul>
       )}
       {editable.map((cs) => (
-        <Field key={cs.slot} id={`${uid}-${cs.slot}`} cs={cs} form={form} picked={picked} onChange={change} />
+        <Field key={cs.slot} id={`${uid}-${cs.slot}`} cs={cs} form={form} picked={picked} onChange={change} onPick={pick} />
       ))}
       {defaults.length > 0 && (
         <p className={styles.note}>기본값: {defaults.map((cs) => `${cs.label ?? slotDef(cs).label} ${shown(cs, form.values[cs.slot])}`).join(" · ")}</p>

@@ -11,6 +11,7 @@ import {
   type Site,
   type SiteState,
 } from "../../data/model";
+import type { BriefingRef } from "../../agent/chatStore";
 import type { ExtraItemSeries } from "../../data/items";
 import type { RiskGrade, StackForecast } from "../../forecast/types";
 import {
@@ -500,6 +501,8 @@ export interface BriefingCitation {
   short: BriefingTopic;
   title: string;
   question: string;
+  /** 서버가 조회를 고정하는 질문이면 번호·대상(12-14: 모델이 다른 조회로 가던 두 질문) */
+  briefing?: BriefingRef;
 }
 
 export type BriefingQuestionPools = Record<BriefingTopic, BriefingCitation[]>;
@@ -581,6 +584,7 @@ export function buildBriefingQuestionPools(
           short: "상황" as const,
           title: `${topRisk.site.name} 경고 원인`,
           question: `${stackLabel(topRisk.site.name, topRisk.worstStack)}에 왜 경고가 떴는지 원인을 알려줘`,
+          briefing: { id: "status-top-risk-cause", target: stackLabel(topRisk.site.name, topRisk.worstStack) },
         }]
       : []),
     hotSido
@@ -589,6 +593,7 @@ export function buildBriefingQuestionPools(
           short: "상황",
           title: `${hotSido} 위험·초과 굴뚝`,
           question: `${hotSido} 지역에서 지금 기준을 넘었거나 가까운 굴뚝을 알려줘`,
+          briefing: { id: "status-hot-region", region: hotSido },
         }
       : {
           id: "status-region-compare",

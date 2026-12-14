@@ -20,6 +20,7 @@ import InlineForm from "./cards/InlineForm";
 import { planFromPreset, planFromServer, type Picked } from "./cards/plan";
 import ToolTable from "./cards/ToolTable";
 import {
+  type BriefingRef,
   CARD_URL,
   agentHeaders,
   lawByAi,
@@ -142,6 +143,8 @@ export interface AgentSiteContext {
 export interface AgentPrefill {
   text: string;
   seq: number;
+  /** 첫 화면 브리핑 질문이면 그 번호·대상. 글을 고치지 않고 보낼 때만 서버에 함께 보낸다 */
+  briefing?: BriefingRef;
 }
 
 interface Props {
@@ -612,9 +615,11 @@ export default function AgentWindow({
 
   // 하위 호환: prefill prop이 직접 전달된 경우
   const appliedSeqRef = useRef<number>(0);
+  const prefillRef = useRef<AgentPrefill | null>(null); // 브리핑 질문: 보낼 때 글이 그대로면 번호·대상을 함께 보낸다
   useEffect(() => {
     if (!prefill || !prefill.text || prefill.seq === appliedSeqRef.current) return;
     appliedSeqRef.current = prefill.seq;
+    prefillRef.current = prefill;
     setText(prefill.text);
     setGhost(null);
     requestAnimationFrame(() => {
@@ -727,7 +732,9 @@ export default function AgentWindow({
     setGhost(null); // 제안은 첫 질문까지만(그 뒤는 직전 대화로 이어진다)
     requestAnimationFrame(() => grow(""));
     inputRef.current?.focus({ preventScroll: true });
-    sendMessage(value, ctx());
+    const pre = prefillRef.current;
+    prefillRef.current = null;
+    sendMessage(value, ctx(), pre?.briefing && pre.text.trim() === value ? pre.briefing : undefined);
   };
 
   const counter = charCounterInfo(text.length);

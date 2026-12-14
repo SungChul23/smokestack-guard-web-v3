@@ -4,6 +4,7 @@ import { effectiveLatestSlot } from "./latestSlot";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentSiteContext } from "../agent/AgentWindow";
 import { setAgentToken } from "../agent/chatStore";
+import { setPlaces } from "../agent/cards/places";
 import { countNow, stackStateOf, useScene } from "../agent/starters";
 import { apiGet } from "../api";
 import {
@@ -154,6 +155,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   }, [ready]);
 
   // 기본 칸: 마지막 칸이 일부만 찼으면(공단이 일부 굴뚝만 내려준 때) 충분히 찬 마지막 칸(12-09)
+  useEffect(() => { if (ready) setPlaces(ready.sites); }, [ready]); // 카드 폼의 사업장·굴뚝 고르기가 같은 목록을 쓴다(12-14)
   const latestInfo = useMemo(() => (ready ? effectiveLatestSlot(ready.day) : null), [ready]);
   const slot = ready ? Math.min(slotPick ?? latestInfo?.slot ?? ready.day.times.length - 1, ready.day.times.length - 1) : 0;
 
