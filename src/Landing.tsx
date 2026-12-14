@@ -2,6 +2,7 @@
 // 오른쪽 그래프는 연출용 예시다(실제 데이터 아님). D가 디자인을 맞춰 바꿔도 된다.
 import { useCallback, useEffect, useState } from "react";
 import BrandLogo from "./dashboard/BrandLogo";
+import LandingChimneyBg from "./LandingChimneyBg";
 import LiveChart, { type Level } from "./LiveChart";
 import { useOptionalTheme } from "./theme/theme";
 import "./theme/tokens.css";
@@ -60,10 +61,11 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
 
   return (
     <div className={`landing level-${level}${theme === "light" ? " theme-light" : ""}`}>
+      <LandingChimneyBg theme={theme} level={level} />
       <div className="siren-bar" aria-hidden="true" />
 
       <header className="landing-top">
-        <BrandLogo tone={level === "alarm" ? "exceed" : level === "warn" ? "risk" : "calm"} size={34} />
+        <BrandLogo tone={level === "alarm" ? "exceed" : level === "warn" ? "risk" : "calm"} size={38} />
         <span className="landing-brand-name">굴뚝 통합관제</span>
         <span className="live-pill" aria-label={`실시간, 한국 시각 ${clock}`}>
           <i className="live-dot" />
@@ -204,7 +206,7 @@ function Beacon() {
 
 function GoogleG() {
   return (
-    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+    <svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true">
       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
       <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
