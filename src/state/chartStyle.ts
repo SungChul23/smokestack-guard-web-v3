@@ -24,11 +24,11 @@ export interface ChartStyle {
   /** 안쪽 가로 눈금선 */
   gridOn: boolean;
   gridOpacity: number;
-  /** 주의·경고·위험·초과 기준선 */
+  /** 위험(90%)·초과(100%) 기준선 */
   levelLinesOn: boolean;
   levelLineOpacity: number;
   levelLinesDashed: boolean;
-  /** 위쪽 20% 기준 초과 영역 칠의 진하기 */
+  /** 초과 영역(100% 이상) 칠의 진하기 */
   zoneOpacity: number;
   /** 안쪽 판(그래프 바탕)의 모서리 둥글기와 진하기 */
   innerRadius: number;
@@ -37,25 +37,6 @@ export interface ChartStyle {
   crosshairOn: boolean;
   dotR: number;
   dotGlow: number;
-  /** 바깥 글자: "기준 초과 영역(압축)" / 오른쪽 단계 글자(초과·위험·경고·주의) / 축 숫자(%·시각)의 크기(px)와 빛(px) */
-  zoneLabelSize: number;
-  zoneLabelGlow: number;
-  levelLabelSize: number;
-  levelLabelGlow: number;
-  axisSize: number;
-  axisGlow: number;
-  /** true면 단계 글자 네 개 중 선택한 점의 % 가 속한 단계 하나만 보인다 */
-  labelsActiveOnly: boolean;
-  /** 박동(두근두근, 로그인 화면의 효과): 선택한 점의 % 가 속한 단계 글자가 커졌다 작아진다 */
-  pulseOn: boolean;
-  /** 가장 크게 부풀 때의 배율 */
-  pulseScale: number;
-  /** 한 번 두근거리는 시간(초) */
-  pulseSpeed: number;
-  /** 부풀 때 번지는 빛(px) */
-  pulseGlow: number;
-  /** true면 높은 단계일수록 빠르게(초과 0.64배, 위험 0.8배) */
-  pulseFast: boolean;
   /** 물질 색(#rrggbb). null이면 테마 기본색 */
   noxColor: string | null;
   soxColor: string | null;
@@ -66,12 +47,9 @@ export interface ChartStyle {
   gridColor: string | null;
   innerColor: string | null;
   zoneColor: string | null;
-  zoneLabelColor: string | null;
   textColor: string | null;
   crosshairColor: string | null;
   dotStrokeColor: string | null;
-  levelCautionColor: string | null;
-  levelWarnColor: string | null;
   levelRiskColor: string | null;
   levelExceedColor: string | null;
 }
@@ -97,18 +75,6 @@ export const DEFAULT_CHART_STYLE: ChartStyle = {
   crosshairOn: true,
   dotR: 4,
   dotGlow: 2,
-  zoneLabelSize: 16,
-  zoneLabelGlow: 0,
-  levelLabelSize: 23,
-  levelLabelGlow: 1,
-  axisSize: 19,
-  axisGlow: 1,
-  labelsActiveOnly: true,
-  pulseOn: true,
-  pulseScale: 1.38,
-  pulseSpeed: 1.55,
-  pulseGlow: 2,
-  pulseFast: true,
   noxColor: null,
   soxColor: null,
   extraColor: null,
@@ -117,25 +83,17 @@ export const DEFAULT_CHART_STYLE: ChartStyle = {
   gridColor: null,
   innerColor: null,
   zoneColor: "#ff0a0a",
-  zoneLabelColor: "#ababab",
   textColor: "#599765",
   crosshairColor: "#000000",
   dotStrokeColor: "#dbf6ff",
-  levelCautionColor: null,
-  levelWarnColor: null,
   levelRiskColor: null,
   levelExceedColor: null,
 };
 
-/** 다크 모드의 기본값(D가 다크 모드에서 고른 값, 2026-11-21): 라이트와 같은 틀에 글자·빛·색이 다르다 */
+/** 다크 모드의 기본값(D가 다크 모드에서 고른 값, 2026-11-21): 라이트와 같은 틀에 글자·초과 영역·세로선 색이 다르다 */
 export const DEFAULT_CHART_STYLE_DARK: ChartStyle = {
   ...DEFAULT_CHART_STYLE,
-  zoneLabelGlow: 2,
-  levelLabelGlow: 2,
-  axisGlow: 2,
-  pulseGlow: 6,
   zoneColor: null,
-  zoneLabelColor: "#ffffff",
   textColor: "#ffffff",
   crosshairColor: "#ffffff",
 };
@@ -158,22 +116,13 @@ export const RANGES: Record<NumKey, readonly [number, number, number]> = {
   innerOpacity: [0, 1, 0.05],
   dotR: [3, 12, 1],
   dotGlow: [0, 14, 1],
-  zoneLabelSize: [16, 28, 1],
-  zoneLabelGlow: [0, 14, 1],
-  levelLabelSize: [16, 28, 1],
-  levelLabelGlow: [0, 14, 1],
-  axisSize: [16, 28, 1],
-  axisGlow: [0, 14, 1],
-  pulseScale: [1.02, 1.6, 0.01],
-  pulseSpeed: [0.4, 3, 0.05],
-  pulseGlow: [0, 20, 1],
 };
 
 const NUM_KEYS = Object.keys(RANGES) as NumKey[];
-const BOOL_KEYS = ["smooth", "areaOn", "gridOn", "levelLinesOn", "levelLinesDashed", "crosshairOn", "labelsActiveOnly", "pulseOn", "pulseFast"] as const;
+const BOOL_KEYS = ["smooth", "areaOn", "gridOn", "levelLinesOn", "levelLinesDashed", "crosshairOn"] as const;
 export const COLOR_KEYS = [
-  "noxColor", "soxColor", "extraColor", "areaColor", "gapLineColor", "gridColor", "innerColor", "zoneColor", "zoneLabelColor", "textColor",
-  "crosshairColor", "dotStrokeColor", "levelCautionColor", "levelWarnColor", "levelRiskColor", "levelExceedColor",
+  "noxColor", "soxColor", "extraColor", "areaColor", "gapLineColor", "gridColor", "innerColor", "zoneColor", "textColor",
+  "crosshairColor", "dotStrokeColor", "levelRiskColor", "levelExceedColor",
 ] as const;
 export type ColorKey = (typeof COLOR_KEYS)[number];
 const HEX = /^#[0-9a-fA-F]{6}$/;

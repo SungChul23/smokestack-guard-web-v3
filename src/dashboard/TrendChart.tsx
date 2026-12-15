@@ -272,14 +272,17 @@ export default function TrendChart({
   // 실측 크기 기반 반응형 SVG 좌표 (jsdom에서는 CHART 기본값 820×320 사용)
   const W = measured ? measured.w : CHART.W;
   const H = measured ? measured.h : CHART.H;
+  const AXIS_SIZE = 16;
+  const LEVEL_LABEL_SIZE = 16;
+  const ZONE_LABEL_SIZE = 16;
   const svgFont = (rawSize: number) =>
     measured ? Math.round(Math.max(14, Math.min(26, rawSize * Math.max(0.76, Math.min(1, W / 640))))) : rawSize;
   const PAD = measured
     ? {
-        l: Math.max(54, Math.round(svgFont(cs.axisSize) * 3.1)),
-        r: Math.max(52, Math.round(svgFont(cs.levelLabelSize) * 2.65)),
+        l: Math.max(54, Math.round(svgFont(AXIS_SIZE) * 3.1)),
+        r: Math.max(52, Math.round(svgFont(LEVEL_LABEL_SIZE) * 2.65)),
         t: 22,
-        b: Math.max(30, svgFont(cs.axisSize) + 14),
+        b: Math.max(30, svgFont(AXIS_SIZE) + 14),
       }
     : CHART.PAD;
   const iw = Math.max(120, W - PAD.l - PAD.r);
@@ -303,19 +306,12 @@ export default function TrendChart({
   const shown = picked !== null && picked < n ? picked : n - 1;
   const slotAt = i0 + shown;
 
-  // 현재 시점의 가장 높은 비율 기준 단계(머리 배지 & 단계 글자 박동)
+  // 현재 시점의 가장 높은 비율 기준 단계(머리 배지)
   const allShownRatios = all.flatMap((s) => {
     const v = s.pts[shown]?.value;
     return v === null || v === undefined || s.limit === null ? [] : [(v / s.limit) * 100];
   });
   const headLevel = allShownRatios.length ? levelOf(Math.max(...allShownRatios)) : null;
-
-  const shownRatios = plotted.flatMap((s) => {
-    const v = s.pts[shown]?.value;
-    return v === null || v === undefined || s.limit === null ? [] : [(v / s.limit) * 100];
-  });
-  const shownLevel = shownRatios.length ? levelOf(Math.max(...shownRatios)) : null;
-  const activeKey = shownLevel && shownLevel !== "ok" ? shownLevel : null;
 
   // ── 조회 범위 ────────────────────────────────────────────────
   const startText = draft?.start ?? formatKstInput(win.start);
@@ -364,21 +360,13 @@ export default function TrendChart({
   const colorOf = (p: Pollutant) =>
     (p === "nox" ? cs.noxColor : cs.soxColor) ?? (preview && p === "nox" ? "var(--nox)" : SERIES[p].color);
   const levelColor = (key: string) =>
-    (key === "caution" ? cs.levelCautionColor : key === "warn" ? cs.levelWarnColor : key === "risk" ? cs.levelRiskColor : cs.levelExceedColor) ?? `var(--lv-${key})`;
+    (key === "risk" ? cs.levelRiskColor : key === "exceed" ? cs.levelExceedColor : null) ?? `var(--lv-${key})`;
   const textFill = cs.textColor ?? "var(--muted)";
   const glowOf = (px: number, color: string) => (px > 0 ? { filter: `drop-shadow(0 0 ${px}px ${color})` } : undefined);
-  const glowOf0 = (px: number, color: string) => glowOf(px, color) ?? {};
-  const textStyle = (size: number, glow: number, color: string): React.CSSProperties => ({ fontSize: svgFont(size), ...glowOf0(glow, color) });
-  const beatStyle = (level: string): React.CSSProperties => ({
-    ...({
-      "--beat-a1": cs.pulseScale,
-      "--beat-a2": 1 + (cs.pulseScale - 1) * 0.65,
-      "--beat-dur": `${(cs.pulseSpeed * (cs.pulseFast ? (level === "exceed" ? 0.64 : level === "risk" ? 0.8 : 1) : 1)).toFixed(2)}s`,
-      "--beat-glow": `${cs.pulseGlow}px`,
-      "--beat-base": `${cs.levelLabelGlow}px`,
-      "--beat-color": levelColor(level),
-    } as React.CSSProperties),
-  });
+  const textStyle = (size: number): React.CSSProperties => ({ fontSize: svgFont(size) });
+  const visibleLevels = preview
+    ? ALERT_LEVELS.filter((lv) => lv.key === "risk" || lv.key === "exceed")
+    : ALERT_LEVELS;
 
   const names = plotted.map((s) => SERIES[s.p].label).join("·");
   const rangeLabel = `${formatSlot(win.start)} → ${formatSlot(win.end)}`;
@@ -691,11 +679,11 @@ export default function TrendChart({
                 x={PAD.l + 8}
                 y={PAD.t + 18}
                 className={styles.tick}
-                style={textStyle(cs.zoneLabelSize, cs.zoneLabelGlow, cs.zoneLabelColor ?? cs.zoneColor ?? "var(--lv-exceed)")}
-                fill={cs.zoneLabelColor ?? cs.zoneColor ?? "var(--lv-exceed)"}
+                style={textStyle(ZONE_LABEL_SIZE)}
+                fill={cs.zoneColor ?? "var(--lv-exceed)"}
                 fillOpacity="0.9"
               >
-                기준 초과 영역(압축)
+                기준 초과 영역(100% 이상)
               </text>
             </g>
 
@@ -708,7 +696,7 @@ export default function TrendChart({
               );
             })}
 
-            {ALERT_LEVELS.map((lv) => {
+            {visibleLevels.map((lv) => {
               const yy = yFrac(scale.toFraction(lv.min));
               return (
                 <g key={`${lv.key}-${animateKey ?? "static"}`} className={animActive ? styles.refFade : undefined}>
@@ -720,24 +708,21 @@ export default function TrendChart({
                       y1={yy}
                       y2={yy}
                       stroke={levelColor(lv.key)}
-                      strokeDasharray={lv.key === "exceed" ? "6 4" : !cs.levelLinesDashed ? "0" : "4 4"}
+                      strokeDasharray={!cs.levelLinesDashed ? "0" : lv.key === "exceed" ? "6 4" : "4 4"}
                       strokeOpacity={lv.key === "exceed" ? Math.max(cs.levelLineOpacity, 0.72) : cs.levelLineOpacity}
                     />
                   )}
-                  {(!cs.labelsActiveOnly || lv.key === activeKey) && (
-                    <text
-                      data-level-label={lv.key}
-                      data-beat={(cs.pulseOn && lv.key === activeKey) || undefined}
-                      x={W - PAD.r + 6}
-                      y={yy}
-                      dy="0.33em"
-                      className={cs.pulseOn && lv.key === activeKey ? `${styles.tick} ${styles.beat}` : styles.tick}
-                      style={{ ...textStyle(cs.levelLabelSize, cs.levelLabelGlow, levelColor(lv.key)), ...(cs.pulseOn && lv.key === activeKey ? beatStyle(lv.key) : {}) }}
-                      fill={levelColor(lv.key)}
-                    >
-                      {lv.label}
-                    </text>
-                  )}
+                  <text
+                    data-level-label={lv.key}
+                    x={W - PAD.r + 6}
+                    y={yy}
+                    dy="0.33em"
+                    className={styles.tick}
+                    style={textStyle(LEVEL_LABEL_SIZE)}
+                    fill={levelColor(lv.key)}
+                  >
+                    {lv.label}
+                  </text>
                 </g>
               );
             })}
@@ -905,7 +890,7 @@ export default function TrendChart({
                         y={Math.max(PAD.t + 14, yPred - 11)}
                         textAnchor="end"
                         fill="#e9d5ff"
-                        fontSize={Math.max(12, svgFont(cs.axisSize) - 2)}
+                        fontSize={Math.max(12, svgFont(AXIS_SIZE) - 2)}
                         fontWeight="700"
                       >
                         예상 {fp.predRatio.toFixed(1)}%
@@ -919,7 +904,7 @@ export default function TrendChart({
                     y={H - 8}
                     textAnchor="end"
                     className={styles.tick}
-                    style={textStyle(cs.axisSize, 0, "#c4b5fd")}
+                    style={textStyle(AXIS_SIZE)}
                     fill="#c4b5fd"
                   >
                     {activeForecasts[0].fp.targetTimeLabel}
@@ -950,7 +935,7 @@ export default function TrendChart({
                   y={H - 8}
                   textAnchor={anchor}
                   className={styles.tick}
-                  style={textStyle(cs.axisSize, cs.axisGlow, textFill)}
+                  style={textStyle(AXIS_SIZE)}
                   fill={textFill}
                 >
                   {tickLabel}
@@ -958,9 +943,9 @@ export default function TrendChart({
               );
             })}
 
-            <text data-axis x={PAD.l - 8} y={PAD.t + 14} textAnchor="end" className={styles.tick} style={textStyle(cs.axisSize, cs.axisGlow, textFill)} fill={textFill}>{scale.topRatio}%</text>
-            <text data-axis x={PAD.l - 8} y={yFrac(0.8)} dy="0.33em" textAnchor="end" className={styles.tick} style={textStyle(cs.axisSize, cs.axisGlow, levelColor("exceed"))} fill={levelColor("exceed")}>100%</text>
-            <text data-axis x={PAD.l - 8} y={PAD.t + ih} textAnchor="end" className={styles.tick} style={textStyle(cs.axisSize, cs.axisGlow, textFill)} fill={textFill}>0%</text>
+            <text data-axis x={PAD.l - 8} y={PAD.t + 14} textAnchor="end" className={styles.tick} style={textStyle(AXIS_SIZE)} fill={textFill}>{scale.topRatio}%</text>
+            <text data-axis x={PAD.l - 8} y={yFrac(0.8)} dy="0.33em" textAnchor="end" className={styles.tick} style={textStyle(AXIS_SIZE)} fill={levelColor("exceed")}>100%</text>
+            <text data-axis x={PAD.l - 8} y={PAD.t + ih} textAnchor="end" className={styles.tick} style={textStyle(AXIS_SIZE)} fill={textFill}>0%</text>
           </svg>
         </div>
       )}

@@ -12,16 +12,14 @@ describe("그래프 스타일 값 검사", () => {
     expect(DEFAULT_CHART_STYLE).toMatchObject({
       lineWidth: 1, smooth: true, lineGlow: 2, areaOpacity: 0.4, gapLineWidth: 1.5, gapLineOpacity: 0.5, gapFillOpacity: 0.1,
       gridOn: false, gridOpacity: 0.75, levelLineOpacity: 0.25, zoneOpacity: 0.07, innerRadius: 10, innerOpacity: 0.35,
-      dotR: 4, dotGlow: 2, zoneLabelSize: 16, zoneLabelGlow: 0, levelLabelSize: 23, levelLabelGlow: 1, axisSize: 19, axisGlow: 1,
-      labelsActiveOnly: true, pulseOn: true, pulseScale: 1.38, pulseSpeed: 1.55, pulseGlow: 2, pulseFast: true,
-      gapLineColor: "#84b3a6", zoneColor: "#ff0a0a", zoneLabelColor: "#ababab", textColor: "#599765", crosshairColor: "#000000", dotStrokeColor: "#dbf6ff",
+      dotR: 4, dotGlow: 2,
+      gapLineColor: "#84b3a6", zoneColor: "#ff0a0a", textColor: "#599765", crosshairColor: "#000000", dotStrokeColor: "#dbf6ff",
     });
     expect(DEFAULT_CHART_STYLE.noxColor).toBeNull(); // 물질 색은 테마 기본색
   });
-  it("다크 기본값은 D가 다크에서 고른 값이다(빛이 더 강하고, 글자는 흰색, 초과 영역은 테마색)", () => {
+  it("다크 기본값은 D가 다크에서 고른 값이다(글자·세로선은 흰색, 초과 영역은 테마색)", () => {
     expect(DEFAULT_CHART_STYLE_DARK).toMatchObject({
-      zoneLabelGlow: 2, levelLabelGlow: 2, axisGlow: 2, pulseGlow: 6, levelLabelSize: 23, axisSize: 19, labelsActiveOnly: true, pulseScale: 1.38, pulseSpeed: 1.55,
-      zoneColor: null, zoneLabelColor: "#ffffff", textColor: "#ffffff", crosshairColor: "#ffffff", gapLineColor: "#84b3a6", dotStrokeColor: "#dbf6ff",
+      zoneColor: null, textColor: "#ffffff", crosshairColor: "#ffffff", gapLineColor: "#84b3a6", dotStrokeColor: "#dbf6ff",
     });
     expect(defaultsFor("dark")).toEqual(DEFAULT_CHART_STYLE_DARK);
     expect(defaultsFor("light")).toEqual(DEFAULT_CHART_STYLE);
@@ -80,13 +78,13 @@ describe("그래프 스타일 저장", () => {
 
 describe("그래프 색 항목", () => {
   it("물질 색(NOx·SOx·추가 물질)과 영역·눈금·안쪽 판·기준선 색은 기본이 null(테마 기본색)이다", () => {
-    for (const k of ["noxColor", "soxColor", "extraColor", "areaColor", "gridColor", "innerColor", "levelCautionColor", "levelWarnColor", "levelRiskColor", "levelExceedColor"] as const) {
+    for (const k of ["noxColor", "soxColor", "extraColor", "areaColor", "gridColor", "innerColor", "levelRiskColor", "levelExceedColor"] as const) {
       expect(DEFAULT_CHART_STYLE[k], k).toBeNull();
       expect(DEFAULT_CHART_STYLE_DARK[k], k).toBeNull();
     }
     expect(COLOR_KEYS).toContain("extraColor");
     expect(COLOR_KEYS).toContain("levelExceedColor");
-    expect(COLOR_KEYS.length).toBe(16);
+    expect(COLOR_KEYS.length).toBe(13);
   });
   it("추가 물질 색(extraColor)을 바꾸면 저장되고 기본값 되돌리기로 초기화된다", () => {
     useChartStyle.getState().set({ extraColor: "#12A4B5" });
@@ -106,16 +104,16 @@ describe("그래프 색 항목", () => {
     for (const k of COLOR_KEYS) expect(none[k], k).toBe(DEFAULT_CHART_STYLE[k]); // 잘못된 색은 버리고 기본값
   });
   it("바꾼 색도 '바꾼 항목 수'에 센다", () => {
-    expect(changedCount({ ...DEFAULT_CHART_STYLE, gridColor: "#112233", levelWarnColor: "#445566" }, "light")).toBe(2);
+    expect(changedCount({ ...DEFAULT_CHART_STYLE, gridColor: "#112233", levelRiskColor: "#445566" }, "light")).toBe(2);
   });
 });
 
 describe("다크·라이트 모드별 설정", () => {
   const setTheme = (t: "dark" | "light") => document.documentElement.setAttribute("data-theme", t);
 
-  it("다크·라이트 기본값은 틀은 같고 글자색·빛·초과 영역 색이 다르다", () => {
+  it("다크·라이트 기본값은 틀은 같고 글자색·세로선·초과 영역 색이 다르다", () => {
     const diff = (Object.keys(DEFAULT_CHART_STYLE) as (keyof typeof DEFAULT_CHART_STYLE)[]).filter((k) => DEFAULT_CHART_STYLE[k] !== DEFAULT_CHART_STYLE_DARK[k]);
-    expect(diff.sort()).toEqual(["axisGlow", "crosshairColor", "levelLabelGlow", "pulseGlow", "textColor", "zoneColor", "zoneLabelColor", "zoneLabelGlow"].sort());
+    expect(diff.sort()).toEqual(["crosshairColor", "textColor", "zoneColor"].sort());
   });
   it("모드마다 따로 바뀌고 따로 저장된다(한쪽을 바꿔도 다른 쪽은 그대로)", () => {
     setTheme("dark");
@@ -166,18 +164,23 @@ describe("다크·라이트 모드별 설정", () => {
       expect(p.light).toEqual(defaultsFor("light"));
     }
   });
-  it("그래프 안 바깥 글자 크기는 16px 아래로 내려가지 않는다(그림이 줄어드는 화면을 감안한 글자 크기 규칙)", () => {
-    for (const k of ["zoneLabelSize", "levelLabelSize", "axisSize"] as const) {
-      expect(RANGES[k][0]).toBeGreaterThanOrEqual(16);
-      expect(sanitizeChartStyle({ [k]: 5 })[k]).toBe(16);
-    }
-  });
-  it("박동 설정은 범위 안으로 맞춘다", () => {
-    const s = sanitizeChartStyle({ pulseScale: 9, pulseSpeed: 0, pulseGlow: -3, pulseOn: false });
-    expect(s.pulseScale).toBe(RANGES.pulseScale[1]);
-    expect(s.pulseSpeed).toBe(RANGES.pulseSpeed[0]);
-    expect(s.pulseGlow).toBe(0);
-    expect(s.pulseOn).toBe(false);
+  it("제거된 예전 옵션(박동·바깥 글자 크기·주의/경고 기준선 색)이 저장값에 있어도 안전하게 무시한다", () => {
+    const s = sanitizeChartStyle({
+      lineWidth: 4,
+      pulseOn: true,
+      pulseScale: 1.5,
+      zoneLabelSize: 22,
+      levelLabelSize: 22,
+      axisSize: 22,
+      labelsActiveOnly: true,
+      levelCautionColor: "#ff0000",
+      levelWarnColor: "#00ff00",
+    });
+    expect(s.lineWidth).toBe(4);
+    expect("pulseOn" in s).toBe(false);
+    expect("zoneLabelSize" in s).toBe(false);
+    expect("levelCautionColor" in s).toBe(false);
+    expect(changedCount(s, "light")).toBe(1);
   });
 });
 

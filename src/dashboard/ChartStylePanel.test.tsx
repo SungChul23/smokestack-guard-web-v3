@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayData, Site } from "../data/model";
@@ -6,7 +6,7 @@ import { defaultsFor, getStyle, useChartStyle } from "../state/chartStyle";
 import { LEGACY_CHART_STYLE } from "../test/legacyChartStyle";
 import { initialSelection, useSelection } from "../state/selection";
 import ChartStylePanel from "./ChartStylePanel";
-import TrendChart, { CHART } from "./TrendChart";
+import TrendChart from "./TrendChart";
 
 const style = () => getStyle();
 beforeEach(() => {
@@ -117,7 +117,7 @@ describe("설정이 실제 그래프에 반영된다", () => {
   const draw = () => render(<TrendChart site={site} day={day} />).container;
   const set = (patch: Parameters<ReturnType<typeof useChartStyle.getState>["set"]>[0]) => act(() => useChartStyle.getState().set(patch));
 
-  it("다크 기본값(D가 정한 값)이면 가는 곡선·빛, 눈금 없음, 옅은 바탕, 흰 세로선, 단계 글자 하나만 보인다", () => {
+  it("다크 기본값(D가 정한 값)이면 가는 곡선·빛, 눈금 없음, 옅은 바탕, 흰 세로선·축 글자가 적용된다", () => {
     useChartStyle.getState().reset();
     const c = draw();
     const line = c.querySelector("path[data-line]") as SVGElement;
@@ -135,13 +135,7 @@ describe("설정이 실제 그래프에 반영된다", () => {
     const dot = c.querySelector("circle[data-dot]")!;
     expect(dot.getAttribute("r")).toBe("4");
     expect(dot.getAttribute("stroke")).toBe("#dbf6ff");
-    // 바깥 글자: 단계 글자는 점의 단계 하나만, 크기 23·빛 2, 초과 영역·축 글자는 흰색
-    expect(c.querySelectorAll("text[data-level-label]").length).toBeLessThanOrEqual(1);
-    const zone = c.querySelector("text[data-zone-label]") as SVGElement;
-    expect(zone.getAttribute("fill")).toBe("#ffffff");
-    expect(zone.style.filter).toContain("drop-shadow(0 0 2px");
     expect(c.querySelector("text[data-axis]")!.getAttribute("fill")).toBe("#ffffff");
-    expect((c.querySelector("text[data-axis]") as SVGElement).style.fontSize).toBe("19px");
   });
 
   it("예전 모양(옛 기본값)으로도 그대로 그려진다", () => {
@@ -203,11 +197,14 @@ describe("색 바꾸기", () => {
   const draw = () => render(<TrendChart site={site} day={day} />).container;
   const set = (patch: Parameters<ReturnType<typeof useChartStyle.getState>["set"]>[0]) => act(() => useChartStyle.getState().set(patch));
 
-  it("패널에는 NOx·SOx·추가 물질과 영역·공백·눈금·기준선 4개·초과 영역·바탕·글자·세로선·점 테두리 색 줄이 있다", () => {
+  it("패널에는 실제 그래프에 쓰이는 13개 색 항목만 있다(주의·경고 기준선 색과 영역 글자 색 제외)", () => {
     render(<ChartStylePanel open onClose={() => {}} />);
-    for (const name of ["NOx", "SOx", "추가 물질", "영역 색", "점선·칠 색", "눈금선 색", "초과 영역 색", "주의 기준선 색", "경고 기준선 색", "위험 기준선 색", "초과 기준선 색", "바탕 색", "축 글자 색", "세로선 색", "점 테두리 색"]) {
+    for (const name of ["NOx", "SOx", "추가 물질", "영역 색", "점선·칠 색", "눈금선 색", "초과 영역 색", "위험 기준선 색", "초과 기준선 색", "바탕 색", "축 글자 색", "세로선 색", "점 테두리 색"]) {
       expect(screen.getByLabelText(name), name).toHaveAttribute("type", "color");
     }
+    expect(screen.queryByLabelText("주의 기준선 색")).toBeNull();
+    expect(screen.queryByLabelText("경고 기준선 색")).toBeNull();
+    expect(screen.queryByLabelText("글자 색(영역)")).toBeNull();
   });
 
   it("추가 물질 색을 바꾸면 실시간 미리보기 선 색이 바로 바뀌고 기본색 버튼으로 되돌린다", async () => {
@@ -227,21 +224,20 @@ describe("색 바꾸기", () => {
     render(<ChartStylePanel open onClose={() => {}} />);
     const grid = screen.getByLabelText("눈금선 색");
     fireEvent.change(grid, { target: { value: "#00ff00" } });
-    fireEvent.change(screen.getByLabelText("경고 기준선 색"), { target: { value: "#0000ff" } });
+    fireEvent.change(screen.getByLabelText("위험 기준선 색"), { target: { value: "#0000ff" } });
     expect(style().gridColor).toBe("#00ff00");
-    expect(style().levelWarnColor).toBe("#0000ff");
+    expect(style().levelRiskColor).toBe("#0000ff");
     await userEvent.click(within(grid.closest("div")!).getByRole("button", { name: "기본색" }));
     expect(style().gridColor).toBeNull();
-    expect(style().levelWarnColor).toBe("#0000ff"); // 다른 줄은 그대로
+    expect(style().levelRiskColor).toBe("#0000ff"); // 다른 줄은 그대로
   });
 
-  it("고른 색이 그래프에 반영된다(눈금선·기준선·초과 영역·바탕·점 테두리·세로선·글자)", () => {
+  it("고른 색이 그래프에 반영된다(눈금선·위험/초과 기준선·초과 영역·바탕·점 테두리·세로선·글자)", () => {
     const c = draw();
-    set({ gridColor: "#111111", levelWarnColor: "#222222", levelExceedColor: "#333333", zoneColor: "#444444", innerColor: "#555555", dotStrokeColor: "#666666", crosshairColor: "#777777", textColor: "#888888" });
+    set({ gridColor: "#111111", levelRiskColor: "#222222", levelExceedColor: "#333333", zoneColor: "#444444", innerColor: "#555555", dotStrokeColor: "#666666", crosshairColor: "#777777", textColor: "#888888" });
     expect(c.querySelector("line[data-grid]")!.getAttribute("stroke")).toBe("#111111");
-    expect(c.querySelector('line[data-level-line="warn"]')!.getAttribute("stroke")).toBe("#222222");
+    expect(c.querySelector('line[data-level-line="risk"]')!.getAttribute("stroke")).toBe("#222222");
     expect(c.querySelector('line[data-level-line="exceed"]')!.getAttribute("stroke")).toBe("#333333");
-    expect(c.querySelector('line[data-level-line="caution"]')!.getAttribute("stroke")).toBe("var(--lv-caution)"); // 안 고른 줄은 테마색
     expect(c.querySelector('g[data-zone="exceed"] rect')!.getAttribute("fill")).toBe("#444444");
     expect(c.querySelector("rect[data-inner]")!.getAttribute("fill")).toBe("#555555");
     expect(c.querySelector("circle[data-dot]")!.getAttribute("stroke")).toBe("#666666");
@@ -267,105 +263,6 @@ describe("색 바꾸기", () => {
     expect(gapLine()).toBe("#aa00aa");
     expect(stopColors()).toContain("#00aa00");
     expect(stopColors()).toContain("#aa00aa");
-  });
-});
-
-describe("바깥 글자·숫자, 점의 단계 글자, 박동", () => {
-  const N = 48;
-  const times = Array.from({ length: N }, (_, i) => Date.UTC(2026, 10, 10, 0, 0) + i * 1800000);
-  const site: Site = { id: "S", name: "시험공장", sido: "서울", sigungu: "중구", address: "", lon: 127, lat: 37, stacks: [{ key: "S:1", code: "1" }] };
-  /** 앞 40칸은 50%(정상), 마지막 8칸은 last% — 마지막 점이 기본 선택 */
-  const dayWith = (last: number): DayData => {
-    const nox = times.map((_, i) => (i >= 40 ? String(last) : "50"));
-    return { times, stacks: { "S:1": { nox, sox: nox.map(() => null), noxLimit: "100", soxLimit: null } } };
-  };
-  const draw = (last: number) => render(<TrendChart site={site} day={dayWith(last)} />).container;
-  const set = (patch: Parameters<ReturnType<typeof useChartStyle.getState>["set"]>[0]) => act(() => useChartStyle.getState().set(patch));
-  const label = (c: HTMLElement, key: string) => c.querySelector(`text[data-level-label="${key}"]`) as SVGElement | null;
-
-  it("바깥 글자의 크기와 빛이 반영된다(초과 영역 글자·단계 글자·축 숫자 각각)", () => {
-    const c = draw(95);
-    set({ zoneLabelSize: 22, zoneLabelGlow: 5, levelLabelSize: 19, levelLabelGlow: 4, axisSize: 20, axisGlow: 3 });
-    const zone = c.querySelector("text[data-zone-label]") as SVGElement;
-    expect(zone.style.fontSize).toBe("22px");
-    expect(zone.style.filter).toContain("drop-shadow(0 0 5px");
-    expect(label(c, "warn")!.style.fontSize).toBe("19px");
-    expect(label(c, "warn")!.style.filter).toContain("drop-shadow(0 0 4px");
-    const axis = [...c.querySelectorAll("text[data-axis]")] as SVGElement[];
-    expect(axis).toHaveLength(3); // 위 %, 100%, 0%
-    for (const a of axis) expect(a.style.fontSize).toBe("20px");
-    expect(axis[0].style.filter).toContain("drop-shadow(0 0 3px");
-  });
-
-  it("빛이 0이면 빛 필터를 넣지 않는다", () => {
-    const c = draw(95);
-    expect(label(c, "warn")!.style.filter).toBe("");
-  });
-
-  it("기본은 단계 글자 네 개가 모두 보인다", () => {
-    const c = draw(95);
-    for (const k of ["caution", "warn", "risk", "exceed"]) expect(label(c, k), k).not.toBeNull();
-  });
-
-  it("점의 단계 글자만 보이기를 켜면 선택한 점의 %가 속한 단계 하나만 남는다", () => {
-    const c = draw(95); // 마지막 점 95% = 위험
-    set({ labelsActiveOnly: true });
-    expect([...c.querySelectorAll("text[data-level-label]")].map((t) => t.getAttribute("data-level-label"))).toEqual(["risk"]);
-    expect(c.querySelectorAll("line[data-level-line]")).toHaveLength(4); // 기준선은 그대로
-  });
-
-  it("점을 찍어(클릭) 70% 미만인 자리를 고르면 단계 글자가 모두 숨고, 높은 자리를 고르면 그 단계가 나온다", () => {
-    const c = draw(95);
-    set({ labelsActiveOnly: true });
-    const svg = c.querySelector("svg[role=img]")!;
-    const xAt = (i: number) => CHART.PAD.l + (i / (N - 1)) * CHART.iw;
-    fireEvent.click(svg, { clientX: xAt(10) }); // 50% 자리(정상)
-    expect(c.querySelectorAll("text[data-level-label]")).toHaveLength(0);
-    fireEvent.click(svg, { clientX: xAt(45) }); // 95% 자리
-    expect([...c.querySelectorAll("text[data-level-label]")].map((t) => t.getAttribute("data-level-label"))).toEqual(["risk"]);
-  });
-
-  it("박동: 선택한 점의 단계 글자만 박동하고 배율·속도·빛 값이 변수로 들어간다(위험은 0.8배 빠르게)", () => {
-    const c = draw(95);
-    set({ pulseOn: true, pulseScale: 1.2, pulseSpeed: 2, pulseGlow: 12 });
-    const beating = [...c.querySelectorAll("text[data-beat]")];
-    expect(beating.map((t) => t.getAttribute("data-level-label"))).toEqual(["risk"]);
-    const st = (beating[0] as SVGElement).style;
-    expect(st.getPropertyValue("--beat-a1")).toBe("1.2");
-    expect(Number(st.getPropertyValue("--beat-a2"))).toBeCloseTo(1.13, 2);
-    expect(st.getPropertyValue("--beat-dur")).toBe("1.60s"); // 2초 x 0.8
-    expect(st.getPropertyValue("--beat-glow")).toBe("12px");
-    expect(st.getPropertyValue("--beat-color")).toBe("var(--lv-risk)");
-  });
-
-  it("초과는 0.64배, 경고는 그대로 빠르기이고, 높은 단계일수록 빠르게를 끄면 모두 같다", () => {
-    const dur = (last: number) => (draw(last).querySelector("text[data-beat]") as SVGElement).style.getPropertyValue("--beat-dur");
-    set({ pulseOn: true, pulseSpeed: 1.25, pulseFast: true });
-    expect(dur(105)).toBe("0.80s");
-    cleanup();
-    expect(dur(85)).toBe("1.25s");
-    cleanup();
-    set({ pulseFast: false });
-    expect(dur(105)).toBe("1.25s");
-  });
-
-  it("박동을 끄면 어느 글자도 박동하지 않고, 정상(70% 미만)이면 박동할 글자가 없다", () => {
-    let c = draw(95);
-    set({ pulseOn: false });
-    expect(c.querySelector("text[data-beat]")).toBeNull();
-    cleanup();
-    set({ pulseOn: true });
-    c = draw(50);
-    expect(c.querySelector("text[data-beat]")).toBeNull();
-  });
-
-  it("두 물질을 함께 보면 둘 중 높은 %의 단계가 기준이다", () => {
-    const nox = times.map(() => "40"), sox = times.map(() => "105");
-    const day: DayData = { times, stacks: { "S:1": { nox, sox, noxLimit: "100", soxLimit: "100" } } };
-    const c = render(<TrendChart site={site} day={day} />).container;
-    act(() => useSelection.setState({ pollutants: ["nox", "sox"] }));
-    set({ pulseOn: true });
-    expect([...c.querySelectorAll("text[data-beat]")].map((t) => t.getAttribute("data-level-label"))).toEqual(["exceed"]);
   });
 });
 
@@ -412,10 +309,16 @@ describe("다크·라이트 모드별 그래프", () => {
     expect(getStyle("light").lineWidth).toBe(7);
   });
 
-  it("패널에 바깥 글자·박동 조절이 있다", () => {
+  it("미사용 옵션(박동·바깥 글자 크기/빛·주의/경고 기준선 색)은 패널에서 제거됐다", () => {
     render(<ChartStylePanel open onClose={() => {}} />);
-    for (const name of ["박동 켜기", "점의 단계 글자만 보이기", "높은 단계일수록 빠르게"]) expect(screen.getByRole("checkbox", { name })).toBeInTheDocument();
-    for (const id of ["cs-zs", "cs-zg", "cs-ls", "cs-lg2", "cs-as", "cs-ag", "cs-ps", "cs-pt", "cs-pg"]) expect(document.getElementById(id), id).toHaveAttribute("type", "range");
-    expect(screen.getByLabelText("글자 색(영역)")).toHaveAttribute("type", "color");
+    for (const name of ["박동 켜기", "점의 단계 글자만 보이기", "높은 단계일수록 빠르게"]) {
+      expect(screen.queryByRole("checkbox", { name })).toBeNull();
+    }
+    for (const id of ["cs-zs", "cs-zg", "cs-ls", "cs-lg2", "cs-as", "cs-ag", "cs-ps", "cs-pt", "cs-pg"]) {
+      expect(document.getElementById(id), id).toBeNull();
+    }
+    expect(screen.queryByRole("heading", { name: "박동(두근두근)" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "바깥 글자·숫자" })).toBeNull();
+    expect(screen.getByLabelText("축 글자 색")).toHaveAttribute("type", "color");
   });
 });

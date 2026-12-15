@@ -9,7 +9,7 @@ import styles from "./ChartStylePanel.module.css";
 import TrendChart from "./TrendChart";
 
 type NumKey = keyof typeof RANGES;
-type BoolKey = "smooth" | "areaOn" | "gridOn" | "levelLinesOn" | "levelLinesDashed" | "crosshairOn" | "labelsActiveOnly" | "pulseOn" | "pulseFast";
+type BoolKey = "smooth" | "areaOn" | "gridOn" | "levelLinesOn" | "levelLinesDashed" | "crosshairOn";
 const MODE_NAME: Record<ThemeName, string> = { dark: "다크", light: "라이트" };
 
 /** 그래프 설정 창 안에서 실시간으로 변화를 보여 주는 고정 예시 데이터(초과 피크 + 측정 공백 + NOx·SOx 2선 포함) */
@@ -228,7 +228,7 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
             </div>
 
             <p className={styles.previewTip}>
-              미리보기 그래프의 다른 시점을 누르면 세로선·점·단계 글자 박동이 바로 바뀝니다.
+              미리보기 그래프의 다른 시점을 누르면 세로선과 강조 점이 바로 바뀝니다.
             </p>
           </aside>
 
@@ -266,11 +266,12 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
               </p>
             </section>
 
-            <section className={styles.card} aria-label="안쪽 판">
-              <h3>안쪽 판(그래프 바탕)</h3>
+            <section className={styles.card} aria-label="안쪽 판과 축 글자">
+              <h3>안쪽 판·축 글자</h3>
               <Slider id="cs-ir" label="모서리 둥글기" k="innerRadius" digits={0} />
               <Slider id="cs-io" label="바탕 진하기" k="innerOpacity" />
               <ColorPick label="바탕 색" k="innerColor" cssVar="--stage-bg" fallback="#0e141b" />
+              <ColorPick label="축 글자 색" k="textColor" cssVar="--muted" fallback="#9aa7b4" />
             </section>
 
             <section className={styles.card} aria-label="선택한 시점">
@@ -288,65 +289,16 @@ export default function ChartStylePanel({ open, onClose }: { open: boolean; onCl
                 <div className={styles.colGroup}>
                   <Toggle label="안쪽 눈금선" k="gridOn" />
                   <Slider id="cs-go2" label="눈금선 진하기" k="gridOpacity" />
-                  <Toggle label="주의·경고·위험·초과 기준선" k="levelLinesOn" />
-                  <Toggle label="기준선 점선(초과선 제외)" k="levelLinesDashed" />
+                  <Toggle label="위험(90%)·초과(100%) 기준선" k="levelLinesOn" />
+                  <Toggle label="기준선 점선" k="levelLinesDashed" />
                   <Slider id="cs-lo" label="기준선 진하기" k="levelLineOpacity" />
-                  <Slider id="cs-zo" label="위쪽 20% 초과 영역 칠" k="zoneOpacity" digits={2} />
+                  <Slider id="cs-zo" label="초과 영역(100% 이상) 칠 진하기" k="zoneOpacity" digits={2} />
                 </div>
                 <div className={styles.colGroup}>
                   <ColorPick label="눈금선 색" k="gridColor" cssVar="--stage-grid" fallback="#1f2937" />
                   <ColorPick label="초과 영역 색" k="zoneColor" cssVar="--lv-exceed" fallback="#e11d74" />
-                  <ColorPick label="주의 기준선 색" k="levelCautionColor" cssVar="--lv-caution" fallback="#facc15" />
-                  <ColorPick label="경고 기준선 색" k="levelWarnColor" cssVar="--lv-warn" fallback="#fb923c" />
                   <ColorPick label="위험 기준선 색" k="levelRiskColor" cssVar="--lv-risk" fallback="#ef4444" />
                   <ColorPick label="초과 기준선 색" k="levelExceedColor" cssVar="--lv-exceed" fallback="#e11d74" />
-                </div>
-              </div>
-            </section>
-
-            <section className={`${styles.card} ${styles.wide}`} aria-label="바깥 글자와 숫자">
-              <h3>바깥 글자·숫자</h3>
-              <div className={styles.threeCol}>
-                <div className={styles.subCard}>
-                  <h4>&ldquo;기준 초과 영역(압축)&rdquo; 글자</h4>
-                  <Slider id="cs-zs" label="크기" k="zoneLabelSize" unit="px" digits={0} />
-                  <Slider id="cs-zg" label="빛(라이팅)" k="zoneLabelGlow" unit="px" digits={0} />
-                  <ColorPick label="글자 색(영역)" k="zoneLabelColor" cssVar="--lv-exceed" fallback="#e11d74" follow="초과 영역 색" />
-                </div>
-
-                <div className={styles.subCard}>
-                  <h4>단계 글자(초과·위험·경고·주의)</h4>
-                  <Slider id="cs-ls" label="크기" k="levelLabelSize" unit="px" digits={0} />
-                  <Slider id="cs-lg2" label="빛(라이팅)" k="levelLabelGlow" unit="px" digits={0} />
-                  <Toggle label="점의 단계 글자만 보이기" k="labelsActiveOnly" />
-                  <p className={styles.hint}>
-                    그래프에서 점을 찍으면 그 점의 %가 속한 단계 글자 하나만 남습니다. 70% 미만이면 모두 숨고, 글자 색은 기준선 색을 따릅니다.
-                  </p>
-                </div>
-
-                <div className={styles.subCard}>
-                  <h4>축 숫자(% · 시각)</h4>
-                  <Slider id="cs-as" label="크기" k="axisSize" unit="px" digits={0} />
-                  <Slider id="cs-ag" label="빛(라이팅)" k="axisGlow" unit="px" digits={0} />
-                  <ColorPick label="축 글자 색" k="textColor" cssVar="--muted" fallback="#9aa7b4" />
-                </div>
-              </div>
-            </section>
-
-            <section className={`${styles.card} ${styles.wide}`} aria-label="박동">
-              <h3>박동(두근두근)</h3>
-              <div className={styles.twoCol}>
-                <div className={styles.colGroup}>
-                  <Toggle label="박동 켜기" k="pulseOn" />
-                  <Toggle label="높은 단계일수록 빠르게" k="pulseFast" />
-                  <p className={styles.hint}>
-                    로그인 화면의 &ldquo;넘기 전에&rdquo;처럼 두 번 뛰고 쉽니다. 그래프에서 점을 찍으면 그 점의 %가 속한 단계(주의·경고·위험·초과) 글자가 박동하며, 움직임 줄이기 설정에서는 멈춥니다.
-                  </p>
-                </div>
-                <div className={styles.colGroup}>
-                  <Slider id="cs-ps" label="부푸는 크기(배)" k="pulseScale" digits={2} />
-                  <Slider id="cs-pt" label="한 번 뛰는 시간" k="pulseSpeed" unit="초" digits={2} />
-                  <Slider id="cs-pg" label="번지는 빛" k="pulseGlow" unit="px" digits={0} />
                 </div>
               </div>
             </section>
