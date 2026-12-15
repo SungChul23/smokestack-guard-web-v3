@@ -228,7 +228,7 @@ describe("prefillForm(에이전트가 채운 칸)", () => {
     const margin = prefillForm("margin", picked, { pollutant: "sox" });
     expect(margin?.card.id).toBe("value");
     expect(margin?.form.values).toMatchObject({ measure: "margin", pollutant: "sox" });
-    expect(prefillForm("favorites", null, {})?.form.values.scope).toBe("favorites");
+    expect(prefillForm("favorites", null, {})).toBeNull(); // 신호등 카드와 그 별칭(favorites·region_view)은 12-14에 뺐다
     expect(prefillForm("no_such_card", null, {})).toBeNull();
   });
 });

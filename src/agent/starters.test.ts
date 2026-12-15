@@ -58,7 +58,7 @@ describe("첫 화면 카드 고르기", () => {
   it("아침(06~10시)에는 밤사이 바뀐 곳이 먼저(즐겨찾기가 있을 때만)", () => {
     expect(ids(scene({ hasFavorites: true }), 8)).toEqual(["s_overnight", "s_exceed_now", "s_missing"]);
     expect(ids(scene({ hasFavorites: false }), 8)).toEqual(["s_exceed_now", "s_missing", "s_rank_yday"]);
-    expect(ids(scene({ hasFavorites: true }), 14)).toEqual(["s_exceed_now", "s_missing", "s_fav_signal"]);
+    expect(ids(scene({ hasFavorites: true }), 14)).toEqual(["s_exceed_now", "s_missing", "s_rank_yday"]); // 신호등 카드는 12-14에 뺐다
   });
 
   it("숫자가 0이면 그 카드를 빼고 같은 group의 다음 후보를 올린다", () => {
