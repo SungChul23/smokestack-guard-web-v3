@@ -94,8 +94,8 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
             <em className="heartbeat">넘기 전에</em> 알립니다
           </h1>
           <p className="landing-lead reveal" style={{ ["--d" as string]: "160ms" }}>
-            전국 굴뚝자동측정기기(TMS)의 질소산화물·황산화물 측정값을 지도와 시계열로 보여 주고,
-            배출허용기준에 다가가는 굴뚝을 미리 알려 줍니다. 궁금한 점은 에이전트에게 물어보세요.
+            전국 굴뚝 TMS의 NOx·SOx를 지도와 추이로 보여 주고,
+            기준에 다가가는 굴뚝을 먼저 알려 줍니다.
           </p>
           <ul className="landing-facts reveal" style={{ ["--d" as string]: "240ms" }}>
             <li><strong>2,925</strong>굴뚝</li>

@@ -7439,3 +7439,29 @@
   }
 }
 
+
+/* 모바일: 물음표(?) 설명 상자는 버튼 옆이 아니라 화면 가운데에 띄운다 */
+@media (max-width: 640px) {
+  .basisHelpPopover,
+  .aiHelpPopover,
+  .aiInlineInfoPopover {
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    translate: -50% -50%;
+    width: min(340px, calc(100vw - 32px));
+    max-width: none;
+    max-height: 80dvh;
+    overflow-y: auto;
+  }
+}
+
+/* 모바일: 경고 목록 카드가 화면 높이에 묶여 목록이 카드 밖으로 넘치던 문제.
+   카드를 내용 높이만큼 늘리고 바깥(pageMotion)이 스크롤하게 한다. */
+@media (max-width: 767px) {
+  .alertsPageGrid {
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+}

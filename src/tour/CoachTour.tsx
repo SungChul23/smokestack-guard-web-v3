@@ -563,20 +563,22 @@ export default function CoachTour({
           </button>
         </div>
 
-        <p id="coach-tour-desc" className={styles.description}>
-          {step.description}
-        </p>
+        <div className={styles.body}>
+          <p id="coach-tour-desc" className={styles.description}>
+            {step.description}
+          </p>
 
-        {step.capabilities.length > 0 && (
-          <div className={styles.capBox}>
-            <h3 className={styles.capHeading}>이 기능으로 할 수 있는 것</h3>
-            <ul className={styles.capList}>
-              {step.capabilities.map((cap, idx) => (
-                <li key={idx}>{cap}</li>
-              ))}
-            </ul>
-          </div>
-        )}
+          {step.capabilities.length > 0 && (
+            <div className={styles.capBox}>
+              <h3 className={styles.capHeading}>이 기능으로 할 수 있는 것</h3>
+              <ul className={styles.capList}>
+                {step.capabilities.map((cap, idx) => (
+                  <li key={idx}>{cap}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
 
         <div className={styles.footerRow}>
           <div

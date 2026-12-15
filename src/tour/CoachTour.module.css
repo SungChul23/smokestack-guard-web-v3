@@ -98,6 +98,18 @@
   width: min(620px, calc(100vw - 32px));
 }
 
+/* 설명·기능 목록 묶음. 모바일에서는 이 부분만 스크롤되고 머리·버튼은 고정된다 */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+}
+
+.popoverCompact .body {
+  gap: 13px;
+}
+
 /* CCTV 메인 영상 옆 오른쪽 여백에 겹치지 않고 쏙 들어가는 컴팩트 카드 */
 .popoverCompact {
   width: min(344px, calc(100vw - 32px));
@@ -916,3 +928,27 @@
 }
 
 
+
+/* ── 모바일(≤760px): 단계마다 카드 높이를 같게 하고, 버튼은 늘 보이게 ──
+   내용이 길면 가운데 본문만 스크롤한다(카드 전체를 스크롤해 '다음'을 찾지 않게). */
+@media (max-width: 760px) {
+  .popover,
+  .popover[data-mobile-dock] {
+    height: min(440px, 56dvh);
+    max-height: none;
+    overflow: hidden;
+  }
+  .headRow,
+  .footerRow {
+    flex-shrink: 0;
+  }
+  .body {
+    flex: 1 1 auto;
+    gap: 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .footerRow {
+    margin-top: auto;
+  }
+}

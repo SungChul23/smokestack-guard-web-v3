@@ -578,3 +578,113 @@
   }
 }
 
+
+/* ── 모바일(≤640px) 압축: 위의 태블릿 규칙(≤1024px)보다 뒤에 둬야 글자 크기가 다시 커지지 않는다.
+   머리·탭을 한 줄로 줄이고 카드를 낮게 해서 목록이 한 화면에 더 많이 보이게 한다. */
+@media (max-width: 640px) {
+  .sheet {
+    max-height: 88dvh;
+  }
+  .header {
+    padding: 10px 12px 8px;
+    gap: 10px;
+  }
+  .headerLeft {
+    gap: 8px;
+  }
+  .livePill {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  .title {
+    font-size: 16px;
+  }
+  .totalPill {
+    font-size: 12.5px;
+    padding: 1px 8px;
+  }
+  .subText {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .closeBtn {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .toolbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  /* 단계 탭은 줄바꿈 대신 가로로 밀어서 본다 */
+  .tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    flex: none;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .tabCount {
+    font-size: 12px;
+  }
+  .searchBox {
+    min-height: 38px;
+  }
+  .searchInput {
+    font-size: 16px; /* iOS 확대 방지 */
+  }
+  .body {
+    padding: 8px 10px 14px;
+  }
+  .grid {
+    gap: 8px;
+  }
+  .card {
+    padding: 10px 12px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+  /* 머리 줄: 단계·이름·굴뚝이 한 줄, 상승폭·비율은 오른쪽. 이름은 남는 폭을 다 쓴다 */
+  .cardHead {
+    gap: 6px;
+  }
+  .stageBadge,
+  .stackChip,
+  .deltaPill {
+    font-size: 12px;
+  }
+  .siteName {
+    flex: 1 1 auto;
+    font-size: 15px;
+  }
+  .deltaPill {
+    padding: 2px 6px;
+  }
+  .stageBadge {
+    padding: 2px 7px;
+  }
+  .ratioNum {
+    font-size: 20px;
+  }
+  .cardMeta {
+    font-size: 12.5px;
+    gap: 3px 8px;
+  }
+  .trendFlow,
+  .cta {
+    font-size: 12.5px;
+  }
+  .durationChip {
+    font-size: 12px;
+  }
+}
