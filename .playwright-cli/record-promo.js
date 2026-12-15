@@ -158,7 +158,7 @@ async (page) => {
   await page.screencast.showOverlay(
     makeCard(
       "AI-POWERED MONITORING PLATFORM",
-      "굴뚝 통합관제",
+      "아리랑",
       "전국 대기배출 실시간 모니터링과 60분 AI 선제 예측 대시보드",
       ["실시간 관제 지도", "60분 AI 사전 예측", "AI 관제 에이전트", "Liquid Glass UI"]
     ),
@@ -226,7 +226,7 @@ async (page) => {
   await page.screencast.showOverlay(
     makeCard(
       "PORTFOLIO SHOWCASE · TEASER",
-      "굴뚝 통합관제",
+      "아리랑",
       "데이터 시각화부터 AI 예측·대화형 관제까지 하나의 경험으로",
       ["React + TypeScript", "Real-Time Map & Charts", "AI Forecast & RAG Agent"]
     ),

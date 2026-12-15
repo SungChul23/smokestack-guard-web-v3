@@ -1,6 +1,6 @@
 # smokestack-guard-web-v3
 
-굴뚝 통합관제 화면(React + Vite + TypeScript). 서버(`dashboard-api`·`dashboard-agent`)는 본 저장소 `SungChul23/smokestack-guard`의 `services/`에 있다.
+아리랑(AIRANG) 굴뚝 배출 관제 화면(React + Vite + TypeScript). 서버(`dashboard-api`·`dashboard-agent`)는 본 저장소 `SungChul23/smokestack-guard`의 `services/`에 있다.
 
 - 주소: https://smokestack-guard.store (CloudFront + 비공개 S3)
 - 배포: main에 머지되면 배포 워크플로가 빌드해 S3에 올리고 `index.html` 캐시를 비운다. PR에서는 빌드만 한다.

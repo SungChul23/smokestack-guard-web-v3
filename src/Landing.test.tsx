@@ -13,14 +13,14 @@ afterEach(() => {
 });
 
 describe("Landing 로그인 화면 이름·테마 통일", () => {
-  it("화면에 'smokestack-guard'가 노출되지 않고 '굴뚝 통합관제'가 표시된다", () => {
+  it("화면에 'smokestack-guard'가 노출되지 않고 '아리랑'이 표시된다", () => {
     render(
       <ThemeProvider>
         <Landing onLogin={vi.fn()} />
       </ThemeProvider>,
     );
 
-    expect(screen.getByText("굴뚝 통합관제")).toBeInTheDocument();
+    expect(screen.getByText("아리랑")).toBeInTheDocument();
     expect(screen.queryByText(/smokestack-guard/i)).not.toBeInTheDocument();
     expect(screen.getByText(/굴뚝 TMS 모니터링 · AI 사전 예측/)).toBeInTheDocument();
     expect(screen.queryByText(/AI 사전 경고/)).not.toBeInTheDocument();

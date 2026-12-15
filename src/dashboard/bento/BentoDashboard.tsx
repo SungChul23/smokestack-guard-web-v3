@@ -963,7 +963,7 @@ export default function BentoDashboard({
                 <path d="M9 6c0-1.5 1.2-2.2 2.2-2.2S13.5 3 14.5 2" />
               </svg>
             </span>
-            <span className={styles.logoWord}>굴뚝 통합관제</span>
+            <span className={styles.logoWord}>아리랑</span>
           </button>
 
           <nav className={styles.navPillGroup} data-tour="main-nav" aria-label="주 메뉴">

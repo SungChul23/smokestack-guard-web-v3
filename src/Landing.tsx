@@ -66,7 +66,7 @@ export default function Landing({ onLogin }: { onLogin: () => void }) {
 
       <header className="landing-top">
         <BrandLogo tone={level === "alarm" ? "exceed" : level === "warn" ? "risk" : "calm"} size={38} />
-        <span className="landing-brand-name">굴뚝 통합관제</span>
+        <span className="landing-brand-name">아리랑</span>
         <span className="live-pill" aria-label={`실시간, 한국 시각 ${clock}`}>
           <i className="live-dot" />
           <b>LIVE</b>

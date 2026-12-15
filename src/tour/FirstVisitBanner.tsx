@@ -10,7 +10,7 @@ interface Props {
   onDismiss: () => void;
 }
 
-export const MOKI_GREETING_TITLE = "안녕하세요! 저는 굴뚝 통합관제를 담당하는 모키예요 👋";
+export const MOKI_GREETING_TITLE = "안녕하세요! 저는 아리랑의 관제 도우미 모키예요 👋";
 const MOKI_GREETING_BODY =
   "전국 굴뚝의 배출 상태를 30분마다 지켜보고, 위험해지기 전에 먼저 알려 드려요. 화면 사용법을 30초 만에 안내해 드릴까요?";
 
@@ -205,7 +205,7 @@ export default function FirstVisitBanner({ visible, onStart, onDismiss }: Props)
           >
             <img
               src="/mascot.png"
-              alt="굴뚝 통합관제 마스코트 모키"
+              alt="아리랑 마스코트 모키"
               className={styles.mokiImg}
               width={124}
               height={140}
