@@ -19,6 +19,7 @@ import CardLauncher from "./cards/CardLauncher";
 import InlineForm from "./cards/InlineForm";
 import { planFromPreset, planFromServer, type Picked } from "./cards/plan";
 import ToolTable from "./cards/ToolTable";
+import ToolChart from "./cards/ToolChart";
 import {
   type BriefingRef,
   CARD_URL,
@@ -1005,6 +1006,7 @@ export default function AgentWindow({
                         </button>
                       </div>
                     )}
+                    {m.result && <ToolChart result={m.result} />}
                     {m.details?.length ? (
                       <details className={styles.more}>
                         <summary>자세히 보기</summary>
@@ -1014,7 +1016,7 @@ export default function AgentWindow({
                     ) : (
                       m.result && <ToolTable result={m.result} />
                     )}
-                    {m.extra?.map((r, i) => <ToolTable key={i} result={r} />)}
+                    {m.extra?.map((r, i) => <div key={i}><ToolChart result={r} /><ToolTable result={r} /></div>)}
                     {m.form && (
                       <InlineForm
                         card={m.form.card}
