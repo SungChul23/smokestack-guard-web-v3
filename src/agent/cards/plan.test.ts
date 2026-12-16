@@ -80,9 +80,9 @@ describe("폼 규칙", () => {
     expect(validate(card("value"), f, null).some((m) => m.startsWith("이름"))).toBe(true);
   });
 
-  it("측정값 카드는 물질 7종을 모두 고른다(12-14, AI 예측 카드만 NOx·SOx)", () => {
+  it("측정값 카드는 서비스 조회 물질 5종을 모두 고른다(12-16, AI 예측 카드만 NOx·SOx)", () => {
     const cs = card("rank").slots.find((s) => s.slot === "pollutant")!;
-    expect(choicesOf(cs).map((c) => c.id)).toEqual(["nox", "sox", "dust", "hcl", "hf", "nh3", "co"]);
+    expect(choicesOf(cs).map((c) => c.id)).toEqual(["nox", "sox", "dust", "hcl", "co"]);
     expect(choicesOf(cs).every((c) => c.ready !== false)).toBe(true);
   });
 
@@ -91,10 +91,10 @@ describe("폼 규칙", () => {
     expect(choicesOf(cs).map((c) => c.id)).toEqual(["nox", "sox"]);
   });
 
-  it("법령 카드는 물질 7종을 모두 고를 수 있다", () => {
+  it("법령 카드도 서비스 조회 물질 5종을 고른다(12-16)", () => {
     const cs = card("limits").slots.find((s) => s.slot === "pollutant")!;
     expect(choicesOf(cs).every((c) => c.ready !== false)).toBe(true);
-    expect(choicesOf(cs)).toHaveLength(7);
+    expect(choicesOf(cs)).toHaveLength(5);
   });
 
   it("몇 곳은 정해 둔 값(5·10·20·40)만 고른다(12-14)", () => {
