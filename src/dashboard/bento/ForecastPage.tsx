@@ -20,8 +20,8 @@ import styles from "./BentoDashboard.module.css";
 import fp from "./ForecastPage.module.css";
 
 const FILTERS: ReadonlyArray<{ key: ForecastPageFilter; label: string; hint: string }> = [
-  { key: "entry", label: "진입 예상", hint: "AI가 60분 안 기준의 90% 진입을 예측해 경고로 올린 굴뚝" },
-  { key: "likely", label: "가능성 높음·보통", hint: "진입 예상 + 진입 확률이 임계값의 절반 이상인 굴뚝" },
+  { key: "entry", label: "진입 예상", hint: "AI가 60분 안 기준의 90% 진입을 예측한 굴뚝(AI 사전 예측)" },
+  { key: "likely", label: "가능성 높음·보통", hint: "진입 예상 + 진입 가능성이 임계값의 절반 이상인 굴뚝" },
 ];
 
 const ITEM_LABEL = { nox: "NOx", sox: "SOx" } as const;
@@ -239,7 +239,7 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
               <div className={fp.listHead} aria-hidden="true">
                 <span>사업장 / 굴뚝</span>
                 <span>물질 · 지금</span>
-                <span>60분 안 90% 진입 확률</span>
+                <span>60분 안 90% 진입 가능성</span>
                 <span>60분 뒤 예상</span>
                 <span>판단 근거 1위</span>
                 <span>직전 예측</span>
@@ -277,7 +277,7 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
       </AnimatePresence>
 
       <p className={fp.foot}>
-        확률은 분류 모델, 60분 뒤 예상은 회귀 모델 값입니다. 회귀 예상은 참고값이며 판정에는 쓰지 않습니다. 측정 단계는 '경고' 메뉴에서 봅니다.
+        진입 가능성은 분류 모델, 60분 뒤 예상은 회귀 모델 값입니다. 회귀 예상은 참고값이며 판정에는 쓰지 않습니다. 측정 단계는 '경고' 메뉴에서 봅니다.
       </p>
     </div>
   );
