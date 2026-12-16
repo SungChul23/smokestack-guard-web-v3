@@ -5,7 +5,7 @@ import {
   formatSlot,
   parseNumber,
   ratioOf,
-  stackRatioAt,
+  trendRatioAt,
   type DayData,
   type Raw,
   type Site,
@@ -65,7 +65,8 @@ export interface RiskExceedDelta {
   badgeText: string;
 }
 
-/** 위험+초과 사업장 수 및 직전 시점(30분 전) 대비 변화 */
+/** 위험+초과 사업장 수 및 직전 시점(30분 전) 대비 변화.
+ *  current는 단계 기준(5종). 변화는 지난 칸에 TSP·HCl·CO가 없어 NOx·SOx 기준끼리 센다(12-16) */
 export function computeRiskExceedDelta(
   sites: readonly Site[],
   day: DayData,
@@ -74,9 +75,12 @@ export function computeRiskExceedDelta(
   const curCounts = countByLevel(allSiteStates([...sites], day, slot));
   const current = curCounts.risk + curCounts.exceed;
   const prevSlot = Math.max(0, slot - 1);
-  const prevCounts = countByLevel(allSiteStates([...sites], day, prevSlot));
-  const previous = prevCounts.risk + prevCounts.exceed;
-  const delta = current - previous;
+  const riskExceed = (at: number) => {
+    const c = countByLevel(allSiteStates([...sites], day, at, trendRatioAt));
+    return c.risk + c.exceed;
+  };
+  const delta = riskExceed(slot) - riskExceed(prevSlot);
+  const previous = current - delta;
   const direction: "up" | "down" | "flat" = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
   const badgeText =
     delta === 0 ? "30분 전과 같음" : `30분 전보다 ${Math.abs(delta)}곳`;
@@ -114,11 +118,13 @@ export function buildWatchlistEntries(
       const spark: number[] = [];
       const start = Math.max(0, slot - 11);
       for (let i = start; i <= slot; i++) {
-        const v = stackRatioAt(series, i);
+        const v = trendRatioAt(series, i);
         if (v !== null) spark.push(v);
       }
-      const prevRatio = stackRatioAt(series, Math.max(0, slot - 2)) ?? st.ratio!;
-      const deltaPp = Math.round((st.ratio! - prevRatio) * 10) / 10;
+      // 증감은 같은 기준(NOx·SOx)끼리: 지난 칸에는 TSP·HCl·CO가 없다(12-16)
+      const trendNow = trendRatioAt(series, slot) ?? st.ratio!;
+      const prevRatio = trendRatioAt(series, Math.max(0, slot - 2)) ?? trendNow;
+      const deltaPp = Math.round((trendNow - prevRatio) * 10) / 10;
       const fc = forecastBySiteId.get(st.site.id);
       const grade = fc ? riskGradeOf(fc) : null;
       const priority =
@@ -170,12 +176,13 @@ export function buildFavoriteStackEntries(
     const spark: number[] = [];
     const start = Math.max(0, slot - 11);
     for (let i = start; i <= slot; i++) {
-      const v = stackRatioAt(series, i);
+      const v = trendRatioAt(series, i);
       if (v !== null) spark.push(v);
     }
     const curRatio = st.ratio ?? spark[spark.length - 1] ?? 0;
-    const prevRatio = stackRatioAt(series, Math.max(0, slot - 2)) ?? curRatio;
-    const deltaPp = Math.round((curRatio - prevRatio) * 10) / 10;
+    const trendNow = trendRatioAt(series, slot) ?? curRatio;
+    const prevRatio = trendRatioAt(series, Math.max(0, slot - 2)) ?? trendNow;
+    const deltaPp = Math.round((trendNow - prevRatio) * 10) / 10;
     const fc = forecastBySiteId.get(st.site.id);
     const grade = fc ? riskGradeOf(fc) : null;
     out.push({
@@ -583,7 +590,7 @@ export function buildBriefingQuestionPools(
           id: "status-top-risk-cause",
           short: "상황" as const,
           title: `${topRisk.site.name} AI 판정 근거`,
-          question: `${stackLabel(topRisk.site.name, topRisk.worstStack)}에 왜 경고가 떴는지 원인을 알려줘`,
+          question: `${stackLabel(topRisk.site.name, topRisk.worstStack)}이 왜 위험 단계인지 원인을 알려줘`,
           briefing: { id: "status-top-risk-cause", target: stackLabel(topRisk.site.name, topRisk.worstStack) },
         }]
       : []),
@@ -647,7 +654,7 @@ export function buildBriefingQuestionPools(
           id: "pred-second-imminent-site",
           short: "예측" as const,
           title: `${imminent[1].facility_name} 60분 전망`,
-          question: `${stackLabel(imminent[1].facility_name, imminent[1].stack_no)}이 60분 안에 위험 구간에 들어갈 확률은 얼마야?`,
+          question: `${stackLabel(imminent[1].facility_name, imminent[1].stack_no)}이 60분 안에 위험 구간에 들어갈 가능성은 얼마야?`,
         }]
       : []),
     imminentSido
@@ -670,10 +677,10 @@ export function buildBriefingQuestionPools(
       question: "황산화물(SOx) 기준으로 60분 안에 위험 구간에 들어갈 것 같은 굴뚝을 알려줘",
     },
     {
-      id: "pred-decision-warn",
+      id: "pred-entry-why",
       short: "예측",
-      title: "AI 판정 '경고' 굴뚝",
-      question: "지금 AI 판정이 경고 이상인 굴뚝과 그 이유를 알려줘",
+      title: "90% 진입 예측 근거",
+      question: "AI가 60분 안에 기준의 90%(위험)에 들어설 것으로 예측한 굴뚝과 그렇게 본 근거를 알려줘",
     },
   ];
 
