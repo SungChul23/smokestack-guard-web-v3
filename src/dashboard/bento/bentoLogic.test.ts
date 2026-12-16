@@ -61,6 +61,20 @@ describe("bentoLogic 순수 함수", () => {
     expect(res.direction).toBe("up");
   });
 
+  it("최신 칸의 TSP 때문에 위험이 돼도 30분 전 대비 변화는 NOx·SOx끼리 센다(12-16)", () => {
+    const sites: Site[] = [
+      { id: "S1", name: "가", sido: "서울", sigungu: "중구", address: "", lon: 127, lat: 37, stacks: [{ key: "S1:1", code: "1" }] },
+    ];
+    const day: DayData = {
+      times: [1000, 2000],
+      stacks: { "S1:1": { nox: ["50", "50"], sox: [null, null], noxLimit: "100", soxLimit: null, now: { tsp: "19", tspLimit: "20" } } },
+    };
+    const res = computeRiskExceedDelta(sites, day, 1);
+    expect(res.current).toBe(1); // 지금 단계는 5종 기준(TSP 95% → 위험)
+    expect(res.delta).toBe(0); // 지난 칸에는 TSP가 없어 늘었다고 하지 않는다
+    expect(res.direction).toBe("flat");
+  });
+
   it("NOx·SOx 끝점 라벨이 가까우면 최소 간격 이상으로 위아래 분리한다", () => {
     const out = resolveNonOverlappingLabels(
       [

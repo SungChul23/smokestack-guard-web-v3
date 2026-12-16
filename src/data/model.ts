@@ -2,7 +2,9 @@
 // 규칙(옛 console-number.js·map-time-model.js에서 옮김, spec 318 §10):
 //  - 숫자는 천 단위 쉼표가 올바르게 묶인 것만 인정한다. 그 밖의 문자열은 숫자가 아니다.
 //  - 비율 = 값 / 기준 × 100. 값이 없거나 기준이 0 이하면 비율은 null이다(0으로 채우지 않는다).
-//  - 굴뚝 비율 = NOx·SOx 중 큰 값. 사업장 비율 = 굴뚝 비율 중 큰 값.
+//  - 굴뚝 비율 = 서비스 조회 물질 5종 중 큰 값. 사업장 비율 = 굴뚝 비율 중 큰 값.
+//    하루 칸은 NOx·SOx뿐이고 TSP·HCl·CO는 최신 한 칸(now)만 온다(12-16, 하루 치 5종은 추후 검토).
+//    그래서 지난 칸과 비교하는 값(증감·상승·작은 선)은 같은 기준끼리 trendRatioAt(NOx·SOx)으로 잰다.
 //  - 값 칸이 문구(가동중지·기기점검 등)이거나 비어 있으면 "공백"이다. 정상이 아니다.
 import { levelOf, type LevelKey } from "../logic/status";
 
@@ -24,11 +26,19 @@ export interface Site {
   lat: number;
   stacks: StackRef[];
 }
+/** 최신 한 칸만 오는 물질(12-16). NOx·SOx와 합쳐 서비스 조회 물질 5종 */
+export const NOW_ITEMS = ["tsp", "hcl", "co"] as const;
+export type NowItem = (typeof NOW_ITEMS)[number];
+/** 최신 칸의 원문과 기준값. 그 칸에 행이 없는 물질은 빠진다 */
+export type NowValues = Partial<Record<NowItem | `${NowItem}Limit`, Raw>>;
+
 export interface StackSeries {
   nox: Raw[];
   sox: Raw[];
   noxLimit: Raw;
   soxLimit: Raw;
+  /** 최신 칸(마지막 칸)의 TSP·HCl·CO. 서버가 주지 않으면 없다 */
+  now?: NowValues;
 }
 export interface DayData {
   /** 30분 간격 시점(ms, 오래된 것부터) */
@@ -70,14 +80,28 @@ export function pollutantLimit(s: StackSeries, p: Pollutant): Raw {
   return p === "nox" ? s.noxLimit : s.soxLimit;
 }
 
-/** 굴뚝의 한 시점 비율: NOx·SOx 중 큰 값, 둘 다 없으면 null */
-export function stackRatioAt(s: StackSeries | undefined, slot: number): number | null {
+function maxOf(values: readonly (number | null)[]): number | null {
+  let best: number | null = null;
+  for (const v of values) if (v !== null && (best === null || v > best)) best = v;
+  return best;
+}
+
+/** NOx·SOx만의 한 시점 비율. 지난 칸과 비교할 때 쓴다(하루 칸은 이 두 물질뿐) */
+export function trendRatioAt(s: StackSeries | undefined, slot: number): number | null {
   if (!s) return null;
-  const a = ratioOf(s.nox[slot] ?? null, s.noxLimit);
-  const b = ratioOf(s.sox[slot] ?? null, s.soxLimit);
-  if (a === null) return b;
-  if (b === null) return a;
-  return Math.max(a, b);
+  return maxOf([ratioOf(s.nox[slot] ?? null, s.noxLimit), ratioOf(s.sox[slot] ?? null, s.soxLimit)]);
+}
+
+/** 최신 칸의 TSP·HCl·CO 비율. 마지막 칸이 아니거나 값이 없으면 null */
+export function nowRatio(s: StackSeries | undefined, item: NowItem, slot: number): number | null {
+  if (!s?.now || slot !== s.nox.length - 1) return null;
+  return ratioOf(s.now[item] ?? null, s.now[`${item}Limit`] ?? null);
+}
+
+/** 굴뚝의 한 시점 비율(단계용): 서비스 조회 물질 5종 중 큰 값, 모두 없으면 null.
+ *  TSP·HCl·CO는 최신 칸에만 있어 지난 칸은 NOx·SOx만으로 정해진다 */
+export function stackRatioAt(s: StackSeries | undefined, slot: number): number | null {
+  return maxOf([trendRatioAt(s, slot), ...NOW_ITEMS.map((i) => nowRatio(s, i, slot))]);
 }
 
 export interface SiteState {
@@ -88,11 +112,11 @@ export interface SiteState {
   worstStack: string | null;
 }
 
-export function siteStateAt(site: Site, day: DayData, slot: number): SiteState {
+export function siteStateAt(site: Site, day: DayData, slot: number, ratioAt = stackRatioAt): SiteState {
   let best: number | null = null;
   let worst: string | null = null;
   for (const st of site.stacks) {
-    const r = stackRatioAt(day.stacks[st.key], slot);
+    const r = ratioAt(day.stacks[st.key], slot);
     if (r !== null && (best === null || r > best)) {
       best = r;
       worst = st.code;
@@ -101,8 +125,8 @@ export function siteStateAt(site: Site, day: DayData, slot: number): SiteState {
   return { site, ratio: best, level: levelOf(best), worstStack: worst };
 }
 
-export function allSiteStates(sites: Site[], day: DayData, slot: number): SiteState[] {
-  return sites.map((s) => siteStateAt(s, day, slot));
+export function allSiteStates(sites: Site[], day: DayData, slot: number, ratioAt = stackRatioAt): SiteState[] {
+  return sites.map((s) => siteStateAt(s, day, slot, ratioAt));
 }
 
 /** 단계별 사업장 수(정상 제외). 공백은 어느 단계에도 세지 않는다. */

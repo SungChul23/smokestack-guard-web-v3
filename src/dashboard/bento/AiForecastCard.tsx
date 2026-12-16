@@ -244,8 +244,8 @@ function ForecastHelpButton() {
             <ul className={styles.aiHelpList}>
               <li>
                 최근 3시간(30분 간격 6칸)의 측정값 흐름을 머신러닝 모델이 보고,{" "}
-                <strong>60분 안에 배출허용기준의 90%(위험 구간)에 들어설 가능성</strong>을 확률로
-                계산해요.
+                <strong>60분 안에 배출허용기준의 90%(위험 구간)에 들어설 가능성</strong>을 0~100%의 모델 예측값으로
+                계산해요(실제 확률로 단정하지는 않아요).
               </li>
               <li>
                 별도의 예측 모델이 <strong>60분 뒤 기준 대비 비율(%)</strong>도 함께 추정해요.

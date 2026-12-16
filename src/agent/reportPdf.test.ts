@@ -143,17 +143,17 @@ describe("AI 요약·예측 자리(개선안 2차)", () => {
     expect(html).toContain("숫자·표·그래프는 측정 자료에서 정상적으로 만들었습니다.");
   });
 
-  it("내용이 들어오면 AI 상자·진입 점수(수치만)·그래프 행 예측·부록 E, 같은 쪽 수를 지키려고 높이를 줄인다", () => {
+  it("내용이 들어오면 AI 상자·진입 가능성(수치만)·그래프 행 예측·부록 E, 같은 쪽 수를 지키려고 높이를 줄인다", () => {
     const rows = many(4);
     const { html, bodyPages } = reportHtml(result(rows), { ai: okAi(rows.map((r) => String(r.stack_key))) });
     expect(bodyPages).toBe(2);
     expect(html).toContain('<span class="ai-tag">AI 요약</span>');
     expect(html).toContain("AI가 쓴 해석입니다. 숫자는 표·그래프가 기준입니다.");
     expect(html).toContain("<li><b>"); // 점수 높은 순 위 3곳
-    expect(html).toContain("점수 76%");
+    expect(html).toContain("가능성 76%");
     expect(html).not.toMatch(/높음|보통|낮음|초과 확률|초과 가능성/); // 12-09: 등급·'확률' 말 없이 수치만
-    expect(html).toContain("60분 안 위험(90%) 진입 점수");
-    expect(html).toContain("실제 확률이 아닙니다");
+    expect(html).toContain("60분 안 위험(90%) 진입 가능성");
+    expect(html).toContain("실제 확률로 단정할 수 없습니다");
     expect(html.match(/<div class="rs fc">AI 진입/g)).toHaveLength(4);
     expect(html).toContain("E. AI 요약·예측 (전문)");
     expect(html).toContain('<tr style="height:40px">'); // 280/4 = 70 → 상한 40(4곳은 그대로)
@@ -173,8 +173,8 @@ describe("AI 요약·예측 자리(개선안 2차)", () => {
     expect(html.match(/<div class="rs fc">AI 예측 없음<\/div>/g)).toHaveLength(3);
     const held = okAi([String(rows[0].stack_key)], { forecasts: { [String(rows[0].stack_key)]: { prob: null, peak_pct: null, window: "다음 60분", reason: "판정 때 이미 기준의 95%" } } });
     const h2 = reportHtml(result(rows), { ai: held }).html;
-    expect(h2).toContain('<span class="muted">점수 없음 1</span>');
-    expect(h2).toContain("AI 진입 점수 없음");
+    expect(h2).toContain('<span class="muted">예측값 없음 1</span>');
+    expect(h2).toContain("AI 진입 예측값 없음");
   });
 
   it("끝난 기간 리포트는 예측 칸을 비우고 이유 한 줄만 둔다(12-09)", () => {
@@ -183,7 +183,7 @@ describe("AI 요약·예측 자리(개선안 2차)", () => {
     const { html } = reportHtml(result(rows), { ai: okAi([], { forecast_note: note }) });
     expect(html).toContain(`<div class="ai-f"><b>AI 예측</b><div class="muted">${note}</div></div>`);
     expect(html).not.toContain('class="rs fc"'); // 그래프 행의 예측 칸도 비운다
-    expect(html).not.toContain("진입 점수</th>"); // 부록 E 예측 표 없음
+    expect(html).not.toContain("진입 가능성</th>"); // 부록 E 예측 표 없음
   });
 
   it("AI 글도 이스케이프하고 마크다운·제어 문자를 지운다", () => {

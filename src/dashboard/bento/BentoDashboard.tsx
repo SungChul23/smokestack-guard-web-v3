@@ -15,8 +15,10 @@ import {
 } from "../../data/items";
 import {
   formatSlot,
+  NOW_ITEMS,
+  nowRatio,
   ratioOf,
-  stackRatioAt,
+  trendRatioAt,
   type DayData,
   type GeoRegion,
   type Site,
@@ -2031,6 +2033,10 @@ export default function BentoDashboard({
                                 <th>단계</th>
                                 <th>NOx</th>
                                 <th>SOx</th>
+                                {/* 12-16: 서비스 조회 물질 5종. TSP·HCl·CO는 최신 칸에만 값이 온다 */}
+                                {NOW_ITEMS.map((i) => (
+                                  <th key={i}>{ITEM_META[i].chipLabel}</th>
+                                ))}
                                 <th style={{ textAlign: "right" }}>즐겨찾기</th>
                               </tr>
                             </thead>
@@ -2079,6 +2085,14 @@ export default function BentoDashboard({
                                     <td style={{ color: "var(--sox)", fontWeight: 600 }}>
                                       {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
                                     </td>
+                                    {NOW_ITEMS.map((i) => {
+                                      const r = nowRatio(s, i, slot);
+                                      return (
+                                        <td key={i} style={{ fontWeight: 600 }}>
+                                          {r !== null ? `${r.toFixed(1)}%` : "—"}
+                                        </td>
+                                      );
+                                    })}
                                     <td style={{ textAlign: "right" }}>
                                       <div style={{ display: "inline-flex", justifyContent: "flex-end" }}>
                                         <FavoriteStarButton
@@ -2169,6 +2183,15 @@ export default function BentoDashboard({
                                     {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
                                   </strong>
                                 </span>
+                                {NOW_ITEMS.map((i) => {
+                                  const r = nowRatio(s, i, slot);
+                                  return r === null ? null : (
+                                    <span key={i} className={styles.alertMobileMetricPill}>
+                                      <span style={{ color: "var(--text-2)" }}>{ITEM_META[i].chipLabel}</span>
+                                      <strong>{`${r.toFixed(1)}%`}</strong>
+                                    </span>
+                                  );
+                                })}
                               </button>
                             </div>
                           );
@@ -2385,7 +2408,7 @@ export default function BentoDashboard({
                                   const s = ready.day.stacks[`${trendState.site.id}:${code}`];
                                   const n = s ? ratioOf(s.nox[i] ?? null, s.noxLimit) : null;
                                   const x = s ? ratioOf(s.sox[i] ?? null, s.soxLimit) : null;
-                                  const mx = stackRatioAt(s, i);
+                                  const mx = trendRatioAt(s, i); // 이 표는 NOx·SOx 칸이라 둘 중 큰 값
                                   return (
                                     <tr key={i}>
                                       <td>{formatSlot(ready.day.times[i])}</td>

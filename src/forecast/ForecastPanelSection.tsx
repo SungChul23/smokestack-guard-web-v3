@@ -251,7 +251,7 @@ function RiskArcGauge({
   const gradId = grade === "높음" ? "arc-high" : grade === "보통" ? "arc-mid" : "arc-low";
 
   return (
-    <div className={styles.arcWrap} aria-label={`위험 진입 확률 ${formatProbPct(prob)}, 등급 ${grade}, 경고 기준 ${formatProbPct(threshold)}`}>
+    <div className={styles.arcWrap} aria-label={`위험 진입 가능성 ${formatProbPct(prob)}, 등급 ${grade}, 진입 예측 기준 ${formatProbPct(threshold)}`}>
       <svg viewBox="0 0 200 116" className={styles.arcSvg} role="img" aria-hidden="true">
         <defs>
           <linearGradient id="arc-high" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -306,7 +306,7 @@ function RiskArcGauge({
           {grade}
         </text>
         <text x={cx} y={cy - 2} textAnchor="middle" className={styles.arcProbText}>
-          확률 {formatProbPct(prob)}
+          가능성 {formatProbPct(prob)}
         </text>
 
         {/* 양 끝 눈금 */}
@@ -317,7 +317,7 @@ function RiskArcGauge({
       <div className={styles.arcMeta}>
         <span className={styles.arcThrDot} aria-hidden="true" />
         <span>
-          경고 기준 <strong>{formatProbPct(threshold)}</strong>
+          진입 예측 기준 <strong>{formatProbPct(threshold)}</strong>
           {prob >= threshold ? " 이상 · 진입 예상" : " 미만 · 기준 하회"}
         </span>
       </div>
@@ -445,14 +445,14 @@ export function ForecastExpandedAnalysis({
             : `${activeItemLabel} 예측 없음`;
 
   const verdictSub = already
-    ? `${win.measuredLabel} 기준 이미 90% 이상이라 진입 확률 대신 실시간 추세를 집중 관제합니다.`
+    ? `${win.measuredLabel} 기준 이미 90% 이상이라 진입 가능성 대신 실시간 추세를 집중 관제합니다.`
     : isHold
       ? holdReasonDetail(active.rule)
       : aiWarnDesc
         ? aiWarnDesc
         : grade && active.entry_prob_60m !== null && active.threshold !== null
           ? `${win.targetTime}까지 ${activeItemLabel} 기준 90% 도달 가능성을 예측했습니다.`
-          : `해당 항목의 1시간 예측이 연결되면 확률과 주요 요인이 자동으로 표시됩니다.`;
+          : `해당 항목의 1시간 예측이 연결되면 진입 가능성과 주요 요인이 자동으로 표시됩니다.`;
 
   return (
     <section

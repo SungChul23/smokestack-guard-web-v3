@@ -3,7 +3,7 @@
 // - 기준 대비(%)·수신률은 내림 표시(99.6% → 99%). 값이 없으면 0이 아니라 "—".
 // - AI 판정은 아직 연결되지 않았으므로 "준비 중"만 쓴다(가짜 판정을 만들지 않는다, FR-8).
 // - AI 요약·예측 자리(개선안 2차): 1장째 AI 상자 + 그래프 행 예측 한 줄 + 부록 E. 결과는 summary.ai(없으면 "준비 중" 한 줄, 쪽 나눔 영향 없음).
-//   AI 글은 "AI" 표시 상자 안에만 쓰고, 예측은 진입 점수 수치로만 보인다(등급 없음, 12-09, reportAi.ts). 내용이 들어오면 같은 쪽 수를 지키도록 높이 공식이 바뀐다.
+//   AI 글은 "AI" 표시 상자 안에만 쓰고, 예측은 진입 가능성 수치로만 보인다(등급 없음, 12-09, reportAi.ts). 내용이 들어오면 같은 쪽 수를 지키도록 높이 공식이 바뀐다.
 // - 쪽 규칙: 굴뚝 1~3곳은 1장, 4~10곳은 2장(2장째는 그래프), 상세는 10곳까지이고 나머지와 본문 상한을 넘은 내용은 부록.
 // - 글꼴: Pretendard 파일을 번들해 고정한다(PC마다 쪽 나눔이 같게). @font-face는 reportExport.ts가 넣는다.
 import type { ToolResultView } from "./cards/ToolTable";
@@ -604,10 +604,10 @@ function chartTitle(c: Ctx): string {
 /** AI 글 본문 표시 길이(글자). 넘치면 문장 끝에서 자르고 전문은 부록 E */
 const AI_BODY_CHARS = { two: 230, one: 110, single: 120 } as const;
 const AI_REASON_BODY_CHARS = 40;
-/** 예측 한 칸: 60분 안 위험(90%) 진입 점수 수치만(모델 참고). 등급(높음·보통·낮음)은 매기지 않는다(12-09) */
-const SCORE_LABEL = "60분 안 위험(90%) 진입 점수";
+/** 예측 한 칸: 60분 안 위험(90%) 진입 가능성 수치만(모델 참고). 등급(높음·보통·낮음)은 매기지 않는다(12-09) */
+const SCORE_LABEL = "60분 안 위험(90%) 진입 가능성";
 const fProb = (f: Forecast | undefined) => (!f || f.prob === null ? "—" : `${Math.round(f.prob * 100)}%`);
-const scoreText = (f: Forecast | undefined) => (!f ? "예측 없음" : f.prob === null ? "점수 없음" : `점수 ${fProb(f)}`);
+const scoreText = (f: Forecast | undefined) => (!f ? "예측 없음" : f.prob === null ? "예측값 없음" : `가능성 ${fProb(f)}`);
 
 function aiMeta(ai: AiResult): string {
   const at = parseTime(ai.generated_at);
@@ -650,10 +650,10 @@ function aiBox(c: Ctx): [string, boolean] {
     const fs = c.detail.map((s) => [s, ai.forecasts[s.key]] as const);
     const have = fs.filter(([, f]) => f && f.prob !== null) as Array<readonly [StackView, Forecast]>;
     const noScore = fs.filter(([, f]) => f && f.prob === null).length; // 판단 보류·이미 위험 이상
-    const cnt = `<span>점수 있음 ${have.length}</span>${noScore ? `<span class="muted">점수 없음 ${noScore}</span>` : ""}`;
+    const cnt = `<span>예측값 있음 ${have.length}</span>${noScore ? `<span class="muted">예측값 없음 ${noScore}</span>` : ""}`;
     const miss = fs.filter(([, f]) => !f).length;
     const topn = c.onePage ? [] : [...have].sort((a, b) => (b[1].prob as number) - (a[1].prob as number)).slice(0, 3); // 1장 틀은 그래프 행마다 예측이 있으니 목록 생략
-    const lst = topn.map(([s, f]) => `<li><b>${esc(s.name)}</b> 점수 ${fProb(f)} <small>${esc(f.window)}</small></li>`).join("");
+    const lst = topn.map(([s, f]) => `<li><b>${esc(s.name)}</b> 가능성 ${fProb(f)} <small>${esc(f.window)}</small></li>`).join("");
     side =
       `<div class="ai-f"><b>AI 예측 · ${SCORE_LABEL}</b> <small>${tgt}</small><div class="ai-cnt">${cnt}${miss ? `<span class="muted">예측 없음 ${miss}</span>` : ""}</div>` +
       (lst ? `<ol>${lst}</ol>` : '<div class="muted">굴뚝별 예측은 아래 그래프 행에 표시</div>') +
@@ -687,8 +687,8 @@ function appendixE(c: Ctx): string {
   return (
     `<section class="ap keep"><h2>E. AI 요약·예측 (전문) <small>AI가 쓴 해석 · 틀릴 수 있음</small></h2>` +
     `<div class="ai-full"><div class="ai-meta">${meta}</div><p>${esc(ai.summary)}</p></div>` +
-    (Object.keys(ai.forecasts).length ? tableHtml(["굴뚝", "진입 점수", "예상 최고", "예상 시간대", "근거"], rows, new Set([1, 2]), "fc") : "") +
-    `<div class="more">진입 점수는 AI 판정 시각부터 60분 안에 기준의 90%(위험)에 들어설지에 대한 모델 점수(참고)로, 실제 확률이 아닙니다. 판단 보류·판정 때 이미 90% 이상인 굴뚝은 점수가 없습니다.</div></section>`
+    (Object.keys(ai.forecasts).length ? tableHtml(["굴뚝", "진입 가능성", "예상 최고", "예상 시간대", "근거"], rows, new Set([1, 2]), "fc") : "") +
+    `<div class="more">진입 가능성은 AI 판정 시각부터 60분 안에 기준의 90%(위험)에 들어설지에 대한 모델 예측값(참고)로, 실제 확률로 단정할 수 없습니다. 판단 보류·판정 때 이미 90% 이상인 굴뚝은 예측값이 없습니다.</div></section>`
   );
 }
 
