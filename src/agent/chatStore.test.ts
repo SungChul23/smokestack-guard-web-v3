@@ -83,6 +83,33 @@ describe("탭 보관소(새로고침에 이어 가기)", () => {
     expect(saved).toContain('"granularity"');
   });
 
+  it("리포트는 새로고침 뒤에도 그래프 자료가 남고, 용량이 모자라면 그 자료만 뺀다", async () => {
+    const report = { conversation_id: "c1", results: [{ tool: "period_report", status: "ok", title: "t", columns: [], rows: [], summary: { series: [1, 2, 3] }, meta: {}, notices: [] }] };
+    let m = await load();
+    m.setAgentToken(jwt("user-A"));
+    vi.mocked(fetch).mockReturnValue(reply(report) as never);
+    m.sendMessage("어제 리포트");
+    await flush();
+    m = await load();
+    m.setAgentToken(jwt("user-A"));
+    const kept = m.useChat.getState().messages.find((x) => x.result?.tool === "period_report");
+    expect((kept?.result?.summary as { series?: unknown }).series).toEqual([1, 2, 3]);
+
+    const real = sessionStorage; // 리포트 자료가 들어 있으면 가득 찬 보관소
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => real.getItem(k),
+      removeItem: (k: string) => real.removeItem(k),
+      setItem: (k: string, v: string) => {
+        if (v.includes('"series"')) throw new DOMException("full", "QuotaExceededError");
+        real.setItem(k, v);
+      },
+    });
+    m.useChat.setState((s) => ({ messages: [...s.messages] }));
+    const saved = sessionStorage.getItem(m.SESSION_KEY) ?? "";
+    expect(saved).toContain("어제 리포트");
+    expect(saved).not.toContain('"series"');
+  });
+
   it("보관소의 사용자와 지금 사용자가 다르면 지운다(공용 PC)", async () => {
     let m = await load();
     m.setAgentToken(jwt("user-A"));
