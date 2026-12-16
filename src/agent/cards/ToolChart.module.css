@@ -1,0 +1,9 @@
+.wrap { margin: 8px 0 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.svg { display: block; width: 100%; height: auto; }
+.grid { stroke: var(--chart-grid, var(--line)); stroke-width: 1; }
+.limit { stroke: var(--lv-exceed); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.axis { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.line { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.note { color: var(--muted); }

@@ -1,10 +1,11 @@
 // 도움말 시트('?'): 무엇을 물어볼 수 있는지 대분류 5줄 + 예시 카드. 예시를 누르면 그 카드의 폼이 열린다(칸을 고르는 일은 여기서만 한다).
 // 평소에는 닫혀 있다. 열기: 입력창 왼쪽 '?' · 꼬리물기의 '조건 바꾸기'(openForm). 폼을 채우면 요청 계획(Query Plan)을 만든다.
 // 카드·칸의 정의는 cards.json(catalog.ts), 규칙은 plan.ts에 있다. 이 파일은 그리기만 한다.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { showCards, useChat } from "../chatStore";
 import { CATEGORIES, cardsOf, slotDef, type CardDef, type CardSlot, type Choice } from "./catalog";
-import { buildPlan, choicesOf, initForm, prefillForm, scopeNeedsPick, setValue, summarize, validate, visibleSlots, type FormState, type Picked, type QueryPlan, type Value } from "./plan";
+import { buildPlan, choicesOf, initForm, needsPick, pickPlace, prefillForm, scopeNeedsPick, setValue, summarize, validate, visibleSlots, type FormState, type Picked, type QueryPlan, type Value } from "./plan";
+import { PLACE_LIMIT, TARGET_OF, placeKindOf, searchPlaces, usePlaces, type PlaceOption } from "./places";
 import styles from "./CardLauncher.module.css";
 
 interface Props {
@@ -56,6 +57,11 @@ export default function CardLauncher({ picked: screenPicked, onRun }: Props) {
   const change = (slot: string, value: Value | undefined) => {
     if (!form) return;
     setForm(setValue(form, slot, value));
+    setErrors([]);
+  };
+  const pick = (slot: string, opt: PlaceOption) => {
+    if (!form) return;
+    setForm(pickPlace(form, slot, opt));
     setErrors([]);
   };
 
@@ -118,7 +124,7 @@ export default function CardLauncher({ picked: screenPicked, onRun }: Props) {
           )}
           {card.note && <p className={styles.note}>{card.note}</p>}
           {visibleSlots(card, form.values).map((cs) => (
-            <Field key={cs.slot} id={`${uid}-${cs.slot}`} cs={cs} form={form} picked={picked} onChange={change} />
+            <Field key={cs.slot} id={`${uid}-${cs.slot}`} cs={cs} form={form} picked={picked} onChange={change} onPick={pick} />
           ))}
           {errors.length > 0 && (
             <ul className={styles.errors} role="alert">
@@ -134,7 +140,7 @@ export default function CardLauncher({ picked: screenPicked, onRun }: Props) {
   );
 }
 
-export function Field({ id, cs, form, picked, onChange }: { id: string; cs: CardSlot; form: FormState; picked: Picked | null; onChange: (slot: string, v: Value | undefined) => void }) {
+export function Field({ id, cs, form, picked, onChange, onPick }: { id: string; cs: CardSlot; form: FormState; picked: Picked | null; onChange: (slot: string, v: Value | undefined) => void; onPick?: (slot: string, opt: PlaceOption) => void }) {
   const def = slotDef(cs);
   const label = cs.label ?? def.label;
   const value = form.values[cs.slot];
@@ -143,11 +149,11 @@ export function Field({ id, cs, form, picked, onChange }: { id: string; cs: Card
 
   return (
     <div className={styles.field}>
-      <label id={`${id}-l`} htmlFor={def.type === "enum" || def.type === "time30" ? undefined : id} className={styles.label}>
+      <label id={`${id}-l`} htmlFor={def.type === "enum" || def.type === "time30" || def.choices ? undefined : id} className={styles.label}>
         {label}
         {source && <small className={styles.source}>{source}</small>}
       </label>
-      {def.type === "enum" || def.type === "time30" ? (
+      {def.type === "enum" || def.type === "time30" || (def.type === "number" && def.choices) ? (
         <div role="radiogroup" aria-labelledby={`${id}-l`} className={styles.choices}>
           {groups(choicesOf(cs)).map(([group, list]) => (
             <div key={group || "-"} className={group ? styles.choiceGroup : styles.choiceRow}>
@@ -164,7 +170,7 @@ export function Field({ id, cs, form, picked, onChange }: { id: string; cs: Card
                     disabled={off}
                     title={off ? c.whyNot : c.unit ? `단위 ${c.unit}` : undefined}
                     className={styles.choice}
-                    onClick={() => onChange(cs.slot, c.id)}
+                    onClick={() => onChange(cs.slot, def.type === "number" ? Number(c.id) : c.id)}
                   >
                     {c.label}
                     {off && <small>{c.whyNot}</small>}
@@ -174,6 +180,8 @@ export function Field({ id, cs, form, picked, onChange }: { id: string; cs: Card
             </div>
           ))}
         </div>
+      ) : cs.slot in TARGET_OF && onPick ? (
+        <PlacePicker id={id} cs={cs} form={form} placeholder={def.placeholder} onChange={onChange} onPick={onPick} />
       ) : (
         <input
           id={id}
@@ -197,4 +205,60 @@ function groups(list: Choice[]): [string, Choice[]][] {
   const out = new Map<string, Choice[]>();
   for (const c of list) out.set(c.group ?? "", [...(out.get(c.group ?? "") ?? []), c]);
   return [...out.entries()];
+}
+
+/** 사업장·굴뚝 고르기: 글자를 적으면 지도 자료에서 찾아 목록을 보여 주고, 목록에서 고른 것만 채운다(12-14). 메인 '사업장 검색'과 같은 자료·기준. */
+function PlacePicker({ id, cs, form, placeholder, onChange, onPick }: { id: string; cs: CardSlot; form: FormState; placeholder?: string; onChange: (slot: string, v: Value | undefined) => void; onPick: (slot: string, opt: PlaceOption) => void }) {
+  const sites = usePlaces((st) => st.sites);
+  const kind = placeKindOf(cs.slot, form.values.scope);
+  const value = form.values[cs.slot];
+  const text = value === undefined ? "" : String(value);
+  const chosen = !!form.targets?.[cs.slot];
+  const [focus, setFocus] = useState(false);
+  const [active, setActive] = useState(0);
+  const found = useMemo(() => (chosen ? { rows: [], total: 0 } : searchPlaces(sites, text, kind)), [sites, text, kind, chosen]);
+  const listId = `${id}-list`;
+  const show = focus && !chosen && text.trim() !== "";
+  const choose = (opt: PlaceOption) => { onPick(cs.slot, opt); setActive(0); };
+  const key = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!show || found.rows.length === 0) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => Math.min(i + 1, found.rows.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); choose(found.rows[Math.min(active, found.rows.length - 1)]); }
+  };
+  return (
+    <div className={styles.picker}>
+      <input
+        id={id}
+        className={`${styles.input} ${chosen ? styles.pickedInput : ""}`}
+        type="text"
+        role="combobox"
+        aria-expanded={show}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        autoComplete="off"
+        value={text}
+        placeholder={placeholder ?? (kind === "site" ? "사업장 이름 일부를 적고 목록에서 고르십시오" : "사업장 이름 일부(+굴뚝 번호)를 적고 목록에서 고르십시오")}
+        onFocus={() => setFocus(true)}
+        onBlur={() => setTimeout(() => setFocus(false), 150)}
+        onKeyDown={key}
+        onChange={(e) => { onChange(cs.slot, e.target.value === "" ? undefined : e.target.value); setActive(0); }}
+      />
+      {chosen && <small className={styles.hint}>목록에서 고름 · 바꾸려면 글자를 고치십시오</small>}
+      {!chosen && needsPick(cs, form) && !show && <small className={styles.warn}>목록에서 골라야 합니다</small>}
+      {show && (
+        <ul id={listId} role="listbox" className={styles.pickList} aria-label={kind === "site" ? "사업장 후보" : "굴뚝 후보"}>
+          {sites.length === 0 && <li className={styles.pickNote}>지도 자료를 불러오는 중입니다</li>}
+          {sites.length > 0 && found.rows.length === 0 && <li className={styles.pickNote}>맞는 {kind === "site" ? "사업장" : "굴뚝"}이 없습니다</li>}
+          {found.rows.map((o, i) => (
+            <li key={o.target} role="option" aria-selected={i === active} className={styles.pickItem} onMouseDown={(e) => { e.preventDefault(); choose(o); }} onMouseEnter={() => setActive(i)}>
+              <span>{o.label}</span>
+              <small>{o.where}</small>
+            </li>
+          ))}
+          {found.total > PLACE_LIMIT && <li className={styles.pickNote}>{found.total - PLACE_LIMIT}곳 더 있습니다. 더 적어 좁혀 주십시오</li>}
+        </ul>
+      )}
+    </div>
+  );
 }

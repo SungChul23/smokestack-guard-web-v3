@@ -768,11 +768,12 @@ export default function BentoDashboard({
     return () => window.clearInterval(id);
   }, [ready, nav, selectedSiteId, agentOpen, briefingPaused]);
 
-  const openAgentWithQuestion = (question: string) => {
+  const openAgentWithQuestion = (question: string, briefing?: BriefingCitation["briefing"]) => {
     prefillSeqRef.current += 1;
     setAgentPrefill({
       text: question,
       seq: prefillSeqRef.current,
+      briefing,
     });
     onAgentOpenChange(true);
   };
@@ -1850,7 +1851,7 @@ export default function BentoDashboard({
                                             ease: [0.22, 1, 0.36, 1],
                                           }
                                     }
-                                    onClick={() => openAgentWithQuestion(c.question)}
+                                    onClick={() => openAgentWithQuestion(c.question, c.briefing)}
                                   >
                                     <span className={styles.citationTag} data-topic={c.short}>
                                       {c.short}

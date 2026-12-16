@@ -20,7 +20,7 @@ describe("카탈로그", () => {
         const choices = choicesOf(cs);
         const v = form.values[cs.slot];
         if (choices.length && v !== undefined) {
-          const hit = choices.find((x) => x.id === v);
+          const hit = choices.find((x) => x.id === String(v)); // 고르는 숫자(몇 곳)는 숫자 값
           expect(hit, `${c.id}.${cs.slot}=${String(v)}`).toBeTruthy();
           expect(hit?.ready, `${c.id}.${cs.slot} 기본값이 막힌 선택지`).not.toBe(false);
         }
@@ -80,10 +80,10 @@ describe("폼 규칙", () => {
     expect(validate(card("value"), f, null).some((m) => m.startsWith("이름"))).toBe(true);
   });
 
-  it("막힌 선택지(자료 준비 중인 물질)는 고를 수 없다", () => {
-    let f = initForm(card("rank"), null);
-    f = setValue(f, "pollutant", "dust");
-    expect(validate(card("rank"), f, null).some((m) => m.includes("자료 준비 중"))).toBe(true);
+  it("측정값 카드는 물질 7종을 모두 고른다(12-14, AI 예측 카드만 NOx·SOx)", () => {
+    const cs = card("rank").slots.find((s) => s.slot === "pollutant")!;
+    expect(choicesOf(cs).map((c) => c.id)).toEqual(["nox", "sox", "dust", "hcl", "hf", "nh3", "co"]);
+    expect(choicesOf(cs).every((c) => c.ready !== false)).toBe(true);
   });
 
   it("예측 카드는 NOx·SOx만 고를 수 있다(다른 물질은 선택지에 없다)", () => {
@@ -97,10 +97,10 @@ describe("폼 규칙", () => {
     expect(choicesOf(cs)).toHaveLength(7);
   });
 
-  it("숫자 칸의 범위를 검사한다(순위 개수 1~40)", () => {
+  it("몇 곳은 정해 둔 값(5·10·20·40)만 고른다(12-14)", () => {
     let f = initForm(card("rank"), null);
-    f = setValue(f, "top_n", 41);
-    expect(validate(card("rank"), f, null).some((m) => m.includes("1~40"))).toBe(true);
+    f = setValue(f, "top_n", 7);
+    expect(validate(card("rank"), f, null).some((m) => m.includes("올바르지 않습니다"))).toBe(true);
     f = setValue(f, "top_n", 40);
     expect(validate(card("rank"), f, null)).toEqual([]);
   });
@@ -155,10 +155,8 @@ describe("요청 계획", () => {
     expect(plan.sources.scope).toBe("screen");
   });
 
-  it("준비 중인 카드는 무엇을 기다리는지 계획에 남긴다", () => {
-    const plan = buildPlan(card("trust"), initForm(card("trust"), picked), picked); // alert_cause·forecast는 spec 324에서 연결됨
-    expect(plan.readiness).toBe("waiting");
-    expect(plan.waitFor).toContain("C");
+  it("준비 중인 카드는 목록에 두지 않는다(12-14 정리)", () => {
+    expect(CARDS.filter((c) => c.readiness === "waiting").map((c) => c.id)).toEqual([]);
   });
 
   it("요약 문장은 기본값과 화면 선택을 밝힌다", () => {
@@ -230,7 +228,7 @@ describe("prefillForm(에이전트가 채운 칸)", () => {
     const margin = prefillForm("margin", picked, { pollutant: "sox" });
     expect(margin?.card.id).toBe("value");
     expect(margin?.form.values).toMatchObject({ measure: "margin", pollutant: "sox" });
-    expect(prefillForm("favorites", null, {})?.form.values.scope).toBe("favorites");
+    expect(prefillForm("favorites", null, {})).toBeNull(); // 신호등 카드와 그 별칭(favorites·region_view)은 12-14에 뺐다
     expect(prefillForm("no_such_card", null, {})).toBeNull();
   });
 });

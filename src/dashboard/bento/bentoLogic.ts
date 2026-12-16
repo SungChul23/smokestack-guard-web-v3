@@ -11,6 +11,7 @@ import {
   type Site,
   type SiteState,
 } from "../../data/model";
+import type { BriefingRef } from "../../agent/chatStore";
 import type { ExtraItemSeries } from "../../data/items";
 import type { RiskGrade, StackForecast } from "../../forecast/types";
 import {
@@ -500,6 +501,8 @@ export interface BriefingCitation {
   short: BriefingTopic;
   title: string;
   question: string;
+  /** 서버가 조회를 고정하는 질문이면 번호·대상(12-14: 모델이 다른 조회로 가던 두 질문) */
+  briefing?: BriefingRef;
 }
 
 export type BriefingQuestionPools = Record<BriefingTopic, BriefingCitation[]>;
@@ -534,7 +537,7 @@ export function buildBriefingQuestionPools(
   const topRising = risingNotices[0];
   const stackLabel = (name: string, code: string | null | undefined) => (code ? `${name} ${code}번 굴뚝` : `${name} 굴뚝`);
 
-  // 위험(90~100%) 중 가장 높은 곳: 경고 원인 카드
+  // 위험(90~100%) 중 가장 높은 곳: AI 판정 근거 카드
   let topRisk: SiteState | undefined;
   for (const st of states) {
     if (st.level !== "risk") continue;
@@ -579,8 +582,9 @@ export function buildBriefingQuestionPools(
       ? [{
           id: "status-top-risk-cause",
           short: "상황" as const,
-          title: `${topRisk.site.name} 경고 원인`,
+          title: `${topRisk.site.name} AI 판정 근거`,
           question: `${stackLabel(topRisk.site.name, topRisk.worstStack)}에 왜 경고가 떴는지 원인을 알려줘`,
+          briefing: { id: "status-top-risk-cause", target: stackLabel(topRisk.site.name, topRisk.worstStack) },
         }]
       : []),
     hotSido
@@ -589,6 +593,7 @@ export function buildBriefingQuestionPools(
           short: "상황",
           title: `${hotSido} 위험·초과 굴뚝`,
           question: `${hotSido} 지역에서 지금 기준을 넘었거나 가까운 굴뚝을 알려줘`,
+          briefing: { id: "status-hot-region", region: hotSido },
         }
       : {
           id: "status-region-compare",
@@ -714,6 +719,7 @@ export function buildBriefingQuestionPools(
       short: "법령",
       title: "측정기기 정도검사 주기",
       question: "굴뚝 자동측정기기(TMS) 정도검사 주기와 방법을 알려줘",
+      briefing: { id: "law-tms-inspection" },
     },
   ];
 

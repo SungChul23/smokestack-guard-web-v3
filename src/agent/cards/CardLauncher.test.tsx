@@ -68,12 +68,10 @@ describe("CardLauncher(도움말 시트 안의 폼)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("자료가 없는 물질은 보이되 고를 수 없다", async () => {
+  it("측정값 카드는 먼지 등 7종을 고를 수 있다(12-14)", async () => {
     const { user } = setup();
     await openCard(user, "점검", /^순위/);
-    const dust = screen.getByRole("radio", { name: /먼지/ });
-    expect(dust).toBeDisabled();
-    expect(dust).toHaveAttribute("title", "자료 준비 중");
+    expect(screen.getByRole("radio", { name: /먼지/ })).toBeEnabled();
   });
 
   it("필수 칸이 비면 실행하지 않고 이유를 알려 준다", async () => {
@@ -91,14 +89,6 @@ describe("CardLauncher(도움말 시트 안의 폼)", () => {
     expect(screen.getByText("화면 선택")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "보기" }));
     expect(onRun.mock.calls[0][1].args.target).toBe("150179:1");
-  });
-
-  it("준비 중인 카드는 이유를 보여 주고 요청 계획은 만들 수 있다", async () => {
-    const { user, onRun } = setup(picked);
-    await openCard(user, "점검", /^수집 상태/); // 경고 원인·곧 넘을 곳은 spec 324에서 연결됨
-    expect(screen.getByText(/B 수집 실행 기록가 오면 실행됩니다/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "요청 만들기" }));
-    expect(onRun.mock.calls[0][1].readiness).toBe("waiting");
   });
 
   it("문서 검색 뒤 AI가 요약하는 카드에만 'AI 요약' 표시가 붙는다", () => {
@@ -135,9 +125,9 @@ describe("에이전트가 폼으로 받겠다고 할 때", () => {
     const { act } = await import("@testing-library/react");
     const { openForm } = await import("../chatStore");
     render(<CardLauncher picked={null} onRun={() => {}} />);
-    act(() => { openForm("rank", { pollutant: "sox", top_n: 3 }); });
+    act(() => { openForm("rank", { pollutant: "sox", top_n: 10 }); });
     expect(await screen.findByRole("form", { name: "순위 폼" })).toBeInTheDocument();
-    expect((screen.getByLabelText(/몇 곳/) as HTMLInputElement).value).toBe("3");
+    expect(screen.getByRole("radio", { name: "10곳" })).toHaveAttribute("aria-checked", "true"); // 몇 곳은 고르는 칸(12-14)
     expect(screen.getAllByText("에이전트가 채움").length).toBeGreaterThanOrEqual(2);
   });
 });

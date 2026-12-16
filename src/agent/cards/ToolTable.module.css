@@ -1,4 +1,4 @@
-.wrap { margin-top: 8px; max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.wrap { margin-top: 8px; max-height: min(480px, 60vh); overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .caption { padding: 6px 8px; text-align: left; font-weight: 700; color: var(--muted); font-size: 15px; }
 .table th, .table td { padding: 5px 8px; border-top: 1px solid var(--line); text-align: left; white-space: nowrap; }

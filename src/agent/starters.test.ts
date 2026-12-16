@@ -58,7 +58,7 @@ describe("첫 화면 카드 고르기", () => {
   it("아침(06~10시)에는 밤사이 바뀐 곳이 먼저(즐겨찾기가 있을 때만)", () => {
     expect(ids(scene({ hasFavorites: true }), 8)).toEqual(["s_overnight", "s_exceed_now", "s_missing"]);
     expect(ids(scene({ hasFavorites: false }), 8)).toEqual(["s_exceed_now", "s_missing", "s_rank_yday"]);
-    expect(ids(scene({ hasFavorites: true }), 14)).toEqual(["s_exceed_now", "s_missing", "s_fav_signal"]);
+    expect(ids(scene({ hasFavorites: true }), 14)).toEqual(["s_exceed_now", "s_missing", "s_rank_yday"]); // 신호등 카드는 12-14에 뺐다
   });
 
   it("숫자가 0이면 그 카드를 빼고 같은 group의 다음 후보를 올린다", () => {
@@ -69,7 +69,8 @@ describe("첫 화면 카드 고르기", () => {
 
   it("굴뚝을 고르면 상태별 카드, 서랍 카드와 같은 카드는 빼고 다음 후보로 채운다", () => {
     expect(ids(scene({ pickedState: "high" }))).toEqual(["p_margin", "p_exceed_month", "p_summary"]);
-    expect(ids(scene({ pickedState: "missing" }))).toEqual(["p_gaps", "p_device", "p_summary"]);
+    // 끊긴 굴뚝은 서랍이 빈 구간 카드라(12-15) 첫 화면의 빈 구간 카드는 빠진다
+    expect(ids(scene({ pickedState: "missing" }))).toEqual(["p_device", "p_summary"]);
     // 정상 굴뚝도 서랍에 추이 카드가 있으므로(12-08) 첫 화면에서는 추이를 빼고 다음 후보로 채운다
     expect(ids(scene({ pickedState: "normal" }))).toEqual(["p_compare", "p_region", "p_summary"]);
   });
@@ -88,7 +89,7 @@ describe("서랍 카드: 늘 1장, 상태에 따라 제목, 물질은 높은 쪽
   it("정상 굴뚝도 '최근 어떻게 변했나' 카드가 있고, 굴뚝을 못 골랐으면 없다", () => {
     expect(drawerCardOf("normal")?.id).toBe("d_trend_normal");
     expect(drawerCardOf("high")?.id).toBe("d_trend");
-    expect(drawerCardOf("missing")?.id).toBe("d_last_ok");
+    expect(drawerCardOf("missing")?.id).toBe("d_gaps"); // 12-15: 마지막 정상 수신 카드를 빼고 빈 구간으로
     expect(drawerCardOf(null)).toBeNull();
     expect(drawerCardFor(day, null)).toBeNull();
   });

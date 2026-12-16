@@ -3,6 +3,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import InlineForm from "./InlineForm";
+import { setPlaces } from "./places";
+
+setPlaces([{ id: "G1", name: "가나에너지", sido: "경기도", sigungu: "화성시", address: "", lon: 0, lat: 0, stacks: [{ key: "G1:1", code: "1" }, { key: "G1:2", code: "2" }] }]);
 
 function setup(onRephrase = vi.fn()) {
   const onRun = vi.fn();
@@ -17,7 +20,7 @@ describe("InlineForm", () => {
     expect(locked.getByText(/SOx/)).toBeInTheDocument();
     expect(locked.getAllByText("고정").length).toBeGreaterThanOrEqual(2); // 범위·물질
     expect(screen.queryByRole("radiogroup", { name: /물질/ })).toBeNull(); // 물질은 고를 수 없다
-    expect(screen.getAllByRole("textbox")).toHaveLength(1); // 이름 칸 하나만
+    expect(screen.getAllByRole("combobox")).toHaveLength(1); // 이름 칸 하나만(목록에서 고르는 칸, 12-14)
   });
 
   it("빈 칸이 비어 있으면 보내지 않고, 채우면 고정 값과 함께 계획을 보낸다", async () => {
@@ -25,11 +28,14 @@ describe("InlineForm", () => {
     await user.click(screen.getByRole("button", { name: "보기" }));
     expect(onRun).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox"), "가나에너지 1번");
+    await user.type(screen.getByRole("combobox"), "가나에너지 1");
+    await user.click(screen.getByRole("button", { name: "보기" }));
+    expect(onRun).not.toHaveBeenCalled(); // 적기만 하고 고르지 않았다
+    await user.click(screen.getByRole("option", { name: /가나에너지 1번 굴뚝/ }));
     await user.click(screen.getByRole("button", { name: "보기" }));
     expect(onRun).toHaveBeenCalledTimes(1);
     const plan = onRun.mock.calls[0][1];
-    expect(plan.args).toMatchObject({ scope: "stack_named", name: "가나에너지 1번", pollutant: "sox" });
+    expect(plan.args).toMatchObject({ scope: "stack_named", name: "가나에너지 1번 굴뚝", target: "G1:1", pollutant: "sox" });
     expect(screen.getByRole("button", { name: "보냈습니다" })).toBeDisabled(); // 한 번만 보낸다
   });
 

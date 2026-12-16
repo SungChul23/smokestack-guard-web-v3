@@ -299,11 +299,18 @@ export function friendlyError(e: Error, what: "ask" | "card"): { text: string; o
   return { text: `${what === "ask" ? "에이전트 호출" : "카드 실행"} 실패: ${s}`, offerCards: false };
 }
 
+/** 첫 화면 'AI 브리핑' 질문의 번호·대상. 질문 글을 고치지 않고 보내면 서버가 정해 둔 조회로 답한다(서버 app/briefing.py, 12-14). */
+export interface BriefingRef {
+  id: string;
+  target?: string;
+  region?: string;
+}
+
 /** 질문 보내기. 답이 오기 전에는 다음 질문을 받지 않는다. */
-export function sendMessage(text: string, ctx: ChatContext = { stackId: null, siteId: null }) {
+export function sendMessage(text: string, ctx: ChatContext = { stackId: null, siteId: null }, briefing?: BriefingRef) {
   if (busy()) return;
   addMsg({ who: "user", text });
-  if (CARD_URL) { askServer(text, ctx); return; }
+  if (CARD_URL) { askServer(text, ctx, briefing); return; }
   // 모델이 없으므로 답변을 만들지 않고, 연결 전이라는 안내만 보여 준다.
   const mine = epoch;
   timers.push(window.setTimeout(() => {
@@ -351,7 +358,7 @@ export function historyOf(messages: Msg[]) {
 }
 
 /** 자유 입력: 서버(/agent/ask)가 가드 → 모델이 도구 선택 → 코드 검사 → 도구 실행 → 출력을 하고, 지나온 단계를 trace로 돌려준다. */
-function askServer(text: string, _ctx: ChatContext) {
+function askServer(text: string, _ctx: ChatContext, briefing?: BriefingRef) {
   const mine = epoch;
   useChat.setState({ pending: true });
   const reply = (m: Omit<Msg, "id" | "who">) => {
@@ -365,7 +372,7 @@ function askServer(text: string, _ctx: ChatContext) {
   const context = {};
   // 서버 대화 기록이 있으면 대화 id만 보낸다(직전 대화는 서버가 기록으로 만든다). 없으면(첫 질문·로컬) 지금처럼 직전 3턴을 보낸다.
   const cid = useChat.getState().conversationId;
-  postJson(`${CARD_URL}/agent/ask`, cid ? { message: text, context, conversation_id: cid } : { message: text, context, history })
+  postJson(`${CARD_URL}/agent/ask`, { ...(cid ? { message: text, context, conversation_id: cid } : { message: text, context, history }), ...(briefing ? { briefing } : {}) })
     .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => null))?.detail ?? String(r.status)))))
     .then((r: AskReply) => {
       if (mine === epoch && r.conversation_id) useChat.setState({ conversationId: r.conversation_id });
