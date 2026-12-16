@@ -1,6 +1,7 @@
 // 추가 물질 5종(TSP·HCl·CO·NH3·HF) 메타데이터 및 보기 전용 시계열 도우미.
-// - model.ts의 Pollutant("nox" | "sox")와 StackSeries는 건드리지 않는다.
-// - 추가 물질은 굴뚝 상세 팝업·추세 분석의 보기 전용이며 단계·경고·AI·집계에 쓰지 않는다.
+// - model.ts의 Pollutant("nox" | "sox")는 건드리지 않는다. StackSeries의 TSP·HCl·CO 칸은 model.ts가 정의한다.
+// - 이 파일의 시계열은 굴뚝을 눌렀을 때 불러오는 그래프용(보기 전용)이다. 단계·경고·집계는
+//   /api/day의 서비스 조회 물질 5종(model.ts STAGE_ITEMS)으로 정하고, NH3·HF는 쓰지 않는다(12-16).
 // - 원시 측정값 옆에 단위(ppm, mg/Sm³ 등)는 미확정이므로 절대 붙이지 않는다.
 import { parseNumber, ratioOf, type Pollutant, type Raw } from "./model";
 

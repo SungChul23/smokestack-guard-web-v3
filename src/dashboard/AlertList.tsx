@@ -181,7 +181,7 @@ export default function AlertList({
     const spark = day ? recentSparkline(s.site, day, slot, 12) : null;
     const streak = day ? levelStreakAt(s.site, day, slot) : null;
     const pName = detail ? pollutantName(detail.pollutant) : "";
-    const ppmText = detail ? formatPpmPair(detail.value, detail.limit) : null;
+    const ppmText = detail ? formatPpmPair(detail.value, detail.limit, detail.pollutant ?? "nox") : null;
     const ratioText = s.ratio === null ? "—" : formatPct(s.ratio);
     const region = shortRegion(s.site);
 

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { planFromPreset } from "../agent/cards/plan";
 import { postPlan } from "../agent/chatStore";
 import { drawerCardFor } from "../agent/starters";
-import { formatSlot, siteStateAt, type DayData, type Site } from "../data/model";
+import { formatSlot, siteStateAt, type DayData, type Site, type StageExtraItem } from "../data/model";
 import { labelOf } from "../logic/status";
 import { isPreviewMode } from "../preview/mode"; // PREVIEW-ONLY
 import { useSelection } from "../state/selection";
@@ -25,6 +25,7 @@ import {
   stackRowsAt,
   worstDetailAt,
   type DetailTabKey,
+  type PollutantSnapshot,
 } from "./siteMetrics";
 import {
   aiWarningDescription,
@@ -447,6 +448,7 @@ export default function SiteDetailDrawer({
                   <th scope="col">굴뚝</th>
                   <th scope="col">NOx (현재/기준 · %)</th>
                   <th scope="col">SOx (현재/기준 · %)</th>
+                  <th scope="col">TSP·HCl·CO (%)</th>
                   <th scope="col">단계</th>
                 </tr>
               </thead>
@@ -509,6 +511,17 @@ export default function SiteDetailDrawer({
                           </>
                         ) : (
                           <span className={styles.cellMuted}>{r.sox.raw ?? "—"}</span>
+                        )}
+                      </td>
+                      <td className={styles.numCell}>
+                        {Object.keys(r.extras).length === 0 ? (
+                          <span className={styles.cellMuted}>—</span>
+                        ) : (
+                          (Object.entries(r.extras) as [StageExtraItem, PollutantSnapshot][]).map(([it, x]) => (
+                            <span key={it} className={styles.cellPpm}>
+                              {pollutantName(it)} {x.ratio !== null ? formatPct(x.ratio) : (x.raw ?? "—")}
+                            </span>
+                          ))
                         )}
                       </td>
                       <td className={styles.levelCell}>

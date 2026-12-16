@@ -285,7 +285,7 @@ export default function NoticesPage({
                     const site = siteMap.get(it.siteId);
                     const region = site ? shortRegion(site) : "";
                     const worst = site ? worstDetailAt(site, day, latestSlot) : null;
-                    const ppmText = worst ? formatPpmPair(worst.value, worst.limit) : null;
+                    const ppmText = worst ? formatPpmPair(worst.value, worst.limit, worst.pollutant ?? "nox") : null;
                     const streak = site ? levelStreakAt(site, day, latestSlot) : null;
                     const duration = streak?.durationLabel || null;
                     const isFavorite = favoriteSet.has(it.siteId);
