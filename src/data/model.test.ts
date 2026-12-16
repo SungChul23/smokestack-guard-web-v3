@@ -6,9 +6,8 @@ import {
   parseNumber,
   ratioOf,
   siteStateAt,
-  nowRatio,
+  extraRatioAt,
   stackRatioAt,
-  trendRatioAt,
   type DayData,
   type Site,
 } from "./model";
@@ -76,16 +75,15 @@ describe("굴뚝·사업장 판정", () => {
     expect(s.ratio).toBeNull();
     expect(s.level).toBeNull();
   });
-  it("최신 칸은 TSP·HCl·CO(now)까지 5종 중 큰 값으로 정하고, 지난 칸은 NOx·SOx만 본다(12-16)", () => {
-    const s = { nox: ["50", "40"], sox: [null, null], noxLimit: "100", soxLimit: null, now: { tsp: "18", tspLimit: "20", hcl: "보수중", hclLimit: null } };
-    expect(nowRatio(s, "tsp", 1)).toBe(90);
-    expect(nowRatio(s, "hcl", 1)).toBeNull(); // 상태 문구는 비율이 아니다
-    expect(nowRatio(s, "co", 1)).toBeNull(); // 그 칸에 없는 물질
-    expect(nowRatio(s, "tsp", 0)).toBeNull(); // 최신 칸이 아니다
+  it("굴뚝 비율은 서비스 조회 물질 5종(TSP·HCl·CO 포함) 중 큰 값이다(12-16)", () => {
+    const s = { nox: ["50", "40"], sox: [null, null], noxLimit: "100", soxLimit: null, tsp: ["5", "18"], tspLimit: "20", hcl: ["보수중", null], hclLimit: "10" };
+    expect(extraRatioAt(s, "tsp", 1)).toBe(90);
+    expect(extraRatioAt(s, "tsp", 0)).toBe(25);
+    expect(extraRatioAt(s, "hcl", 0)).toBeNull(); // 상태 문구는 비율이 아니다
+    expect(extraRatioAt(s, "co", 1)).toBeNull(); // 재지 않는 물질(칸 없음)
     expect(stackRatioAt(s, 1)).toBe(90);
-    expect(trendRatioAt(s, 1)).toBe(40);
     expect(stackRatioAt(s, 0)).toBe(50);
-    const only = { nox: [null], sox: [null], noxLimit: null, soxLimit: null, now: { co: "60", coLimit: "50" } };
+    const only = { nox: [null], sox: [null], noxLimit: null, soxLimit: null, co: ["60"], coLimit: "50" };
     expect(siteStateAt(site("D", ["1"]), { times: [0], stacks: { "D:1": only } }, 0).level).toBe("exceed");
   });
   it("단계별 개수는 정상·공백을 세지 않는다", () => {

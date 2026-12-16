@@ -15,10 +15,10 @@ import {
 } from "../../data/items";
 import {
   formatSlot,
-  NOW_ITEMS,
-  nowRatio,
+  STAGE_EXTRA_ITEMS,
+  extraRatioAt,
   ratioOf,
-  trendRatioAt,
+  stackRatioAt,
   type DayData,
   type GeoRegion,
   type Site,
@@ -2033,8 +2033,8 @@ export default function BentoDashboard({
                                 <th>단계</th>
                                 <th>NOx</th>
                                 <th>SOx</th>
-                                {/* 12-16: 서비스 조회 물질 5종. TSP·HCl·CO는 최신 칸에만 값이 온다 */}
-                                {NOW_ITEMS.map((i) => (
+                                {/* 12-16: 서비스 조회 물질 5종 */}
+                                {STAGE_EXTRA_ITEMS.map((i) => (
                                   <th key={i}>{ITEM_META[i].chipLabel}</th>
                                 ))}
                                 <th style={{ textAlign: "right" }}>즐겨찾기</th>
@@ -2085,8 +2085,8 @@ export default function BentoDashboard({
                                     <td style={{ color: "var(--sox)", fontWeight: 600 }}>
                                       {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
                                     </td>
-                                    {NOW_ITEMS.map((i) => {
-                                      const r = nowRatio(s, i, slot);
+                                    {STAGE_EXTRA_ITEMS.map((i) => {
+                                      const r = extraRatioAt(s, i, slot);
                                       return (
                                         <td key={i} style={{ fontWeight: 600 }}>
                                           {r !== null ? `${r.toFixed(1)}%` : "—"}
@@ -2183,8 +2183,8 @@ export default function BentoDashboard({
                                     {soxR !== null ? `${soxR.toFixed(1)}%` : "—"}
                                   </strong>
                                 </span>
-                                {NOW_ITEMS.map((i) => {
-                                  const r = nowRatio(s, i, slot);
+                                {STAGE_EXTRA_ITEMS.map((i) => {
+                                  const r = extraRatioAt(s, i, slot);
                                   return r === null ? null : (
                                     <span key={i} className={styles.alertMobileMetricPill}>
                                       <span style={{ color: "var(--text-2)" }}>{ITEM_META[i].chipLabel}</span>
@@ -2397,6 +2397,9 @@ export default function BentoDashboard({
                                 <th>시각</th>
                                 <th style={{ color: "var(--nox)" }}>NOx 비율</th>
                                 <th style={{ color: "var(--sox)" }}>SOx 비율</th>
+                                {STAGE_EXTRA_ITEMS.map((it) => (
+                                  <th key={it}>{ITEM_META[it].chipLabel} 비율</th>
+                                ))}
                                 <th>최대 비율</th>
                               </tr>
                             </thead>
@@ -2408,12 +2411,20 @@ export default function BentoDashboard({
                                   const s = ready.day.stacks[`${trendState.site.id}:${code}`];
                                   const n = s ? ratioOf(s.nox[i] ?? null, s.noxLimit) : null;
                                   const x = s ? ratioOf(s.sox[i] ?? null, s.soxLimit) : null;
-                                  const mx = trendRatioAt(s, i); // 이 표는 NOx·SOx 칸이라 둘 중 큰 값
+                                  const mx = stackRatioAt(s, i); // 서비스 조회 물질 5종 중 큰 값
                                   return (
                                     <tr key={i}>
                                       <td>{formatSlot(ready.day.times[i])}</td>
                                       <td style={{ color: "var(--nox)", fontWeight: 600 }}>{n !== null ? `${n.toFixed(1)}%` : "—"}</td>
                                       <td style={{ color: "var(--sox)", fontWeight: 600 }}>{x !== null ? `${x.toFixed(1)}%` : "—"}</td>
+                                      {STAGE_EXTRA_ITEMS.map((it) => {
+                                        const r = extraRatioAt(s, it, i);
+                                        return (
+                                          <td key={it} style={{ fontWeight: 600 }}>
+                                            {r !== null ? `${r.toFixed(1)}%` : "—"}
+                                          </td>
+                                        );
+                                      })}
                                       <td style={{ fontWeight: 600 }}>{mx !== null ? `${mx.toFixed(1)}%` : "—"}</td>
                                     </tr>
                                   );

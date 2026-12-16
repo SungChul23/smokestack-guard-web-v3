@@ -1,6 +1,6 @@
 // 공지(롤링 배너·스티커)의 판정·정렬(순수 함수). 옛 웹 notice-banner-core.js를 옮겼다.
 // 판정은 지도 시간대 슬라이더가 아니라 **최신 데이터**(마지막 칸)를 현재 상태로 본다.
-import { stackRatioAt, trendRatioAt, type DayData, type Site } from "../data/model";
+import { stackRatioAt, type DayData, type Site } from "../data/model";
 import { levelOf, type LevelKey } from "../logic/status";
 
 /** 최신 값이 이 칸 수(30분 × 6 = 3시간)보다 오래됐으면 현재 상황으로 알리지 않는다(옛 웹의 3시간 규칙) */
@@ -105,7 +105,7 @@ export function buildRisingNotices(
       let latestVal: number | null = null;
       let latestIdx = -1;
       for (let i = last; i > last - STALE_SLOTS && i >= 0; i--) {
-        const r = trendRatioAt(s, i); // 상승은 같은 기준(NOx·SOx)끼리 비교한다(12-16)
+        const r = stackRatioAt(s, i);
         if (r !== null) {
           latestVal = r;
           latestIdx = i;
@@ -120,7 +120,7 @@ export function buildRisingNotices(
 
       let firstVal: number | null = null;
       for (let i = windowStart; i < latestIdx; i++) {
-        const r = trendRatioAt(s, i);
+        const r = stackRatioAt(s, i);
         if (r !== null) {
           firstVal = r;
           break;

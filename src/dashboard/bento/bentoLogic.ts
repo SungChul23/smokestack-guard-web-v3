@@ -5,7 +5,7 @@ import {
   formatSlot,
   parseNumber,
   ratioOf,
-  trendRatioAt,
+  stackRatioAt,
   type DayData,
   type Raw,
   type Site,
@@ -65,8 +65,7 @@ export interface RiskExceedDelta {
   badgeText: string;
 }
 
-/** 위험+초과 사업장 수 및 직전 시점(30분 전) 대비 변화.
- *  current는 단계 기준(5종). 변화는 지난 칸에 TSP·HCl·CO가 없어 NOx·SOx 기준끼리 센다(12-16) */
+/** 위험+초과 사업장 수 및 직전 시점(30분 전) 대비 변화 */
 export function computeRiskExceedDelta(
   sites: readonly Site[],
   day: DayData,
@@ -75,12 +74,9 @@ export function computeRiskExceedDelta(
   const curCounts = countByLevel(allSiteStates([...sites], day, slot));
   const current = curCounts.risk + curCounts.exceed;
   const prevSlot = Math.max(0, slot - 1);
-  const riskExceed = (at: number) => {
-    const c = countByLevel(allSiteStates([...sites], day, at, trendRatioAt));
-    return c.risk + c.exceed;
-  };
-  const delta = riskExceed(slot) - riskExceed(prevSlot);
-  const previous = current - delta;
+  const prevCounts = countByLevel(allSiteStates([...sites], day, prevSlot));
+  const previous = prevCounts.risk + prevCounts.exceed;
+  const delta = current - previous;
   const direction: "up" | "down" | "flat" = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
   const badgeText =
     delta === 0 ? "30분 전과 같음" : `30분 전보다 ${Math.abs(delta)}곳`;
@@ -118,13 +114,11 @@ export function buildWatchlistEntries(
       const spark: number[] = [];
       const start = Math.max(0, slot - 11);
       for (let i = start; i <= slot; i++) {
-        const v = trendRatioAt(series, i);
+        const v = stackRatioAt(series, i);
         if (v !== null) spark.push(v);
       }
-      // 증감은 같은 기준(NOx·SOx)끼리: 지난 칸에는 TSP·HCl·CO가 없다(12-16)
-      const trendNow = trendRatioAt(series, slot) ?? st.ratio!;
-      const prevRatio = trendRatioAt(series, Math.max(0, slot - 2)) ?? trendNow;
-      const deltaPp = Math.round((trendNow - prevRatio) * 10) / 10;
+      const prevRatio = stackRatioAt(series, Math.max(0, slot - 2)) ?? st.ratio!;
+      const deltaPp = Math.round((st.ratio! - prevRatio) * 10) / 10;
       const fc = forecastBySiteId.get(st.site.id);
       const grade = fc ? riskGradeOf(fc) : null;
       const priority =
@@ -176,13 +170,12 @@ export function buildFavoriteStackEntries(
     const spark: number[] = [];
     const start = Math.max(0, slot - 11);
     for (let i = start; i <= slot; i++) {
-      const v = trendRatioAt(series, i);
+      const v = stackRatioAt(series, i);
       if (v !== null) spark.push(v);
     }
     const curRatio = st.ratio ?? spark[spark.length - 1] ?? 0;
-    const trendNow = trendRatioAt(series, slot) ?? curRatio;
-    const prevRatio = trendRatioAt(series, Math.max(0, slot - 2)) ?? trendNow;
-    const deltaPp = Math.round((trendNow - prevRatio) * 10) / 10;
+    const prevRatio = stackRatioAt(series, Math.max(0, slot - 2)) ?? curRatio;
+    const deltaPp = Math.round((curRatio - prevRatio) * 10) / 10;
     const fc = forecastBySiteId.get(st.site.id);
     const grade = fc ? riskGradeOf(fc) : null;
     out.push({

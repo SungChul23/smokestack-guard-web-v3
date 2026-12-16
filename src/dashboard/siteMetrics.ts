@@ -1,13 +1,18 @@
 // 사업장별 파생 지표(순수 함수): 내 사업장·경고 목록·상세 서랍(개요·굴뚝별·사업장 탭)에서 공유한다.
 import {
+  STAGE_EXTRA_ITEMS,
+  STAGE_ITEMS,
+  itemLimit,
+  itemRaws,
   parseNumber,
-  pollutantLimit,
-  pollutantRaw,
   ratioOf,
   siteStateAt,
+  stackRatioAt,
   type DayData,
-  type Pollutant,
   type Site,
+  type StackSeries,
+  type StageExtraItem,
+  type StageItem,
 } from "../data/model";
 import { levelOf, type LevelKey } from "../logic/status";
 
@@ -24,7 +29,8 @@ export interface PollutantSnapshot {
 
 export interface WorstDetail extends PollutantSnapshot {
   stackCode: string | null;
-  pollutant: Pollutant | null;
+  /** 가장 높은 비율의 물질(서비스 조회 물질 5종 중) */
+  pollutant: StageItem | null;
 }
 
 export interface SparklineSummary {
@@ -46,6 +52,8 @@ export interface StackRowSummary {
   key: string;
   nox: PollutantSnapshot;
   sox: PollutantSnapshot;
+  /** TSP·HCl·CO 중 그 굴뚝이 재는 물질만(12-16) */
+  extras: Partial<Record<StageExtraItem, PollutantSnapshot>>;
   worstRatio: number | null;
   worstLevel: LevelKey | null;
 }
@@ -58,11 +66,11 @@ export function shortRegion(site: Pick<Site, "sido" | "sigungu">): string {
   return `${site.sido} ${site.sigungu}`.trim() || "지역 정보 없음";
 }
 
+const ITEM_NAME: Record<StageItem, string> = { nox: "NOx", sox: "SOx", tsp: "TSP", hcl: "HCl", co: "CO" };
+
 /** 물질 표시 이름 */
-export function pollutantName(p: Pollutant | null): string {
-  if (p === "nox") return "NOx";
-  if (p === "sox") return "SOx";
-  return "";
+export function pollutantName(p: StageItem | null): string {
+  return p ? ITEM_NAME[p] : "";
 }
 
 /** ppm 숫자 표시: 측정값은 소수 1자리(예: 57.0), 기준값은 정수면 정수(예: 50) */
@@ -76,9 +84,19 @@ export function formatLimitPpm(v: number | null): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
 }
 
-export function formatPpmPair(value: number | null, limit: number | null): string | null {
+/** 측정값 / 기준값. 단위 ppm은 NOx·SOx에만 붙인다(TSP·HCl·CO 단위는 미확정이라 붙이지 않는다) */
+export function formatPpmPair(value: number | null, limit: number | null, item: StageItem = "nox"): string | null {
   if (value === null || limit === null) return null;
-  return `${formatMeasurePpm(value)} / ${formatLimitPpm(limit)} ppm`;
+  const unit = item === "nox" || item === "sox" ? " ppm" : "";
+  return `${formatMeasurePpm(value)} / ${formatLimitPpm(limit)}${unit}`;
+}
+
+function snapshotOf(s: StackSeries | undefined, item: StageItem, slot: number): PollutantSnapshot {
+  if (!s) return { value: null, limit: null, raw: null, ratio: null, level: null };
+  const raw = itemRaws(s, item)[slot] ?? null;
+  const limitRaw = itemLimit(s, item);
+  const r = ratioOf(raw, limitRaw);
+  return { value: parseNumber(raw), limit: parseNumber(limitRaw), raw, ratio: r, level: levelOf(r) };
 }
 
 /** 특정 시점에서 사업장의 가장 높은 비율 굴뚝·물질·실측값·기준값 */
@@ -95,20 +113,10 @@ export function worstDetailAt(site: Site, day: DayData, slot: number): WorstDeta
   for (const st of site.stacks) {
     const s = day.stacks[st.key];
     if (!s) continue;
-    for (const p of ["nox", "sox"] as const) {
-      const raw = pollutantRaw(s, p)[slot] ?? null;
-      const limitRaw = pollutantLimit(s, p);
-      const r = ratioOf(raw, limitRaw);
-      if (r !== null && (best.ratio === null || r > best.ratio)) {
-        best = {
-          stackCode: st.code,
-          pollutant: p,
-          value: parseNumber(raw),
-          limit: parseNumber(limitRaw),
-          raw,
-          ratio: r,
-          level: levelOf(r),
-        };
+    for (const p of STAGE_ITEMS) {
+      const snap = snapshotOf(s, p, slot);
+      if (snap.ratio !== null && (best.ratio === null || snap.ratio > best.ratio)) {
+        best = { stackCode: st.code, pollutant: p, ...snap };
       }
     }
   }
@@ -172,32 +180,19 @@ export function missingSlotsCount(site: Site, day: DayData, slot: number): numbe
   return missing;
 }
 
-/** 굴뚝별 NOx·SOx 현재값 / 기준 / 비율 / 단계 표 데이터 */
+/** 굴뚝별 현재값 / 기준 / 비율 / 단계 표 데이터. 단계는 서비스 조회 물질 5종 중 가장 높은 비율 */
 export function stackRowsAt(site: Site, day: DayData, slot: number): StackRowSummary[] {
   return site.stacks.map((st) => {
     const s = day.stacks[st.key];
-    const snap = (p: Pollutant): PollutantSnapshot => {
-      if (!s) return { value: null, limit: null, raw: null, ratio: null, level: null };
-      const raw = pollutantRaw(s, p)[slot] ?? null;
-      const limitRaw = pollutantLimit(s, p);
-      const r = ratioOf(raw, limitRaw);
-      return {
-        value: parseNumber(raw),
-        limit: parseNumber(limitRaw),
-        raw,
-        ratio: r,
-        level: levelOf(r),
-      };
-    };
-    const nox = snap("nox");
-    const sox = snap("sox");
-    const worstRatio =
-      nox.ratio === null ? sox.ratio : sox.ratio === null ? nox.ratio : Math.max(nox.ratio, sox.ratio);
+    const extras: Partial<Record<StageExtraItem, PollutantSnapshot>> = {};
+    for (const it of STAGE_EXTRA_ITEMS) if (s?.[it]) extras[it] = snapshotOf(s, it, slot);
+    const worstRatio = stackRatioAt(s, slot);
     return {
       code: st.code,
       key: st.key,
-      nox,
-      sox,
+      nox: snapshotOf(s, "nox", slot),
+      sox: snapshotOf(s, "sox", slot),
+      extras,
       worstRatio,
       worstLevel: levelOf(worstRatio),
     };

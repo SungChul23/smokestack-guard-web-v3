@@ -17,8 +17,8 @@ beforeEach(() => {
   document.documentElement.dataset.effects = "off";
 });
 
-describe("추가 물질 불변성 — 단계·경고·집계에 전혀 쓰이지 않음", () => {
-  it("추가 물질이 기준의 300%를 넘어도 사업장 단계·집계·최악 물질은 NOx·SOx로만 계산된다", () => {
+describe("단계 물질 — 서비스 조회 물질 5종(12-16)", () => {
+  it("TSP가 기준의 300%면 사업장 단계·집계·최악 물질에 들어가고, NH3·HF는 넘어도 쓰지 않는다", () => {
     const sites: Site[] = [
       {
         id: "S-1",
@@ -33,7 +33,7 @@ describe("추가 물질 불변성 — 단계·경고·집계에 전혀 쓰이지
     ];
     const baseTimes = [Date.UTC(2026, 3, 10, 0, 0), Date.UTC(2026, 3, 10, 0, 30)];
 
-    // 서버 응답에 추가 물질(tsp: 60 / 기준 20 = 300%) 필드가 섞여 들어온 상황 시뮬레이션
+    // tsp: 60 / 기준 20 = 300%. nh3: 50 / 10 = 500%(서비스가 조회하지 않는 물질이라 서버가 주지 않지만, 와도 무시)
     const dayWithExtra = {
       times: baseTimes,
       stacks: {
@@ -44,28 +44,29 @@ describe("추가 물질 불변성 — 단계·경고·집계에 전혀 쓰이지
           soxLimit: "100",
           tsp: ["60", "60"],
           tspLimit: "20",
+          nh3: ["50", "50"],
+          nh3Limit: "10",
         },
       },
     } as unknown as DayData;
 
     const states = allSiteStates(sites, dayWithExtra, 1);
-    expect(states[0].ratio).toBe(25);
-    expect(states[0].level).toBe("ok");
+    expect(states[0].ratio).toBe(300);
+    expect(states[0].level).toBe("exceed");
 
     const counts = countByLevel(states);
-    expect(counts.exceed).toBe(0);
-    expect(counts.risk).toBe(0);
-    expect(counts.warn).toBe(0);
-    expect(counts.caution).toBe(0);
+    expect(counts.exceed).toBe(1);
+    expect(counts.risk + counts.warn + counts.caution).toBe(0);
 
     const worst = worstDetailAt(sites[0], dayWithExtra, 1);
-    expect(worst.pollutant).toBe("nox");
-    expect(worst.ratio).toBe(25);
-    expect(worst.level).toBe("ok");
+    expect(worst.pollutant).toBe("tsp");
+    expect(worst.ratio).toBe(300);
+    expect(worst.level).toBe("exceed");
 
     const rows = stackRowsAt(sites[0], dayWithExtra, 1);
-    expect(rows[0].worstRatio).toBe(25);
-    expect(rows[0].worstLevel).toBe("ok");
+    expect(rows[0].worstRatio).toBe(300);
+    expect(rows[0].worstLevel).toBe("exceed");
+    expect(Object.keys(rows[0].extras)).toEqual(["tsp"]);
 
     // 추가 물질 비율 자체는 300%임을 교차 확인
     expect(extraRatioOf("60", "20")).toBe(300);
