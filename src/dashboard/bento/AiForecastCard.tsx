@@ -20,6 +20,7 @@ import {
   riskGradeOf,
 } from "../../forecast/forecastLogic";
 import { OUTCOME_LABEL, type ForecastItem, type ForecastStatus, type StackForecast } from "../../forecast/types";
+import { appNow } from "../../replay/clock";
 import styles from "./BentoDashboard.module.css";
 
 interface AiForecastCardProps {
@@ -384,13 +385,13 @@ export default function AiForecastCard({
   const reduced = useReducedMotion();
   const skipAnim = !!reduced || isEffectsOff() || import.meta.env.MODE === "test";
 
-  const [tickNow, setTickNow] = useState<number>(() => nowMs ?? Date.now());
+  const [tickNow, setTickNow] = useState<number>(() => nowMs ?? appNow());
   useEffect(() => {
     if (nowMs !== undefined) {
       setTickNow(nowMs);
       return;
     }
-    const id = window.setInterval(() => setTickNow(Date.now()), 60_000);
+    const id = window.setInterval(() => setTickNow(appNow()), 60_000);
     return () => window.clearInterval(id);
   }, [nowMs]);
   const effectiveNowMs = nowMs ?? tickNow;

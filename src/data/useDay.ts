@@ -5,6 +5,8 @@ import { apiGet } from "../api";
 import type { DayData, GeoRegion, Site } from "./model";
 import { loadPreviewData } from "../preview/fakeData"; // PREVIEW-ONLY
 import { isPreviewMode } from "../preview/mode"; // PREVIEW-ONLY
+import { isReplayMode } from "../replay/clock";
+import { loadReplayData } from "../replay/data";
 
 export interface DashboardData {
   sites: Site[];
@@ -43,6 +45,7 @@ async function getJson<T>(url: string): Promise<T> {
 
 /** 운영(빌드)은 서버 API, 개발은 dev-data. VITE_DATA_SOURCE=api|dev 로 바꿀 수 있다 */
 export function usesApi(): boolean {
+  if (isReplayMode()) return true; // 정적 기록 파일을 읽지만 갱신 주기와 화면은 운영과 같다
   const pick = import.meta.env.VITE_DATA_SOURCE;
   if (isPreviewMode() && !pick) return false; // PREVIEW-ONLY
   return pick === "api" || (pick !== "dev" && import.meta.env.PROD);
@@ -82,6 +85,7 @@ export async function loadApiData(getToken: () => string | undefined): Promise<D
 }
 
 export function makeLoader(getToken: () => string | undefined): () => Promise<DashboardData> {
+  if (isReplayMode()) return () => loadReplayData(loadGeo);
   if (isPreviewMode() && !import.meta.env.VITE_DATA_SOURCE) return () => loadPreviewData(loadGeo); // PREVIEW-ONLY
   return () => (usesApi() ? loadApiData(getToken) : loadDevData());
 }

@@ -27,6 +27,9 @@ import { fillHistory } from "../forecast/history";
 import type { ForecastStatus, StackForecast } from "../forecast/types";
 import { getPreviewExtraSeries, previewMeasuredItems } from "../preview/fakeData"; // PREVIEW-ONLY
 import { isPreviewMode, PREVIEW_FRESHNESS_OFFSET_MS } from "../preview/mode"; // PREVIEW-ONLY
+import { appNow, isReplayMode } from "../replay/clock";
+import { fetchReplaySeries } from "../replay/data";
+import { useLocalFavorites } from "../replay/favorites";
 import { setSmokeLiveToken } from "../smokeLive/api";
 import { useSelection } from "../state/selection";
 import ChartStylePanel from "./ChartStylePanel";
@@ -47,12 +50,14 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   tokenRef.current = accessToken;
   const loader = useMemo(() => load ?? makeLoader(() => tokenRef.current), [load]);
   const live = !load && usesApi();
+  const replay = isReplayMode();
   const state = useDashboardData(loader, live);
   useEffect(() => {
     setAgentToken(accessToken);
     setSmokeLiveToken(accessToken);
   }, [accessToken]); // 에이전트·실시간 라이브 요청에도 같은 로그인 토큰을 붙인다
-  useFavoritesSync(accessToken, live);
+  useFavoritesSync(accessToken, live && !replay);
+  useLocalFavorites(replay);
 
   const favoriteNotice = useSelection((s) => s.favoriteNotice);
   const favorites = useSelection((s) => s.favorites);
@@ -67,9 +72,10 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
   const [agentSiteContext, setAgentSiteContext] = useState<AgentSiteContext | null>(null);
   const [trendStackKey, setTrendStackKey] = useState<string | null>(null);
   const previewMode = isPreviewMode();
+  const sampleForecasts = previewMode || replay; // 예측이 예시 수치다
   const [rawForecasts, setRawForecasts] = useState<StackForecast[]>([]);
   const [forecastStatus, setForecastStatus] = useState<ForecastStatus>(
-    previewMode ? "preview" : "loading",
+    sampleForecasts ? "preview" : "loading",
   );
   const [forecastAsOf, setForecastAsOf] = useState<string | null>(null);
   // 계산 시각: 'AI 예측 지연'은 이 시각으로 판단한다(as_of는 공개 자료 지연으로 평소 1~2시간 전)
@@ -87,13 +93,13 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
           setForecastAsOf(bundle.as_of);
           setForecastGeneratedAt(bundle.generated_at);
           setForecastStatus(
-            previewMode ? "preview" : bundle.forecasts.length > 0 ? "ready" : "empty",
+            sampleForecasts ? "preview" : bundle.forecasts.length > 0 ? "ready" : "empty",
           );
         })
         .catch(() => {
           if (!alive) return;
           // 오류 시 기존에 화면에 있던 예측 데이터(rawForecasts, forecastAsOf)는 지우지 않는다.
-          setForecastStatus(previewMode ? "preview" : "error");
+          setForecastStatus(sampleForecasts ? "preview" : "error");
         });
     };
 
@@ -114,7 +120,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [accessToken, previewMode]);
+  }, [accessToken, previewMode, sampleForecasts]);
 
   const ready = state.status === "ready" ? state.data : null;
 
@@ -151,7 +157,9 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
     firstTime.current = first;
     if (prev === null || first === null || prev === first) return;
     const shift = Math.round((first - prev) / (30 * 60 * 1000));
-    setSlotPick((p) => (p === null || p - shift < 0 ? null : p - shift));
+    // 재생이 수요일 밤에서 목요일 처음으로 돌아가면 shift가 크게 음수다
+    const count = ready?.day.times.length ?? 0;
+    setSlotPick((p) => (p === null || p - shift < 0 || p - shift >= count ? null : p - shift));
   }, [ready]);
 
   // 기본 칸: 마지막 칸이 일부만 찼으면(공단이 일부 굴뚝만 내려준 때) 충분히 찬 마지막 칸(12-09)
@@ -197,6 +205,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
     () =>
       live
         ? (key: string, items?: ExtraItem) => {
+            if (replay) return fetchReplaySeries(key);
             const token = tokenRef.current;
             if (!token) return Promise.reject(new Error("로그인 정보가 없다"));
             const base = `/api/series?stack=${encodeURIComponent(key)}`;
@@ -204,7 +213,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
             return apiGet<SeriesDayData>(token, path);
           }
         : null,
-    [live],
+    [live, replay],
   );
   const detailStackKey = selected
     ? (selected.stacks.find((s) => s.code === (selectedStackCode ?? agentContextNow?.stackCode)) ?? selected.stacks[0])?.key ?? null
@@ -302,7 +311,7 @@ export default function DashboardApp({ load, accessToken, ...props }: Props) {
           sites={ready.sites}
           day={ready.day}
           latestMs={latestMs}
-          freshnessNowMs={freshnessNowMs}
+          freshnessNowMs={replay ? appNow() : freshnessNowMs}
           favoriteIds={favorites}
           mode="rising"
           detailOpen={Boolean(selectedSiteId)}

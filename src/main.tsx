@@ -5,13 +5,18 @@ import App from "./App";
 import { oidcConfig } from "./auth";
 import "./theme/tokens.css";
 import { ThemeProvider } from "./theme/theme";
+import { isReplayMode } from "./replay/clock";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
-      <AuthProvider {...oidcConfig}>
+      {isReplayMode() ? (
         <App />
-      </AuthProvider>
+      ) : (
+        <AuthProvider {...oidcConfig}>
+          <App />
+        </AuthProvider>
+      )}
     </ThemeProvider>
   </StrictMode>,
 );

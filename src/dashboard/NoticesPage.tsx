@@ -1,6 +1,7 @@
 // 옵시디언 벤토 스타일 알림 센터 오버레이:
 // - 상단 알림(벨) 버튼을 누르면 최신 벤토 디자인(다크 #141416 / 라이트 #FFFFFF, 블러 배경, 스프링 필터 탭)으로 열린다.
 // - 굴뚝 카드를 눌러 상세 오버레이를 열어도 알림 창이 닫히지 않고 유지되어, 상세를 닫으면 바로 알림 목록으로 돌아온다.
+import { isReplayMode } from "../replay/clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatSlot, type DayData, type Site } from "../data/model";
@@ -145,6 +146,7 @@ export default function NoticesPage({
   const isRising = mode === "rising";
   const latestSlot = Math.max(day.times.length - 1, 0);
   const fresh = computeFreshness(latestMs, freshnessNowMs);
+  const noticeTitle = `${isReplayMode() ? "" : "실시간 "}${isRising ? "상승 추세 알림" : "경보 알림"}`;
   const liveLabel =
     fresh.status === "live"
       ? "LIVE"
@@ -172,7 +174,7 @@ export default function NoticesPage({
             className={styles.sheet}
             role="dialog"
             aria-modal="true"
-            aria-label={isRising ? "실시간 상승 추세 알림" : "실시간 경보 알림"}
+            aria-label={noticeTitle}
             initial={reduced ? false : { opacity: 0, y: 18, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduced ? undefined : { opacity: 0, y: 12, scale: 0.985 }}
@@ -195,7 +197,7 @@ export default function NoticesPage({
                 <div className={styles.titleBlock}>
                   <div className={styles.titleRow}>
                     <h2 className={styles.title}>
-                      {isRising ? "실시간 상승 추세 알림" : "실시간 경보 알림"}
+                      {noticeTitle}
                     </h2>
                     <span className={styles.totalPill}>{items.length}곳</span>
                   </div>

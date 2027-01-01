@@ -5,6 +5,7 @@
 // - 사이드(기본)/전체 모드, Esc는 최근 대화 → 전체 → 사이드 → 닫기. 폭 640px 이하에서는 전체 시트(이동·크기 조절 없음).
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isPreviewMode } from "../preview/mode"; // PREVIEW-ONLY
+import { isReplayMode } from "../replay/clock";
 import { useSelection } from "../state/selection";
 import AgentMarkdown from "./AgentMarkdown";
 import {
@@ -63,7 +64,9 @@ export const PLACEHOLDERS = [
 ];
 const STEP = 16, BIG_STEP = 64;
 const RECENT_CLOSE_MS = 160;
-const NEW_CHAT_TOAST_TEXT = "새 대화를 시작했어요 · 이전 대화는 '최근 대화'에서 열 수 있어요";
+const NEW_CHAT_TOAST_TEXT = isReplayMode()
+  ? "새 대화를 시작했어요"
+  : "새 대화를 시작했어요 · 이전 대화는 '최근 대화'에서 열 수 있어요";
 
 const vp = (): G.Viewport => ({
   w: document.documentElement.clientWidth || window.innerWidth,
@@ -833,25 +836,28 @@ export default function AgentWindow({
               </button>
             </>
           )}
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.headerAction}`}
-            aria-label="최근 대화"
-            aria-expanded={recentOpen}
-            title="최근 대화: 서버에 남은 내 대화를 골라 이어 갑니다(보존 1달)"
-            disabled={!CARD_URL || pending}
-            onClick={toggleRecent}
-          >
-            {/* 시계 모양: 지난 대화 */}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-            <span className={styles.btnLabel}>최근 대화</span>
-            <span className={styles.mobileBtnLabel}>최근</span>
-          </button>
+          {/* 기록 재생에는 로그인이 없어 대화를 서버에 저장하지 않는다 */}
+          {!isReplayMode() && (
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.headerAction}`}
+              aria-label="최근 대화"
+              aria-expanded={recentOpen}
+              title="최근 대화: 서버에 남은 내 대화를 골라 이어 갑니다(보존 1달)"
+              disabled={!CARD_URL || pending}
+              onClick={toggleRecent}
+            >
+              {/* 시계 모양: 지난 대화 */}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+              <span className={styles.btnLabel}>최근 대화</span>
+              <span className={styles.mobileBtnLabel}>최근</span>
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.btn} ${styles.headerAction}`}
             aria-label="새 대화 시작"
-            title="새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다('최근 대화'에서 다시 열 수 있습니다)."
+            title={isReplayMode() ? "새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다." : "새 대화: 지금 대화를 화면에서 지우고 새로 시작합니다. 이전 대화는 서버에 보존 기간(1달) 동안 남습니다('최근 대화'에서 다시 열 수 있습니다)."}
             disabled={messages.length === 0 && !pending}
             onClick={handleNewChat}
           >

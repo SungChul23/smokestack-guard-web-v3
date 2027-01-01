@@ -11,5 +11,7 @@ interface ImportMetaEnv {
   readonly VITE_CARD_URL?: string;
   /** 로컬 개발(npm run dev)에서 로그인 없이 관제 화면으로 바로 들어가기("1"). 운영 빌드에서는 제거된다 */
   readonly VITE_DEV_LOGIN?: string;
+  /** "1"이면 기록 재생(포폴용) 빌드: 로그인 없이 2026년 12월 기록을 되풀이해 보여 준다(src/replay/) */
+  readonly VITE_REPLAY?: string;
 }
 

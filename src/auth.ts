@@ -3,13 +3,16 @@
 import { WebStorageStateStore } from "oidc-client-ts";
 import type { SigninRedirectArgs } from "oidc-client-ts";
 import type { AuthProviderProps } from "react-oidc-context";
+import { isReplayMode } from "./replay/clock";
 
 const region = "ap-northeast-2";
 const userPoolId = (import.meta.env.VITE_COGNITO_USER_POOL_ID as string) || "ap-northeast-2_dummy";
 const clientId = (import.meta.env.VITE_COGNITO_CLIENT_ID as string) || "dummy_client_id";
 const loginDomain = (import.meta.env.VITE_COGNITO_DOMAIN as string) || "dummy.auth.ap-northeast-2.amazoncognito.com";
 
-export const API_BASE = (import.meta.env.VITE_API_BASE as string) || "https://api.smokestack-guard.store";
+// 기록 재생(포폴용)은 화면과 같은 주소에서 /agent/*를 부른다(CloudFront가 API Gateway로 보낸다)
+export const API_BASE =
+  (import.meta.env.VITE_API_BASE as string) || (isReplayMode() ? window.location.origin : "https://api.smokestack-guard.store");
 
 export const oidcConfig: AuthProviderProps = {
   authority: `https://cognito-idp.${region}.amazonaws.com/${userPoolId}`,
