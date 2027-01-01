@@ -4,6 +4,8 @@
 // 운영에서 오류가 나면 샘플로 폴백하지 않고 그대로 던진다.
 import { apiGet } from "../api";
 import { isPreviewMode } from "../preview/mode";
+import { isReplayMode } from "../replay/clock";
+import { exampleForecastBundle } from "../replay/data";
 import { SAMPLE_FORECASTS } from "./sampleData";
 import type { ForecastBundle, StackForecast } from "./types";
 
@@ -43,6 +45,7 @@ function normalizeForecastRow(row: Partial<StackForecast> & Record<string, unkno
 }
 
 export async function fetchStackForecasts(accessToken?: string): Promise<ForecastBundle> {
+  if (isReplayMode()) return exampleForecastBundle(SAMPLE_FORECASTS);
   if (isPreviewMode()) {
     const forecasts = SAMPLE_FORECASTS.map((row) => ({
       ...row,

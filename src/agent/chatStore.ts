@@ -5,6 +5,7 @@
 // - 답을 기다리는 중에 창을 닫아도 응답은 여기로 들어와 다시 열면 보인다.
 // - 서버 주소(CARD_URL)가 없으면(로컬 개발·미리보기) 서버를 부르지 않고, 카드는 만든 요청 계획만 보여 준다.
 // - 서버 길은 둘이다: 카드 /agent/card(DB 카드는 모델 호출 없음), 자유 입력 /agent/ask(모델이 도구를 고른다).
+import { replayHeaders } from "../replay/visitor";
 import { create } from "zustand";
 import { API_BASE } from "../auth";
 import { isPreviewMode } from "../preview/mode"; // PREVIEW-ONLY
@@ -34,7 +35,7 @@ export function subOf(token: string | undefined): string | null {
     return null;
   }
 }
-const headers = (): Record<string, string> => ({ "Content-Type": "application/json", ...(agentToken ? { Authorization: `Bearer ${agentToken}` } : {}) });
+const headers = (): Record<string, string> => ({ "Content-Type": "application/json", ...(agentToken ? { Authorization: `Bearer ${agentToken}` } : {}), ...replayHeaders() });
 /** 에이전트 서버 요청 머리(내려받기에서도 쓴다) */
 export const agentHeaders = headers;
 

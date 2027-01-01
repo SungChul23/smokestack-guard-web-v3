@@ -1,7 +1,9 @@
 // 미리보기 모드 판정 및 가짜 로그인 정보.
 // VITE_COGNITO_CLIENT_ID 환경 변수가 비어 있을 때만 미리보기 모드가 켜진다.
+import { isReplayMode } from "../replay/clock";
 
 export function isPreviewMode(): boolean {
+  if (isReplayMode()) return false; // 기록 재생(포폴용)은 실제 기록을 읽는다
   // AI Studio 미리보기에는 Cognito 값이 없어 미리보기, 운영 빌드(CI가 SSM 값을 넣음)·로컬(.env.local)은 실제 로그인·서버 API
   return !(import.meta.env.VITE_COGNITO_CLIENT_ID ?? "").trim();
 }

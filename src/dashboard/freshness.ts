@@ -1,5 +1,7 @@
 // 머리 표시용 순수 계산: 데이터 신선도(실시간·지연·끊김), 로고 연기 색 상태, 사용자 표시 이름·이니셜.
 
+import { isReplayMode, REPLAY_LABEL } from "../replay/clock";
+
 export type FreshnessStatus = "live" | "delayed" | "disconnected" | "none";
 
 export interface FreshnessInfo {
@@ -37,6 +39,10 @@ export function computeFreshness(latestMs: number | null, nowMs: number = Date.n
       fullText: "기준 시각 — (데이터 연결 전)",
       shortText: "연결 전",
     };
+  }
+  if (isReplayMode()) {
+    const timeText = formatHHMM(latestMs);
+    return { status: "live", label: "기록 재생", timeText, agoText: "", fullText: `${REPLAY_LABEL} · ${timeText} 기준`, shortText: timeText };
   }
   const diffMin = Math.max(0, Math.round((nowMs - latestMs) / 60000));
   const status: FreshnessStatus = diffMin >= 90 ? "disconnected" : diffMin >= 40 ? "delayed" : "live";

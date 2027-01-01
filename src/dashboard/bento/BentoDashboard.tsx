@@ -54,6 +54,10 @@ import { AlertIcon, CloseIcon, SearchIcon, StarIcon } from "../icons";
 import { latestRatio, type Notice } from "../notices";
 import { shortRegion } from "../siteMetrics";
 import AiForecastCard from "./AiForecastCard";
+import { toReplayBriefing, replayTopicLabel } from "../../replay/briefing";
+import { appNow, formatReplaySlot, isReplayMode, REPLAY_LABEL } from "../../replay/clock";
+import { CctvSoon, ExampleForecastDialog, ExampleForecastNote, ExampleTag, NoForecastNote, ReplayStrip } from "../../replay/ReplayParts";
+import { REPLAY_TOUR_STEPS } from "../../replay/tour";
 import DataBasisTimestamp from "./DataBasisTimestamp";
 import ForecastPage from "./ForecastPage";
 import StackChips from "./StackChips";
@@ -287,6 +291,9 @@ export interface BentoDashboardProps {
 /** AI 사전 예측 표시 색(12-08: 경고 주황과 헷갈리지 않게 파랑, 경고 목록 탭 점과 같은 색) */
 const AI_FORECAST_BLUE = "#4C9AFF";
 
+/** 기록 재생은 쌓인 기록 전체를 볼 수 있다 */
+const REPLAY_PERIODS = [...HISTORY_PERIODS, "all"] as const;
+
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
 export default function BentoDashboard({
@@ -362,10 +369,13 @@ export default function BentoDashboard({
     return () => window.clearTimeout(id);
   }, [lastChangedAt]);
 
+  const replay = isReplayMode();
+  const [exampleTarget, setExampleTarget] = useState<{ siteId: string; stackNo: string } | null>(null);
+  const closeExample = useCallback(() => setExampleTarget(null), []);
   const [nav, setNav] = useState<BentoNavKey>("overview");
-  const [forecastNowMs, setForecastNowMs] = useState<number>(() => Date.now());
+  const [forecastNowMs, setForecastNowMs] = useState<number>(appNow);
   useEffect(() => {
-    const id = window.setInterval(() => setForecastNowMs(Date.now()), 60_000);
+    const id = window.setInterval(() => setForecastNowMs(appNow()), 60_000);
     return () => window.clearInterval(id);
   }, []);
   const overviewForecastAsOf = forecastAsOf ?? forecasts[0]?.measured_at ?? null;
@@ -388,7 +398,7 @@ export default function BentoDashboard({
   const [searchQuery, setSearchQuery] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>(() => readMapMode());
-  const [tickNow, setTickNow] = useState(() => Date.now());
+  const [tickNow, setTickNow] = useState(appNow);
   const [detailOrigin, setDetailOrigin] = useState<{ dx: number; dy: number; seq: number }>({
     dx: 0,
     dy: 28,
@@ -421,7 +431,7 @@ export default function BentoDashboard({
   // 1분마다 동기화 시각 갱신
   useEffect(() => {
     if (freshnessNowMs !== undefined) return;
-    const id = window.setInterval(() => setTickNow(Date.now()), 60000);
+    const id = window.setInterval(() => setTickNow(appNow()), 60000);
     return () => window.clearInterval(id);
   }, [freshnessNowMs]);
 
@@ -730,8 +740,11 @@ export default function BentoDashboard({
   // 브리핑은 '지금'을 묻는 질문이라 지도 시간 슬라이더가 아니라 최신 칸 상태로 만든다
   const headerAiBtnRef = useRef<HTMLButtonElement>(null);
   const briefing = useMemo(
-    () => buildBriefingData(latestStates, forecasts, risingNotices),
-    [latestStates, forecasts, risingNotices],
+    () =>
+      replay
+        ? toReplayBriefing(buildBriefingData(latestStates, [], risingNotices), latestStates)
+        : buildBriefingData(latestStates, forecasts, risingNotices),
+    [replay, latestStates, forecasts, risingNotices],
   );
 
   const briefingPoolsRef = useRef(briefing.questionPools);
@@ -1180,18 +1193,21 @@ export default function BentoDashboard({
                       <span aria-hidden="true">→</span>
                     </button>
 
-                    <div className={styles.profileDivider} />
-
-                    <button
-                      type="button"
-                      className={styles.profileLogoutBtn}
-                      onClick={() => {
-                        setProfileOpen(false);
-                        onLogout();
-                      }}
-                    >
-                      로그아웃
-                    </button>
+                    {!replay && (
+                      <>
+                        <div className={styles.profileDivider} />
+                        <button
+                          type="button"
+                          className={styles.profileLogoutBtn}
+                          onClick={() => {
+                            setProfileOpen(false);
+                            onLogout();
+                          }}
+                        >
+                          로그아웃
+                        </button>
+                      </>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -1210,6 +1226,7 @@ export default function BentoDashboard({
         </header>
 
         {/* ── 메인 페이지 영역 ── */}
+        {replay && <ReplayStrip measuredMs={latestMs} />}
         <main id="main" className={styles.pageHost}>
           {!ready && loading ? (
             nav === "overview" ? <OverviewSkeleton /> : <PageSkeleton />
@@ -1275,7 +1292,7 @@ export default function BentoDashboard({
                         <div className={styles.heroKpiCol}>
                           <div className={styles.totalBlock}>
                             <span className={styles.totalLabel} title="사업장마다 가장 높은 굴뚝의 최신 측정값 기준">
-                              지금 위험·초과 사업장
+                              {replay ? "재생 시각의 위험·초과 사업장" : "지금 위험·초과 사업장"}
                             </span>
                             <div className={styles.totalNumberRow}>
                               <span className={styles.bigHeroNum}>
@@ -1746,7 +1763,7 @@ export default function BentoDashboard({
                       <motion.section className={`${styles.bentoCard} ${styles.bentoCardHover}`} data-tour="overview-imminent" {...cardMotion(4)} aria-label="AI 사전 예측">
                         <div className={styles.cardHead}>
                           <div>
-                            <h2 className={styles.cardTitle}>AI 사전 예측</h2>
+                            <h2 className={styles.cardTitle}>AI 사전 예측 {replay && <ExampleTag />}</h2>
                             <span className={styles.cardSub}>60분 안 위험 구간(90%) 진입 가능성</span>
                             {forecasts.length > 0 && !overviewForecastStale && overviewForecastClock && (
                               <div className={styles.aiBasisClock}>기준 {overviewForecastClock}</div>
@@ -1835,7 +1852,7 @@ export default function BentoDashboard({
                                     key={`${idx}-${c.id}-${briefingTick}`}
                                     type="button"
                                     className={styles.citationChip}
-                                    aria-label={`${c.short} 예시 질문: ${c.title}`}
+                                    aria-label={`${replay ? replayTopicLabel(c.short) : c.short} 예시 질문: ${c.title}`}
                                     title={c.question}
                                     initial={reduced ? false : { opacity: 0, y: "100%", rotateX: -58 }}
                                     animate={{ opacity: 1, y: "0%", rotateX: 0 }}
@@ -1856,7 +1873,7 @@ export default function BentoDashboard({
                                     onClick={() => openAgentWithQuestion(c.question, c.briefing)}
                                   >
                                     <span className={styles.citationTag} data-topic={c.short}>
-                                      {c.short}
+                                      {replay ? replayTopicLabel(c.short) : c.short}
                                     </span>
                                     <span className={styles.citationTitle}>{c.title}</span>
                                     <span className={styles.citationArrow} aria-hidden="true">
@@ -2207,14 +2224,19 @@ export default function BentoDashboard({
                     forecasts={forecasts}
                     forecastStatus={forecastStatus}
                     stale={overviewForecastStale}
-                    onOpen={(siteId, stackNo, el) => openSiteDetail(siteId, stackNo, el)}
-                    renderStar={(siteId, name) => (
-                      <FavoriteStarButton
-                        active={favorites.includes(siteId)}
-                        label={`${name} 즐겨찾기`}
-                        onToggle={() => toggleFavorite(siteId)}
-                      />
-                    )}
+                    notice={replay ? <ExampleForecastNote /> : undefined}
+                    onOpen={(siteId, stackNo, el) =>
+                      replay ? setExampleTarget({ siteId, stackNo }) : openSiteDetail(siteId, stackNo, el)
+                    }
+                    renderStar={(siteId, name) =>
+                      replay ? null : (
+                        <FavoriteStarButton
+                          active={favorites.includes(siteId)}
+                          label={`${name} 즐겨찾기`}
+                          onToggle={() => toggleFavorite(siteId)}
+                        />
+                      )
+                    }
                   />
                 )}
 
@@ -2284,7 +2306,7 @@ export default function BentoDashboard({
                         <div>
                           <h1 className={styles.heroTitle}>{trendState.site.name} 추세 분석</h1>
                           <span className={styles.cardSub}>
-                            30분 주기 실측 추세 · 1시간 뒤 예측
+                            {replay ? "30분 주기 실측 추세, 10월 30일부터 재생 중인 시각까지" : "30분 주기 실측 추세 · 1시간 뒤 예측"}
                           </span>
                         </div>
                         <div className={styles.trendHeadActions}>
@@ -2303,7 +2325,7 @@ export default function BentoDashboard({
                         site={trendState.site}
                         stackCode={trendStackEff}
                         day={activeChartDay ?? ready.day}
-                        periods={HISTORY_PERIODS}
+                        periods={replay ? REPLAY_PERIODS : HISTORY_PERIODS}
                         slot={activeChartSlot}
                         forecastPair={trendForecastPair}
                         variant="surface"
@@ -2320,14 +2342,18 @@ export default function BentoDashboard({
                       />
 
                       {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 근거 카드 */}
-                      <AiForecastCard
-                        siteKey={`trend-${trendState.site.id}:${trendStackEff}`}
-                        forecastPair={trendForecastPair}
-                        forecastStatus={forecastStatus}
-                        forecastAsOf={forecastAsOf}
-                        forecastGeneratedAt={forecastGeneratedAt}
-                        showEmptyState
-                      />
+                      {replay ? (
+                        <NoForecastNote onOpenExample={() => { clearSelection(); setNav("forecast"); }} />
+                      ) : (
+                        <AiForecastCard
+                          siteKey={`trend-${trendState.site.id}:${trendStackEff}`}
+                          forecastPair={trendForecastPair}
+                          forecastStatus={forecastStatus}
+                          forecastAsOf={forecastAsOf}
+                          forecastGeneratedAt={forecastGeneratedAt}
+                          showEmptyState
+                        />
+                      )}
 
                       {/* 시각별 측정값: 안쪽 스크롤 없이 오늘 전체를 최신부터(12-08, 3칸만 보이던 것) */}
                       <div className={styles.trendTableWrap}>
@@ -2440,7 +2466,7 @@ export default function BentoDashboard({
                 {/* ═══════ 6. CCTV (실시간 라이브만, 12-08 녹화 시연 뺌) 페이지 ═══════ */}
                 {nav === "cctv" && (
                   <div className={styles.cctvTabWrap} data-tour="cctv-view">
-                    <LiveMonitor />
+                    {replay ? <CctvSoon /> : <LiveMonitor />}
                   </div>
                 )}
               </motion.div>
@@ -2519,6 +2545,9 @@ export default function BentoDashboard({
                     <div className={styles.cardSub}>
                       {selectedSite.address || shortRegion(selectedSite)} · 굴뚝 {activeDetailStackCode}
                     </div>
+                    {replay && latestMs !== null && (
+                      <div className={styles.cardSub}>{REPLAY_LABEL}, 측정 시각 {formatReplaySlot(latestMs)}</div>
+                    )}
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -2601,13 +2630,17 @@ export default function BentoDashboard({
                   />
 
                   {/* ML 60분 뒤 위험 구간 진입 예측 & SHAP Top 3 하이라이트 카드 */}
-                  <AiForecastCard
-                    siteKey={`detail-${selectedSite.id}:${activeDetailStackCode}`}
-                    forecastPair={detailForecastPair}
-                    forecastStatus={forecastStatus}
-                    forecastAsOf={forecastAsOf}
-                    forecastGeneratedAt={forecastGeneratedAt}
-                  />
+                  {replay ? (
+                    <NoForecastNote onOpenExample={() => { clearSelection(); setNav("forecast"); }} />
+                  ) : (
+                    <AiForecastCard
+                      siteKey={`detail-${selectedSite.id}:${activeDetailStackCode}`}
+                      forecastPair={detailForecastPair}
+                      forecastStatus={forecastStatus}
+                      forecastAsOf={forecastAsOf}
+                      forecastGeneratedAt={forecastGeneratedAt}
+                    />
+                  )}
 
                   <button
                     type="button"
@@ -2724,6 +2757,8 @@ export default function BentoDashboard({
           prefill={agentPrefill}
         />
 
+        {replay && <ExampleForecastDialog forecasts={forecasts} target={exampleTarget} onClose={closeExample} />}
+
         {/* ── 첫 방문 사용자 1회 튜토리얼 안내 배너 ── */}
         <FirstVisitBanner
           visible={Boolean(ready) && showFirstVisit && !tourOpen && !selectedSite && !searchOpen && !agentOpen && nav !== "cctv"}
@@ -2755,6 +2790,7 @@ export default function BentoDashboard({
           open={tourOpen}
           currentNav={nav}
           onNavigate={setNav}
+          steps={replay ? REPLAY_TOUR_STEPS : undefined}
           onStepChange={handleTourStepChange}
           onClose={closeTour}
         />

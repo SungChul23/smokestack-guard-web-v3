@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "framer-motion";
 import { formatSlot } from "../../data/model";
+import { isReplayMode } from "../../replay/clock";
 import { useOptionalTheme } from "../../theme/theme";
 import styles from "./BentoDashboard.module.css";
 
@@ -144,8 +145,11 @@ export default function DataBasisTimestamp({
 
   const effectiveNowMs = nowMs ?? clientNowMs;
   const slotText = measuredMs !== null ? formatSlot(measuredMs) : "—";
-  const relativeText = formatRelativeElapsed(measuredMs, effectiveNowMs);
+  // 기록 재생의 측정 시각은 2026년 12월이라 "N분 전"과 지연 판정을 쓰지 않는다
+  const replay = isReplayMode();
+  const relativeText = replay ? null : formatRelativeElapsed(measuredMs, effectiveNowMs);
   const isStale =
+    !replay &&
     measuredMs !== null &&
     Number.isFinite(measuredMs) &&
     Number.isFinite(effectiveNowMs) &&
@@ -413,10 +417,17 @@ export default function DataBasisTimestamp({
               <li>
                 이 시각은 지금 시각이 아니라, 굴뚝 측정 데이터가 마지막으로 반영된 시각입니다.
               </li>
-              <li>
-                측정값이 화면에 반영되기까지 시간이 걸려서, 화면의 값은 지금보다 최소 약 70분
-                이전 상태입니다. 실제 시차는 상황에 따라 이보다 더 길어질 수 있습니다.
-              </li>
+              {replay ? (
+                <li>
+                  수집은 끝났습니다. 2026년 12월 10일부터 16일까지의 기록을 오늘과 같은 요일, 지금과 가까운 시각에 맞춰
+                  되풀이해 보여 줍니다. 운영 때처럼 30분마다 다음 측정분으로 넘어갑니다.
+                </li>
+              ) : (
+                <li>
+                  측정값이 화면에 반영되기까지 시간이 걸려서, 화면의 값은 지금보다 최소 약 70분
+                  이전 상태입니다. 실제 시차는 상황에 따라 이보다 더 길어질 수 있습니다.
+                </li>
+              )}
               <li>&quot;위험·초과&quot; 판정은 이 기준 시각의 데이터를 바탕으로 합니다.</li>
             </ul>
           </div>,

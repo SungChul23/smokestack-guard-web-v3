@@ -12,6 +12,8 @@ import { cognitoLogoutUrl, signinArgs } from "./auth";
 import DashboardApp from "./dashboard/DashboardApp";
 import Invite from "./Invite";
 import Landing from "./Landing";
+import { isReplayMode } from "./replay/clock";
+import { visitorId } from "./replay/visitor";
 import { isPreviewMode, PREVIEW_ACCESS_TOKEN, PREVIEW_EMAIL, PREVIEW_USER_NAME, previewLogout } from "./preview/mode"; // PREVIEW-ONLY
 
 type Membership = "checking" | "member" | "not_member" | { error: string };
@@ -20,6 +22,8 @@ type Membership = "checking" | "member" | "not_member" | { error: string };
 const DEV_LOGIN = import.meta.env.DEV && import.meta.env.VITE_DEV_LOGIN === "1";
 
 export default function App() {
+  // 기록 재생(포폴용): 로그인 없이 바로 관제 화면. 토큰 자리에는 탭마다 만든 임의 번호를 쓴다
+  if (isReplayMode()) return <DashboardApp userName="방문자" accessToken={visitorId()} onLogout={() => undefined} />;
   if (DEV_LOGIN) {
     return (
       <DashboardApp

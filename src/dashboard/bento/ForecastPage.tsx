@@ -41,6 +41,8 @@ export interface ForecastPageProps {
   stale: boolean;
   onOpen: (siteId: string, stackNo: string, el: HTMLElement) => void;
   renderStar: (siteId: string, name: string) => ReactNode;
+  /** 목록 위 안내(기록 재생의 "예시 데이터" 표시) */
+  notice?: ReactNode;
 }
 
 function TopReason({ fc }: { fc: StackForecast }) {
@@ -95,7 +97,7 @@ function OutcomeTag({ fc }: { fc: StackForecast }) {
   );
 }
 
-export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen, renderStar }: ForecastPageProps) {
+export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen, renderStar, notice }: ForecastPageProps) {
   const reduced = useReducedMotion();
   const theme = useOptionalTheme();
   const skipMotion = Boolean(reduced) || (theme ? !theme.effectsEnabled : false);
@@ -118,6 +120,7 @@ export default function ForecastPage({ forecasts, forecastStatus, stale, onOpen,
 
   return (
     <div className={`${styles.bentoCard} ${fp.page}`} data-tour="forecast-view">
+      {notice}
       <div className={fp.head} data-tour="forecast-toolbar">
         <div>
           <h1 className={styles.heroTitle}>

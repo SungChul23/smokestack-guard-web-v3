@@ -1,4 +1,5 @@
 // 첫 방문 사용자에게 한 번만 보여주는 마스코트 "모키" 인사 카드
+import { isReplayMode } from "../replay/clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { REDUCED_QUERY, useMediaQuery } from "../agent/useMediaQuery";
@@ -11,8 +12,9 @@ interface Props {
 }
 
 export const MOKI_GREETING_TITLE = "안녕하세요! 저는 아리랑의 관제 도우미 모키예요 👋";
-const MOKI_GREETING_BODY =
-  "전국 굴뚝의 배출 상태를 30분마다 지켜보고, 위험해지기 전에 먼저 알려 드려요. 화면 사용법을 30초 만에 안내해 드릴까요?";
+const MOKI_GREETING_BODY = isReplayMode()
+  ? "2026년 12월에 모은 전국 굴뚝 기록을 되풀이해 보여 드려요. 화면 사용법을 30초 만에 안내해 드릴까요?"
+  : "전국 굴뚝의 배출 상태를 30분마다 지켜보고, 위험해지기 전에 먼저 알려 드려요. 화면 사용법을 30초 만에 안내해 드릴까요?";
 
 const TITLE_CHARS = Array.from(MOKI_GREETING_TITLE);
 const BUBBLE_DELAY_MS = 740;
